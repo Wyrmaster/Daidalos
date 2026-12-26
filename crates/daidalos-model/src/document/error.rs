@@ -55,6 +55,14 @@ pub enum DocumentError {
   /// A body is not in the document.
   #[error("there is no body {0}")]
   UnknownBody(BodyId),
+  /// A solid cannot be removed on its own because the step that made it would be left without it.
+  #[error("body {body} was made by step {step}; delete that step instead")]
+  BodyNotRemovable {
+    /// The body.
+    body: BodyId,
+    /// The step that made it.
+    step: StepId,
+  },
   /// A parameter is not in the document.
   #[error("there is no parameter '{0}'")]
   UnknownParameter(String),

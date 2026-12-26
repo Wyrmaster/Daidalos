@@ -1,4 +1,4 @@
-//! Writing 3MF: one object per part, unit millimeter, nothing changed on the meshes.
+//! Writing 3MF: one object per part, unit millimeter unless another is asked for, nothing changed on the meshes.
 //!
 //! Layout: `[Content_Types].xml`, `_rels/.rels`, `3D/3dmodel.model`, in this order, with the time stamp 1980-01-01 and
 //! one deflate level, so the same input gives the same bytes. The model XML is streamed into the zip (no second copy
@@ -12,6 +12,7 @@ use zip::{CompressionMethod, DateTime, ZipWriter};
 
 use super::error::ThreeMfError;
 use super::limits::ThreeMfLimits;
+use super::unit::ThreeMfUnit;
 
 const CONTENT_TYPES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
@@ -25,8 +26,8 @@ const RELATIONSHIPS: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\
 </Relationships>";
 
-const MODEL_START: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n\
+const MODEL_START: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"";
+const MODEL_AFTER_UNIT: &str = "\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n\
 <metadata name=\"Application\">Daidalos</metadata>\n<resources>\n";
 
 const COMPRESSION_LEVEL: i64 = 6;
@@ -71,7 +72,7 @@ fn object_name(name: &str, number: usize) -> String {
   }
 }
 
-fn check_parts(parts: &[ThreeMfPart<'_>], limits: &ThreeMfLimits) -> Result<(), ThreeMfError> {
+fn check_parts(parts: &[ThreeMfPart<'_>], limits: &ThreeMfLimits, unit: ThreeMfUnit) -> Result<(), ThreeMfError> {
   if parts.is_empty() {
     return Err(ThreeMfError::NothingToWrite);
   }
@@ -90,7 +91,7 @@ fn check_parts(parts: &[ThreeMfPart<'_>], limits: &ThreeMfLimits) -> Result<(), 
       MAX_MESH_TRIANGLES, limits.max_vertices
     )));
   }
-  check_model_size(parts, limits.max_model_bytes)
+  check_model_size(parts, limits.max_model_bytes, unit)
 }
 
 /// Counts the bytes of a write without keeping them.
@@ -109,9 +110,9 @@ impl Write for Counter {
 
 /// The reader refuses a model part above its limit, so the writer must not produce one (the size is counted exactly by
 /// formatting once into a counter).
-fn check_model_size(parts: &[ThreeMfPart<'_>], max: u64) -> Result<(), ThreeMfError> {
+fn check_model_size(parts: &[ThreeMfPart<'_>], max: u64, unit: ThreeMfUnit) -> Result<(), ThreeMfError> {
   let mut counter = Counter(0);
-  write_model(&mut counter, parts)?;
+  write_model(&mut counter, parts, unit)?;
   if counter.0 > max {
     return Err(ThreeMfError::Invalid(format!(
       "the model part would be {} bytes, more than the limit of {max} that the reader accepts",
@@ -141,8 +142,10 @@ fn write_object(out: &mut impl Write, id: usize, name: &str, mesh: &MeshData) ->
   writeln!(out, "</triangles></mesh></object>")
 }
 
-fn write_model(out: &mut impl Write, parts: &[ThreeMfPart<'_>]) -> std::io::Result<()> {
+fn write_model(out: &mut impl Write, parts: &[ThreeMfPart<'_>], unit: ThreeMfUnit) -> std::io::Result<()> {
   out.write_all(MODEL_START.as_bytes())?;
+  out.write_all(unit.name().as_bytes())?;
+  out.write_all(MODEL_AFTER_UNIT.as_bytes())?;
   for (at, part) in parts.iter().enumerate() {
     write_object(out, at + 1, &object_name(part.name, at + 1), part.mesh)?;
   }
@@ -176,7 +179,18 @@ pub fn write_3mf_with<W: Write + Seek>(
   out: W,
   limits: &ThreeMfLimits,
 ) -> Result<W, ThreeMfError> {
-  check_parts(parts, limits)?;
+  write_3mf_in_unit(parts, out, limits, ThreeMfUnit::Millimeter)
+}
+
+/// Like [`write_3mf_with`], declaring `unit` in the file: the coordinates of the meshes are then numbers of that unit
+/// (the caller scales them; nothing is converted here). The export pipeline uses it for its unit option.
+pub fn write_3mf_in_unit<W: Write + Seek>(
+  parts: &[ThreeMfPart<'_>],
+  out: W,
+  limits: &ThreeMfLimits,
+  unit: ThreeMfUnit,
+) -> Result<W, ThreeMfError> {
+  check_parts(parts, limits, unit)?;
   let mut zip = ZipWriter::new(out);
   zip.start_file("[Content_Types].xml", options()).map_err(invalid)?;
   zip.write_all(CONTENT_TYPES.as_bytes())?;
@@ -184,7 +198,7 @@ pub fn write_3mf_with<W: Write + Seek>(
   zip.write_all(RELATIONSHIPS.as_bytes())?;
   zip.start_file("3D/3dmodel.model", options()).map_err(invalid)?;
   let mut buffered = BufWriter::with_capacity(1 << 16, &mut zip);
-  write_model(&mut buffered, parts)?;
+  write_model(&mut buffered, parts, unit)?;
   buffered.flush()?;
   drop(buffered);
   zip.finish().map_err(invalid)

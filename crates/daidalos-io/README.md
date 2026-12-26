@@ -1,7 +1,8 @@
 # daidalos-io
 
-Files of Daidalos: the project file (T-20, T-21), STL (T-22) and 3MF (T-23) readers and writers. The export and import
-pipelines (presets, watertight check, units, `AssetSource::read_mesh`) come with T-24 and T-25, the dialogs with T-43. Depends on `daidalos-model` (document, `AssetSource`) and `daidalos-kernel` (STEP bytes).
+Files of Daidalos: the project file (T-20, T-21), STL (T-22) and 3MF (T-23) readers and writers, the export pipeline
+(T-24, `src/export/`) and the import pipeline (T-25, `src/import/`); the dialogs come with T-43. Depends on
+`daidalos-model` (document, `AssetSource`) and `daidalos-kernel` (tessellation, STEP).
 
 ## Project file (`.daidalos`)
 
@@ -181,21 +182,124 @@ write_3mf(&parts, file)?;                                        // W: Write + S
   through a 64 KiB buffer. Names lose control characters and are cut at 100 characters (an empty name becomes
   `Part n`); more than 10 000 parts, more triangles or vertices than the model's limits, or a model part above the reader's `max_model_bytes` (counted exactly with a dry run; `write_3mf_with` takes other limits) are refused. U+FFFE and U+FFFF are removed from names like control characters.
 
+## Export (T-24, `src/export/`)
+
+Two phases, so the dialog can warn before it writes (AC-7.3) and still let the user export:
+
+```rust
+let options = ExportOptions { format: ExportFormat::ThreeMf, quality: ExportQuality::Preset(ExportPreset::Normal), unit: Unit::Mm };
+let prepared = prepare_export(&model, &ExportGroup::visible(&document), &options, &mut hooks)?;   // tessellate + check
+let report = prepared.report();          // sizes, per-part edge check, skipped bodies, warnings()
+prepared.write_file(&path, &mut hooks)?; // atomic; or prepared.to_bytes(&mut hooks)
+// or both: export_to_file(&model, &group, &options, &path, &mut hooks)? / export_to_bytes(...)
+```
+
+- **Input** is a `Model` snapshot (`Arc<Model>` from the rebuild) and an `ExportGroup`; nothing is rebuilt. Solids are
+  tessellated with `Kernel::mesh_with` (deviation and angle of the quality), mesh bodies pass through as they are.
+- **Quality** (`ExportQuality`, AC-7.2): `Preset(ExportPreset::{Coarse, Normal, Fine})` (user-visible `label()` and
+  `description()`, mapped to the kernel's `COARSE_*`/`NORMAL_*`/`FINE_*` constants: 0.2/0.05/0.01 mm and
+  0.6/0.35/0.2 rad) or `Custom { deviation, angle }` within `CUSTOM_DEVIATION_RANGE` (0.001 to 5 mm) and
+  `CUSTOM_ANGLE_RANGE` (0.05 to 1.5 rad); other values are `BadQuality`. A tessellation the kernel refuses (over 5 million
+  triangles) is `ExportError::Tessellation` naming the body: choose a coarser quality.
+- **Formats**: `StlBinary` / `StlAscii` write one mesh: the bodies one after the other, nothing joined (the same
+  triangles as `ExportList::merged()`, streamed without copying); `ThreeMf` writes one object per body named after the
+  body; `Step` writes the exact solids of the chosen bodies through the kernel (always mm, `unit` and `quality` ignored;
+  mesh bodies are skipped).
+- **Units** (AC-7.1): the model is mm. `ExportOptions::unit` (mm by default; any length unit) scales the numbers of STL and
+  3MF by `1 / unit.factor()`. STL has no unit field, so the slicer must read them as that unit; 3MF declares it
+  (`write_3mf_in_unit`, `ThreeMfUnit`). `ExportReport::size_mm()` and `size_in_unit()` give the size the slicer will show
+  (AC-7.5); `bounds` is the box of all parts in mm and each `PartReport` has its own.
+- **Watertight check** (AC-7.3): `MeshCheck::of` pairs the edges of every part before anything is written: open edges,
+  non-manifold edges, inconsistent orientation, and triangles without area (these only produce a warning, since a
+  sliver with a repeated vertex has no edges); `MeshData::from_kernel_mesh` drops collapsed triangles (a repeated vertex position, as at a sphere pole or cone apex) so an exported kernel mesh has none. `ExportReport::is_watertight()`, `problem_parts()` and `warnings()` feed
+  the dialog; the export is never blocked by it. The model's edge check skips a collapsed triangle whole (a pole triangle `(a, a, b)` used to add `a-b` twice and make the neighbour's edge non-manifold). **Welding is exact** (equal `f32` bits): the kernel's faces share
+  their edge points bit for bit, and `poles_and_apexes_do_not_break_the_edge_check` (sphere, cone, sphere cut by a box, boxes with three and all twelve edges rounded, all presets: watertight, oriented, no degenerate triangle), `exact_welding_closes_the_tessellation_of_more_kinds_of_solid` plus the filleted
+  and holed bracket (`export_list` and the pipeline, all presets) show no open edge, so no tolerance was added.
+- **Skip and warn**: a chosen body that does not exist, was not built by the last rebuild (failed or rolled-back step,
+  mesh file that did not load) or cannot go into the format is left out and listed in `ExportReport::skipped` with a
+  `SkipReason`; the rest is exported. With nothing left, `ExportError::NothingToExport` names the reasons. A body named
+  twice is written once. (`Model::export_list` itself still fails with `NotBuilt`; the pipeline looks at each body first.)
+- **Progress and cancel** (`ExportHooks { cancel: Option<&AtomicBool>, progress: Option<&mut dyn FnMut(&ExportProgress)> }`):
+  the flag is read before each body and before the rename, progress is reported before each body
+  (`ExportStage::Tessellate`, `current` of `total`) and before writing. A cancel gives `ExportError::Cancelled`; a
+  file being written is removed and the old target stays. Tessellation of one body cannot be interrupted.
+- **Kernel lock**: taken for one tessellation (and for the bounding boxes, and STEP writing) at a time, never while the
+  progress callback runs and never while the chosen file is written. STEP is written by the kernel into its own
+  temporary file under the lock, then the bytes go to the target afterwards.
+- **File writing** reuses the project's atomic writer (`write_atomically`: temporary file next to the target, fsync,
+  rename, old target intact on any failure or cancel).
+
+## Import (T-25, `src/import/`)
+
+```rust
+let store = AssetStore::new();                     // or AssetStore::from_assets(loaded.assets)
+let engine = Engine::with_assets(Arc::new(store.clone()));   // the store is the rebuild's AssetSource
+let preview = analyze_import_file(&path, &ImportOptions::default())?;   // or analyze_import(bytes, Some(name), &options)
+preview.detected();      // size in mm and in the unit of the file, to show before the user accepts (AC-10.4)
+preview.items();         // per body: name, counts, bounds, volume, edge check
+preview.warnings();      // extension disagrees, 3MF extensions ignored, open mesh, unit doubtful
+preview.set_unit(Unit::In)?;                       // the dialog's unit choice; nothing is read again
+let report = history.edit("Import part.stl", |document| preview.apply(document, &store))?;   // one undo step
+// saving: Project { assets: store.for_document(history.document()), ..Project::new((**history.document()).clone()) }
+```
+
+- **Format by content** (`detect_import_format`): `ISO-10303-21` header is STEP, a zip is 3MF, anything the STL
+  detection accepts is STL; the file extension is only a hint: a disagreement is a warning, and a garbage file with an
+  unfitting extension is `UnknownFormat`, not a misleading STL error. Empty, over `max_file_bytes` (512 MiB, checked from
+  the file's metadata before it is read) and unreadable files are errors.
+- **STEP** (AC-10.1): the kernel reads the file (units converted to mm as the file declares, solids checked); every
+  solid becomes its own body with its own `Imported` step `Import <name>` (several solids: `<name> 1`, `<name> 2`, at most
+  `max_bodies` = 256). The embedded file is the original bytes when the file has one solid and the unit is mm, otherwise one
+  STEP per solid written by the kernel (scaled when a unit correction is chosen). The unit option reads the numbers as
+  that unit (for a file that declares mm but was drawn in inches); the default is as declared.
+- **STL** (AC-10.3): the user's unit (mm default) says what the numbers mean; the mesh body's record carries the unit and
+  the rebuild converts. **3MF**: one mesh body per object, already in mm (the file's unit is shown as the size's unit and
+  the dialog's unit is ignored: `unit_applies()` is false). STL and 3MF objects are stored as **binary STL** assets (3MF
+  objects in mm, record unit mm): deterministic, small, and one asset holds exactly one mesh, which `read_mesh` needs.
+- **Unit labels for the dialog (T-43)**: the kernel converts a STEP file's declared unit to mm while it reads (a file
+  declaring metres gives 10000 mm for a 10 m part; tested), and does not report the declared unit, so
+  `DetectedSize::unit_name` and `size_in_unit` are in the **chosen** unit (default mm) for STEP and STL. The dialog must
+  show the detected size live and label the STEP choice as a correction ("Treat the numbers as ..."), because choosing
+  "in" for a file that declares inches would convert twice. 3MF shows its declared unit.
+- **Names**: a file with one body takes the file name for the body, also a single-object 3MF (the object's name is
+  used only when the 3MF holds several objects).
+- **Multi-solid STEP is split**: each solid is written as its own STEP file, so assembly structure, product names,
+  colours, layers and PMI of the original are lost (geometry only). A single-solid file keeps its original bytes.
+- **Embedding** (AC-10.5): assets are named `<file name>-<hash of content>.<ext>`, so the same content is one file and a
+  re-import never replaces another file (a different file under the same name is `AssetCollision`). The document's
+  `MeshBody` record carries asset, counts, unit and the content hash of what the rebuild reads back.
+- **Atomic**: `apply` works on a copy of the document and puts the files into the store after the document accepted all
+  bodies; on an error both are unchanged. A hostile file never reaches `apply`: the readers' limits, the size limit and
+  the body limit refuse it in `analyze_import`, with a message.
+- **AssetStore** (`src/import/store.rs`): a shared handle (`Arc<RwLock<Assets>>`, clones share) that is the rebuild's
+  `AssetSource` and the importers' target. Files stay in it until the app drops it, so the undo and redo of an import
+  find them; `for_document(&document)` gives only the files a document refers to, and that is what goes into
+  `Project::assets` at save, which drops orphans (removed bodies, undone imports). `AssetStore::from_assets` starts from a
+  loaded project.
+- **`AssetSource::read_mesh`** is implemented for `Assets` and `AssetStore` with `read_mesh_asset`: a zip is read as 3MF
+  (exactly one object, in mm), anything else as STL (in the unit of the file).
+- Model side: `Document::import_step_body`, `import_mesh_body`, `remove_body`, `body_users`, `referenced_assets`
+  (see the model README).
+
 ## Tests
 
 `src/tests/`: `round_trip.rs` (all parts, determinism, order, bracket-like plate rebuilds to the same volume, STEP of
 the model, an imported step rebuilt from the embedded file), `atomic.rs` (injected failure, read-only folder, target
 that is a folder, missing folder), `hostile.rs` (cut at every length, flipped bytes, garbage, zip bomb, limits, 5000
 entries, claimed entry count, zip64, unsafe and duplicate names, links, encrypted, lying sizes, deep JSON),
-`migrate.rs` (chain, gap, failing step, version refusal), `stl.rs` and `threemf.rs` (round trips, detection, cut at every length, hostile text, XML and zip, determinism). `support.rs` has `cube_mesh` and `sphere_mesh`. Fuzz targets are T-26.
+`migrate.rs` (chain, gap, failing step, version refusal), `stl.rs` and `threemf.rs` (round trips, detection, cut at every length, hostile text, XML and zip, determinism), `export.rs` (T-24: sizes against the measure tool, round trips of STL, 3MF and STEP, watertight bracket, units, skipping, cancel, progress, atomic write), `import.rs` (T-25: STEP, STL, 3MF, units, hostile files, undo and redo, remove body, saved project rebuilds identically). `export_support.rs` builds the filleted and holed bracket (as a STEP asset), open and flipped meshes. `support.rs` has `cube_mesh` and `sphere_mesh`. Fuzz targets are T-26.
 
 ## Known limits
 
 - The whole project is read into memory (up to 512 MiB of entries); the importers should not hold a second copy.
-- `Assets::read_mesh` is the default (refuses): T-25 implements it with `read_stl` / `read_3mf` (3MF comes back in mm, STL in the unit of the file).
+- Meshes imported from STL and 3MF are stored as binary STL (the original text or zip is not kept, so slicer metadata such as colours is lost); a 3MF object is a separate asset.
+- The `AssetStore` never frees a file while the app runs, and a store holding many large undone imports grows; `for_document` is the place to drop them (a save and reload starts clean).
+- STEP import and export go through the kernel's temporary file under the kernel lock; the lock is held for the whole OpenCascade read of the file, which can take long for a big file (`analyze_import` should run on a worker thread).
+- A cancel of the export is checked between bodies; the tessellation of one body is not interruptible.
+- 3MF import warnings are the reader's; there is no import progress or cancel yet.
 - STL and 3MF are read from a byte slice, so the caller holds the file (up to 256 MiB for a model part) plus the mesh; 3MF additionally holds the parsed objects while it builds the parts (about two copies of the mesh at most). `read_3mf` does not stream.
 - Multi-file 3MF (production extension) is not read; percent-encoded relationship targets are not decoded.
-- Unreferenced assets are written when given; the caller (T-25) drops orphans before saving.
+- Unreferenced assets are written when given; the caller drops orphans before saving with `AssetStore::for_document`.
 - The zip crate decompresses deflate itself; a deflate stream can still make it work hard up to the declared (limited)
   size, which is bounded by the limits above.
 - `model_step_bytes` takes the kernel lock; with a guard already held use `model_step_bytes_locked`.

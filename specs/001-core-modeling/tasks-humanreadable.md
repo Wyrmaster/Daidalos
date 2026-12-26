@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 23 / 49
+Status: In progress. Progress: 25 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -36,14 +36,14 @@ Status: In progress. Progress: 23 / 49
 - [x] [T-18](tasks.md#t-18) Imported meshes inside the model
 - [x] [T-19](tasks.md#t-19) Prove the speed target and the whole chain without UI
 
-## Step 5: Files, export and import  (4 / 7)
+## Step 5: Files, export and import  (6 / 7)
 
 - [x] [T-20](tasks.md#t-20) Save and load .daidalos files
 - [x] [T-21](tasks.md#t-21) Make loading safe and upgradeable
 - [x] [T-22](tasks.md#t-22) STL support
 - [x] [T-23](tasks.md#t-23) 3MF support
-- [ ] [T-24](tasks.md#t-24) Export that is correct for the slicer
-- [ ] [T-25](tasks.md#t-25) Bring existing models in safely
+- [x] [T-24](tasks.md#t-24) Export that is correct for the slicer
+- [x] [T-25](tasks.md#t-25) Bring existing models in safely
 - [ ] [T-26](tasks.md#t-26) Crash recovery and fuzz tests
 
 ## Step 6: Application shell and viewport  (0 / 7)

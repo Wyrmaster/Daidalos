@@ -131,17 +131,20 @@ fn welded_ids(mesh: &MeshData) -> Vec<u32> {
 }
 
 /// Every edge of every triangle as one u64: the two vertex ids (31 bits each, the limit is 15 million vertices) and
-/// the direction in bit 0 (set when it runs from the lower to the higher id). Edges of collapsed triangles are skipped.
+/// the direction in bit 0 (set when it runs from the lower to the higher id). Collapsed triangles (two equal ids) are skipped whole.
 fn directed_edges(mesh: &MeshData, ids: &[u32]) -> Vec<u64> {
   let mut edges = Vec::with_capacity(mesh.indices().len());
   for triangle in mesh.indices().as_chunks::<3>().0 {
+    let corners = triangle.map(|index| ids[index as usize]);
+    // A collapsed triangle (a repeated vertex, such as at a pole or an apex) has no area; leave it out whole, or its
+    // edges would be counted a second time next to the real neighbour's.
+    if corners[0] == corners[1] || corners[1] == corners[2] || corners[2] == corners[0] {
+      continue;
+    }
     for corner in 0..3 {
-      let from = ids[triangle[corner] as usize];
-      let to = ids[triangle[(corner + 1) % 3] as usize];
-      if from != to {
-        let (low, high) = (u64::from(from.min(to)), u64::from(from.max(to)));
-        edges.push((((low << 31) | high) << 1) | u64::from(from < to));
-      }
+      let (from, to) = (corners[corner], corners[(corner + 1) % 3]);
+      let (low, high) = (u64::from(from.min(to)), u64::from(from.max(to)));
+      edges.push((((low << 31) | high) << 1) | u64::from(from < to));
     }
   }
   edges

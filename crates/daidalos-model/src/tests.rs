@@ -6,6 +6,7 @@ mod document;
 mod expr;
 mod history;
 mod hostile;
+mod import;
 mod mesh;
 mod model_support;
 mod naming;

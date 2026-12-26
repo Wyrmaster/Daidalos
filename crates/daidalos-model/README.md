@@ -23,10 +23,11 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 | `src/document/{body,ids,names,expression,error}.rs` | Body records, `StepId`/`BodyId`, name rules, `Expression`, `DocumentError`.         |
 | `src/naming/`              | T-15: `matcher.rs` (pure matching rules), `topology.rs` (`BodyTopology`: signatures from the kernel's bulk queries, `face_ref`/`edge_ref`, `resolve_face`/`resolve_edge`), `mod.rs` (`NamingError`). |
 | `src/rebuild/`             | T-14: `engine.rs` (`Engine`, `RebuildHandle`, `Progress`, the walk), `cache.rs`, `model.rs` (`Model`, `StepReport`, `StepStatus`, `RebuildStats`), `params.rs` (`Evaluator`), `context.rs` (`Exec`), `refs.rs`/`datum.rs` (references, planes, axes), `exec/` (one module per group of step kinds). |
+| `src/document/imports.rs`  | T-25: `import_step_body`, `import_mesh_body`, `remove_body`, `body_users`, `referenced_assets`. |
 | `src/mesh/`                | T-18: `data.rs` (`MeshData`, `MeshError`, limits), `measure.rs` (bounds, area, signed volume, edge check), `transform.rs` (move, scale, rotate, units), `export.rs` (`ExportGroup`, `ExportList`). |
 | `src/rebuild/{meshes,bodies}.rs` | T-18: loading mesh bodies into the rebuild (`MeshSet`, `MeshProblem`), and `Model::{view, measure, bounds, distance, export_list}` for solids and mesh bodies. |
 | `src/document/builder.rs`  | `DocumentBuilder`, `Document::from_steps`: bulk construction, validated once. |
-| `src/tests/`               | `expr.rs`, `parameters.rs`, `hostile.rs` (deep and huge input, pseudo-random), `document.rs`, `support.rs`; `naming.rs`, `rebuild.rs`, `rebuild_kinds.rs`, `rebuild_support.rs` (real kernel); `mesh.rs` (T-18); `bench.rs`, `bracket.rs`, `model_support.rs` (T-19). |
+| `src/tests/`               | `expr.rs`, `parameters.rs`, `hostile.rs` (deep and huge input, pseudo-random), `document.rs`, `support.rs`; `naming.rs`, `rebuild.rs`, `rebuild_kinds.rs`, `rebuild_support.rs` (real kernel); `mesh.rs` (T-18); `import.rs` (T-25); `bench.rs`, `bracket.rs`, `model_support.rs` (T-19). |
 
 ## Expressions
 
@@ -253,7 +254,20 @@ no feature works on it (spec: no fillet or shell on meshes) and there is no mesh
   (`ExportList`, one `ExportPart` per body, with the body name for 3MF objects). `ExportList::merged()` appends all
   parts into one mesh for single-object formats (nothing is joined or deduplicated), and `open_parts()` names the
   parts that are not watertight, for the warning of AC-7.3. The tessellation of a solid is per face; the edge check
-  welds the vertices, so a valid solid is reported closed.
+  welds the vertices, so a valid solid is reported closed. The edge check skips a collapsed triangle (two equal vertex ids) as a whole, and `MeshData::from_kernel_mesh` drops triangles with a repeated vertex position (poles, apexes), so tessellations of spheres, cones and fully rounded boxes are watertight with no degenerate triangle; imported files keep and count theirs.
+
+## Importing (T-25)
+
+- `Document::import_step_body(label, asset)` adds an `Imported` step `Import <label>` and its body `<label>` (both names
+  made unique, `Import Bracket 2`); both or neither. `add_imported_step` is the same with a default label.
+  `import_mesh_body(label, MeshBody)` adds a mesh body record (asset name and unit checked, name made unique).
+- `body_users(id)` lists the steps that use a body. `remove_body(id)`: a mesh body is removed and its users (Move, Scale,
+  anything that names it) are flagged `Error("depends on deleted body 'Name'")` like `delete_step` does (a suppressed or
+  already flagged user keeps its state; all users are returned); the body of an `Imported` step is removed with its step
+  through `delete_step`; a solid of any other step is refused (`BodyNotRemovable`: delete the step). Atomic.
+  `StepState::is_flagged_deleted` is true for both flags (`DELETED_DEPENDENCY`, `DELETED_BODY_DEPENDENCY`).
+- `referenced_assets()` names the embedded files the document needs (`Imported` steps and mesh bodies); the project writer
+  requires them, anything else in the asset store is an orphan.
 
 ## Bulk building and the benchmark (T-19)
 
@@ -338,12 +352,14 @@ back one unit in the last place off, so a saved and loaded document was not `==`
 
 ## Notes for later tasks
 
-- **T-25 (import)**: keep asset names unique per content (or rely on `MeshBody::hash`); add a `remove_body` that flags
-  the Move/Scale steps using the body (reuse the `delete_step` flagging) and drop orphaned `imports/` assets at save;
-  keep the asset bytes in the project until save, so undo/redo of an import finds them.
-- **T-24 (export)**: `ExportGroup::visible` with unbuilt or failed bodies makes `export_list` return `NotBuilt`: decide
-  skip-and-warn. Add a watertight test of the filleted and holed bracket solid through `export_list`, and consider a
-  weld tolerance for kernel tessellations (welding is exact on f32 bits now).
+- **T-25 (import, done)**: `import_step_body`, `import_mesh_body`, `remove_body`, `body_users`, `referenced_assets` (see
+  "Importing" below); asset names are unique per content (hash in the name, made in `daidalos-io`), orphaned assets
+  are dropped at save by `AssetStore::for_document`, and the asset bytes stay in the app's `AssetStore` until the app
+  ends, so undo and redo of an import find them.
+- **T-24 (export, done)**: `daidalos-io`'s export pipeline skips and reports bodies that are unbuilt or failed (it looks at
+  each body of the group itself, so `Model::export_list` is unchanged and still returns `NotBuilt` for them). The
+  watertight test of the filleted and holed bracket through `export_list` is in `daidalos-io` (`tests/export.rs`); exact
+  `f32` welding is enough for kernel tessellations (no open edges at any preset), so no weld tolerance was added.
 - **Measure / UI**: a mesh distance is a bounding-box lower bound (`exact == false`): the UI must say "at least". A real
   mesh distance (BVH) is an open item for AC-8.2/8.3.
 - Each Move/Scale clones the mesh into the cache; a lazy transform is a later optimisation.

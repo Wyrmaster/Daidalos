@@ -139,10 +139,10 @@ fn the_asset_source_reads_by_name() {
   assert_eq!(loaded.assets.read("part.stl").unwrap(), vec![7; 300]);
   let message = loaded.assets.read("other.stl").unwrap_err();
   assert!(message.contains("other.stl"), "{message}");
-  assert!(
-    loaded.assets.read_mesh("part.stl").is_err(),
-    "mesh parsing belongs to the importers"
-  );
+  // `part.stl` holds 300 bytes of 7: not an STL file, so the mesh reader of the assets says so.
+  let message = loaded.assets.read_mesh("part.stl").unwrap_err();
+  assert!(message.contains("STL"), "{message}");
+  assert!(loaded.assets.read_mesh("other.stl").unwrap_err().contains("other.stl"));
 }
 
 #[test]

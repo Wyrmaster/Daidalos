@@ -11,6 +11,7 @@ mod expression;
 mod feature;
 mod format;
 mod ids;
+mod imports;
 mod names;
 mod reference;
 mod references;
@@ -35,7 +36,7 @@ pub use reference::{
   AxisRef, EdgeRef, FaceRef, GeometryHint, GeometryKind, OriginAxis, OriginPlane, PathRef, PlaneRef, ProfileRef,
 };
 pub use references::{Collector, References, StepNeed, StepPayload};
-pub use step::{DELETED_DEPENDENCY, Step, StepKind, StepState, StepVisitor};
+pub use step::{DELETED_BODY_DEPENDENCY, DELETED_DEPENDENCY, Step, StepKind, StepState, StepVisitor};
 pub use validate::MAX_ERROR_MESSAGE_CHARS;
 
 use crate::parameters::{Parameter, ParameterTable};
@@ -239,16 +240,28 @@ impl Document {
 
   /// Appends an imported STEP solid together with the body it makes; both or neither.
   pub fn add_imported_step(&mut self, name: Option<String>, asset: String) -> DocumentResult<(StepId, BodyId)> {
+    self.add_imported(name, "Body", asset)
+  }
+
+  /// The shared part of [`Document::add_imported_step`] and [`Document::import_step_body`]: the body is named
+  /// `body_label` (made unique), the step `name` or `Imported`.
+  fn add_imported(
+    &mut self,
+    name: Option<String>,
+    body_label: &str,
+    asset: String,
+  ) -> DocumentResult<(StepId, BodyId)> {
     if self.bodies.len() >= MAX_BODIES {
       return Err(DocumentError::TooMany {
         what: "bodies",
         limit: MAX_BODIES,
       });
     }
+    check_name(body_label)?;
     let next = next_id(self.next_body_id, "body")?;
     let body = BodyId(self.next_body_id);
     let step = StepId(self.next_step_id);
-    let body_name = unique_name("Body", self.bodies.iter().map(|body| body.name.as_str()));
+    let body_name = unique_name(body_label, self.bodies.iter().map(|body| body.name.as_str()));
     self.bodies.push(Body {
       id: body,
       name: body_name,

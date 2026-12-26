@@ -126,11 +126,17 @@ pub enum StepState {
 /// The start of the message of a step that was flagged because a step it depended on was deleted.
 pub const DELETED_DEPENDENCY: &str = "depends on deleted step";
 
+/// The start of the message of a step that was flagged because a mesh body it used was removed.
+pub const DELETED_BODY_DEPENDENCY: &str = "depends on deleted body";
+
 impl StepState {
-  /// Whether this is the flag set by deleting a step this one depended on. Such a step may hold references that no
-  /// longer resolve (the user repairs or deletes it); every other step may not.
+  /// Whether this is the flag set by deleting a step (or removing a mesh body) this one depended on. Such a step may
+  /// hold references that no longer resolve (the user repairs or deletes it); every other step may not.
   pub fn is_flagged_deleted(&self) -> bool {
-    matches!(self, Self::Error(message) if message.starts_with(DELETED_DEPENDENCY))
+    matches!(
+      self,
+      Self::Error(message) if message.starts_with(DELETED_DEPENDENCY) || message.starts_with(DELETED_BODY_DEPENDENCY)
+    )
   }
 
   /// Whether a step in this state may refer to steps or bodies that do not resolve: the deleted-dependency flag, and

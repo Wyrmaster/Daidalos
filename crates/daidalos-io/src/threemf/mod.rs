@@ -19,7 +19,7 @@ mod xml;
 pub use error::ThreeMfError;
 pub use limits::ThreeMfLimits;
 pub use unit::ThreeMfUnit;
-pub use writer::{ThreeMfPart, write_3mf, write_3mf_bytes, write_3mf_with};
+pub use writer::{ThreeMfPart, write_3mf, write_3mf_bytes, write_3mf_in_unit, write_3mf_with};
 
 use daidalos_model::mesh::MeshData;
 

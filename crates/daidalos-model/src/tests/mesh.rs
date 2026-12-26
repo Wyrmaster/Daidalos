@@ -575,3 +575,29 @@ fn the_topology_is_computed_once_per_mesh() {
   assert_eq!(mesh.measure().topology, first);
   assert_eq!(mesh.clone(), mesh);
 }
+
+#[test]
+fn a_collapsed_triangle_does_not_spoil_the_edge_check() {
+  let mut indices = cube_indices();
+  // A pole-like triangle that repeats vertex 0 and shares the edge 0-1 with the cube.
+  indices.extend([0, 0, 1]);
+  let mesh = MeshData::new(cube_positions(10.0), indices).unwrap();
+  assert_eq!(mesh.degenerate_triangles(), 1);
+  assert!(mesh.topology().is_oriented());
+}
+
+#[test]
+fn a_kernel_mesh_loses_its_collapsed_triangles_but_not_its_slivers() {
+  let mesh = daidalos_kernel::Mesh {
+    positions: vec![[0.0; 3], [0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+    indices: vec![0, 1, 2, 0, 2, 4, 0, 2, 3],
+    ..Default::default()
+  };
+  let data = MeshData::from_kernel_mesh(&mesh).unwrap();
+  assert_eq!(data.triangle_count(), 2, "(0,1,2) repeats a position");
+  assert_eq!(
+    data.degenerate_triangles(),
+    1,
+    "the collinear sliver stays and is counted"
+  );
+}

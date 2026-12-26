@@ -101,9 +101,21 @@ impl MeshData {
     Ok(mesh)
   }
 
-  /// A mesh from the tessellation of a solid.
+  /// A mesh from the tessellation of a solid. Collapsed triangles (a repeated vertex position, as at the pole of a sphere
+  /// or the apex of a cone) are dropped, so an exported file has none; positions are kept. Zero-area slivers with three
+  /// different vertices stay (and are counted).
   pub fn from_kernel_mesh(mesh: &Mesh) -> MeshResult<Self> {
-    Self::new(mesh.positions.clone(), mesh.indices.clone())
+    let same = |a: u32, b: u32| mesh.positions[a as usize] == mesh.positions[b as usize];
+    let indices: Vec<u32> = mesh
+      .indices
+      .as_chunks::<3>()
+      .0
+      .iter()
+      .filter(|t| !(same(t[0], t[1]) || same(t[1], t[2]) || same(t[2], t[0])))
+      .flatten()
+      .copied()
+      .collect();
+    Self::new(mesh.positions.clone(), indices)
   }
 
   /// The vertex positions.
