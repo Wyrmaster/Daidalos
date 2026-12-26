@@ -30,7 +30,7 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
 | Folder | Responsibility | Start here |
 |---|---|---|
 | `crates/daidalos-kernel/` | OCCT bridge: safe Rust API over C++ shim, global kernel lock | `README.md`, `src/lib.rs`, `src/lock.rs` (`Kernel`) |
-| `crates/daidalos-sketch/` | 2D sketch entities, constraints, solver (planned, T-7+) | `src/lib.rs` |
+| `crates/daidalos-sketch/` | 2D sketch entities, constraints with Jacobians, LM solver with clusters and drag (T-7, T-8; analysis, operations, profiles planned) | `README.md`, `src/sketch.rs`, `src/solve.rs` |
 | `crates/daidalos-model/` | Document, timeline, parameters, rebuild, undo (planned, T-12+) | `src/lib.rs` |
 | `crates/daidalos-io/` | Project file, STL/3MF, import/export (planned, T-20+) | `src/lib.rs` |
 | `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag | `src/main.rs`, `build.rs`, `build/version.rs` |
