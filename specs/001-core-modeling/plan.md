@@ -56,6 +56,10 @@ headless, so model and rebuild logic is covered by tests without a display.
   as a module.
 - Risk: sweep, loft and draft are fragile in OCCT. They get their own golden tests (volume of known shapes) and
   clear errors for failure.
+- Deferred from T-4 (handled above the kernel): extrude "to an object" is computed at model level (distance from the
+  profile to the target through the kernel distance query of T-6, then a plain distance extrude); "pattern along a
+  path" is done at model level by sampling the path and calling `move_shape`; "keep tools" after a combine is the
+  caller's concern, because the kernel never modifies its inputs.
 
 ## Part 2: Sketch engine (FR-3; T-7 to T-11)
 `daidalos-sketch` is pure Rust and does not know OCCT.

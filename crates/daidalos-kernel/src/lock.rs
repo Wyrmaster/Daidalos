@@ -1,6 +1,6 @@
 //! The global kernel lock. OpenCascade must never be used from two threads at once, so every operation is a method on
 //! [`Kernel`], which can only be obtained by holding the lock. The operations live in per-area modules
-//! (`primitives`, `query`) as further `impl Kernel` blocks.
+//! (`primitives`, `query`, `profile`, `features`, `transform`) as further `impl Kernel` blocks.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

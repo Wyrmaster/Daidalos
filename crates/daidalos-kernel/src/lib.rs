@@ -8,15 +8,21 @@
 
 mod bridge;
 mod error;
+mod features;
 mod lock;
 mod primitives;
+mod profile;
 mod query;
 mod shape;
+mod transform;
 
 pub use error::{KernelError, KernelResult};
+pub use features::{BodyOperation, BooleanOp, Extent, ExtrudeParams, RevolveParams, THROUGH_ALL_DISTANCE};
 pub use lock::Kernel;
 pub use primitives::{MAX_SIZE, MIN_SIZE};
+pub use profile::{MAX_SPLINE_POINTS, MAX_WIRE_CURVES, Plane, ProfileCurve};
 pub use shape::{BoundingBox, Shape};
+pub use transform::{CircularPattern, MAX_PATTERN_COUNT, RectangularPattern, Rotation};
 
 /// Name of this crate.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

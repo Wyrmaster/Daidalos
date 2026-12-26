@@ -5,9 +5,9 @@ use crate::error::KernelResult;
 use crate::lock::Kernel;
 use crate::shape::Shape;
 
-/// Smallest accepted primitive dimension in mm. Must match `kMinSize` in `bridge.cpp`.
+/// Smallest accepted primitive dimension in mm. Must match `kMinSize` in `internal.h`.
 pub const MIN_SIZE: f64 = 1e-6;
-/// Largest accepted primitive dimension in mm. Must match `kMaxSize` in `bridge.cpp`.
+/// Largest accepted primitive dimension in mm. Must match `kMaxSize` in `internal.h`.
 pub const MAX_SIZE: f64 = 1e9;
 
 impl Kernel {

@@ -3,7 +3,27 @@ use std::thread;
 
 use super::*;
 
+mod features;
+mod profile;
+mod transform;
+
 const EPSILON: f64 = 1e-9;
+
+/// Asserts `actual` equals `expected` within a relative tolerance of 1e-6.
+fn assert_near(actual: f64, expected: f64) {
+  assert!(
+    (actual - expected).abs() <= 1e-6 * expected.abs().max(1.0),
+    "{actual} != {expected}"
+  );
+}
+
+/// The message of a failed result (the test fails when it succeeded).
+fn failure<T>(result: KernelResult<T>) -> String {
+  match result {
+    Ok(_) => panic!("the operation must fail"),
+    Err(error) => error.message().to_owned(),
+  }
+}
 
 #[test]
 fn crate_name_is_set() {

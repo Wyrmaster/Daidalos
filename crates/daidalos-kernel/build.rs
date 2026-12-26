@@ -10,6 +10,17 @@ use std::path::{Path, PathBuf};
 const DEFAULT_INCLUDE_DIR: &str = "/usr/include/opencascade";
 const DEFAULT_LIB_DIR: &str = "/usr/lib64";
 
+/// The C++ files of the shim, in `src/`.
+const CPP_SOURCES: &[&str] = &[
+  "common.cpp",
+  "primitives.cpp",
+  "query.cpp",
+  "profile.cpp",
+  "features.cpp",
+  "transform.cpp",
+  "test_hook.cpp",
+];
+
 /// The OCCT toolkits the kernel needs.
 const OCCT_LIBS: &[&str] = &[
   "TKernel",
@@ -91,7 +102,7 @@ fn main() {
   check_occt(&include_dir, &lib_dir);
 
   cxx_build::bridge("src/bridge.rs")
-    .file("src/bridge.cpp")
+    .files(CPP_SOURCES.iter().map(|name| format!("src/{name}")))
     .std("c++17")
     .flag("-isystem")
     .flag(include_dir.to_str().expect("OCCT include path is not valid UTF-8"))
@@ -108,6 +119,9 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib={lib}");
   }
   println!("cargo:rerun-if-changed=src/bridge.rs");
-  println!("cargo:rerun-if-changed=src/bridge.cpp");
+  for name in CPP_SOURCES {
+    println!("cargo:rerun-if-changed=src/{name}");
+  }
   println!("cargo:rerun-if-changed=src/bridge.h");
+  println!("cargo:rerun-if-changed=src/internal.h");
 }
