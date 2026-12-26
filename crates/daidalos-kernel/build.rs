@@ -1,0 +1,113 @@
+//! Builds the C++ shim and links the OpenCascade (OCCT) libraries.
+//!
+//! Overrides (all optional): `OCCT_DIR` (install prefix with `include/opencascade` and `lib`/`lib64`),
+//! `OCCT_INCLUDE_DIR` (directory holding `Standard.hxx`) and `OCCT_LIB_DIR` (directory holding `libTK*.so`).
+//! Without overrides the Fedora system paths are used.
+
+use std::env;
+use std::path::{Path, PathBuf};
+
+const DEFAULT_INCLUDE_DIR: &str = "/usr/include/opencascade";
+const DEFAULT_LIB_DIR: &str = "/usr/lib64";
+
+/// The OCCT toolkits the kernel needs.
+const OCCT_LIBS: &[&str] = &[
+  "TKernel",
+  "TKMath",
+  "TKG2d",
+  "TKG3d",
+  "TKGeomBase",
+  "TKGeomAlgo",
+  "TKBRep",
+  "TKTopAlgo",
+  "TKPrim",
+  "TKBO",
+  "TKBool",
+  "TKFillet",
+  "TKOffset",
+  "TKMesh",
+  "TKShHealing",
+  "TKXSBase",
+  "TKDE",
+  "TKDESTEP",
+];
+
+fn env_path(name: &str) -> Option<PathBuf> {
+  println!("cargo:rerun-if-env-changed={name}");
+  env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
+}
+
+fn first_existing(candidates: &[PathBuf]) -> Option<PathBuf> {
+  candidates.iter().find(|path| path.is_dir()).cloned()
+}
+
+fn find_include_dir(prefix: Option<&Path>) -> PathBuf {
+  if let Some(dir) = env_path("OCCT_INCLUDE_DIR") {
+    return dir;
+  }
+  match prefix {
+    Some(prefix) => first_existing(&[prefix.join("include/opencascade"), prefix.join("include")])
+      .unwrap_or_else(|| prefix.join("include/opencascade")),
+    None => PathBuf::from(DEFAULT_INCLUDE_DIR),
+  }
+}
+
+fn find_lib_dir(prefix: Option<&Path>) -> PathBuf {
+  if let Some(dir) = env_path("OCCT_LIB_DIR") {
+    return dir;
+  }
+  match prefix {
+    Some(prefix) => first_existing(&[prefix.join("lib64"), prefix.join("lib")]).unwrap_or_else(|| prefix.join("lib")),
+    None => PathBuf::from(DEFAULT_LIB_DIR),
+  }
+}
+
+fn fail(message: &str) -> ! {
+  panic!("{message}");
+}
+
+fn check_occt(include_dir: &Path, lib_dir: &Path) {
+  if !include_dir.join("Standard.hxx").is_file() {
+    fail(&format!(
+      "OpenCascade headers not found in {}. Install the development package (Fedora: `sudo dnf install \
+       opencascade-devel`) or set OCCT_DIR, or OCCT_INCLUDE_DIR and OCCT_LIB_DIR.",
+      include_dir.display()
+    ));
+  }
+  for lib in OCCT_LIBS {
+    if !lib_dir.join(format!("lib{lib}.so")).is_file() {
+      fail(&format!(
+        "OpenCascade library lib{lib}.so not found in {}. Set OCCT_DIR or OCCT_LIB_DIR to a complete OCCT installation.",
+        lib_dir.display()
+      ));
+    }
+  }
+}
+
+fn main() {
+  let prefix = env_path("OCCT_DIR");
+  let include_dir = find_include_dir(prefix.as_deref());
+  let lib_dir = find_lib_dir(prefix.as_deref());
+  check_occt(&include_dir, &lib_dir);
+
+  cxx_build::bridge("src/bridge.rs")
+    .file("src/bridge.cpp")
+    .std("c++17")
+    .flag("-isystem")
+    .flag(include_dir.to_str().expect("OCCT include path is not valid UTF-8"))
+    .flag_if_supported("-Wall")
+    .flag_if_supported("-Wextra")
+    .warnings_into_errors(true)
+    .compile("daidalos_kernel_bridge");
+
+  println!("cargo:rustc-link-search=native={}", lib_dir.display());
+  if lib_dir != Path::new(DEFAULT_LIB_DIR) {
+    println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib_dir.display());
+  }
+  for lib in OCCT_LIBS {
+    println!("cargo:rustc-link-lib=dylib={lib}");
+  }
+  println!("cargo:rerun-if-changed=src/bridge.rs");
+  println!("cargo:rerun-if-changed=src/bridge.cpp");
+  println!("cargo:rerun-if-changed=src/bridge.h");
+}

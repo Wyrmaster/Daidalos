@@ -11,7 +11,7 @@ Status: In progress
 
 ## Step 2: Geometry kernel
 
-- [ ] <a id="t-2"></a>**T-2** Kernel crate: C++ shim and cxx bridge, build.rs finding OCCT, error mapping, kernel lock ([FR-4](spec.md#fr-4-solid-features), [FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-4.10](spec.md#ac-4-10), [AC-9.1](spec.md#ac-9-1))
+- [x] <a id="t-2"></a>**T-2** Kernel crate: C++ shim and cxx bridge, build.rs finding OCCT, error mapping, kernel lock ([FR-4](spec.md#fr-4-solid-features), [FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-4.10](spec.md#ac-4-10), [AC-9.1](spec.md#ac-9-1))
 - [ ] <a id="t-3"></a>**T-3** Sketch wire to face building (lines, arcs, circles, ellipses, B-splines) and profile to face ([FR-3](spec.md#fr-3-sketching), [FR-4](spec.md#fr-4-solid-features), [AC-3.9](spec.md#ac-3-9), [AC-4.1](spec.md#ac-4-1))
 - [ ] <a id="t-4"></a>**T-4** Extrude, revolve, combine (join/cut/intersect), move/copy/scale, mirror and patterns ([FR-4](spec.md#fr-4-solid-features), [AC-4.1](spec.md#ac-4-1), [AC-4.2](spec.md#ac-4-2), [AC-4.6](spec.md#ac-4-6), [AC-4.7](spec.md#ac-4-7), [AC-4.9](spec.md#ac-4-9))
 - [ ] <a id="t-5"></a>**T-5** Sweep, loft, fillet, chamfer, shell, hole, draft, construction planes and axes, with golden tests ([FR-4](spec.md#fr-4-solid-features), [AC-4.3](spec.md#ac-4-3), [AC-4.4](spec.md#ac-4-4), [AC-4.5](spec.md#ac-4-5), [AC-4.8](spec.md#ac-4-8), [AC-4.10](spec.md#ac-4-10))

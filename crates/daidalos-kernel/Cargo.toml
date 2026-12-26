@@ -1,6 +1,6 @@
 [package]
 name = "daidalos-kernel"
-description = "Geometry kernel: safe Rust wrapper around OpenCascade (bridge follows)."
+description = "Geometry kernel: safe Rust wrapper around OpenCascade."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -8,6 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+cxx = "=1.0.206"
+thiserror = "=2.0.24"
 
 [lints]
 workspace = true
+
+[build-dependencies]
+cxx-build = "=1.0.206"

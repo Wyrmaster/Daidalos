@@ -51,8 +51,9 @@ headless, so model and rebuild logic is covered by tests without a display.
 - Queries: volume, area, bounding box, face plane, edge/face topology ids, shortest distance.
 - STEP read and write (`STEPControl_Reader/Writer`), with a checker for validity (`BRepCheck_Analyzer`).
 - OCCT exceptions are caught in C++ and returned as `Result` with a message (never unwinds across FFI), see AC-4.10.
-- Build: `build.rs` finds OCCT through pkg-config or `OCCT_DIR`; on Fedora the development package is installed, in
-  Flatpak OCCT is built as a module.
+- Build: `build.rs` finds OCCT through `OCCT_DIR`, `OCCT_INCLUDE_DIR` and `OCCT_LIB_DIR`, with the Fedora system paths
+  as default (OCCT ships no pkg-config file); on Fedora the development package is installed, in Flatpak OCCT is built
+  as a module.
 - Risk: sweep, loft and draft are fragile in OCCT. They get their own golden tests (volume of known shapes) and
   clear errors for failure.
 
