@@ -1,0 +1,76 @@
+# Code map
+
+<!-- Navigation aid for Claude, maintained with the code-map skill. Keep it under ~150 lines.
+     No line numbers and no lists of every class: those live in .codemap/symbols.tsv. -->
+
+Updated: 2026-12-26, commit `62877c3`
+
+## What this is
+
+Daidalos is a parametric 3D modeling tool (Fusion-360-style, no online parts) for Fedora, for designing 3D-printable
+parts. Rust workspace; OpenCascade 7.9.3 as geometry kernel through an own `cxx` bridge; GTK4/libadwaita UI (not
+started yet). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-modeling/` (`spec.md`, `plan.md`,
+`tasks.md` plus `*-humanreadable.md` twins). The task list in `tasks.md` is the source of truth for progress.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Build | `cargo build --workspace` (needs `opencascade-devel cmake gcc-c++`) |
+| Test | `cargo test --workspace` |
+| Run (dev) | `cargo run` (prints name and version for now) |
+| Lint / format | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` |
+| Complexity | `./check-complexity.sh` (cyclomatic <= 11; Clippy enforces cognitive <= 10) |
+| Symbol index | `python3 ~/.claude/skills/code-map/scripts/codemap.py build` |
+
+## Areas
+
+Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
+
+| Folder | Responsibility | Start here |
+|---|---|---|
+| `crates/daidalos-kernel/` | OCCT bridge: safe Rust API over C++ shim, global kernel lock | `README.md`, `src/lib.rs`, `src/lock.rs` (`Kernel`) |
+| `crates/daidalos-sketch/` | 2D sketch entities, constraints, solver (planned, T-7+) | `src/lib.rs` |
+| `crates/daidalos-model/` | Document, timeline, parameters, rebuild, undo (planned, T-12+) | `src/lib.rs` |
+| `crates/daidalos-io/` | Project file, STL/3MF, import/export (planned, T-20+) | `src/lib.rs` |
+| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag | `src/main.rs`, `build.rs`, `build/version.rs` |
+| `packaging/` | Icon options (chosen: `5-compass.svg`); Flatpak files come later | `packaging/icon-options/` |
+| `specs/` | Product spec and per-feature spec/plan/tasks | `specs/001-core-modeling/tasks.md` |
+
+### Kernel module layout (`crates/daidalos-kernel/src/`)
+
+| Rust | C++ | Content |
+|---|---|---|
+| `bridge.rs` (cxx declarations), `bridge.h` | `common.cpp`, `internal.h` | shared helpers `guarded`, `finished`, validation, result checks |
+| `primitives.rs` | `primitives.cpp` | box, cylinder |
+| `profile.rs` | `profile.cpp` | `Plane`, `ProfileCurve`, wire and face building |
+| `features.rs` | `features.cpp` | extrude, revolve, combine (`BodyOperation`, `BooleanOp`) |
+| `transform.rs` | `transform.cpp` | move, scale, mirror, patterns, `fuse_all` |
+| `query.rs` | `query.cpp` | volume, area, bounding box |
+| `lock.rs`, `shape.rs`, `error.rs` | | `Kernel` guard, `Shape` handle, `KernelError` |
+| `tests.rs`, `tests/` | `test_hook.cpp` | unit tests with analytic golden values |
+
+## Key flows
+
+- **Kernel call**: `Kernel::lock()` (lock.rs) -> `Kernel::<operation>` (per-area .rs) -> `bridge::ffi::<fn>` -> C++
+  function wrapped in `guarded` -> OCCT -> `Result<Shape, KernelError>`.
+- **Version**: `build.rs` -> `build/version.rs` (`parse_describe`, `resolve`) -> env `DAIDALOS_VERSION` / `DAIDALOS_BUILD`.
+- **Adding a kernel operation**: see "Adding an operation" in `crates/daidalos-kernel/README.md`.
+
+## Conventions
+
+- 2-space indentation in Rust and C++ (`rustfmt.toml`, `.editorconfig`); no lint suppressions; 0 warnings.
+- Project workflow: Developer implements, Reviewer reviews, nothing committed before approval; tick tasks in both
+  `tasks.md` and `tasks-humanreadable.md` and update progress counts.
+- Sizes are validated with named constants (`MIN_SIZE`, `MAX_SIZE`, mirrored in C++); results are checked with
+  `BRepCheck_Analyzer` and a minimum volume.
+- Rust edition 2024; versions of crates are pinned exactly.
+
+## Gotchas
+
+- OCCT ships no pkg-config file; `build.rs` uses `OCCT_DIR` / `OCCT_INCLUDE_DIR` / `OCCT_LIB_DIR` and Fedora defaults.
+  Custom OCCT locations need an rpath or `LD_LIBRARY_PATH` at run time.
+- cxx 1.0.206 rejects `cfg(test)` on extern items, so the test hook is a plain C function (`test_hook.cpp`).
+- OCCT is not thread-safe per shape: always go through the `Kernel` lock; operations never reenter it.
+- OCCT history (`Modified`/`Generated`) is not exposed; later stable references use a creating-step id plus geometry.
+- Imported/created `Shape` can never be null; empty results are errors.
