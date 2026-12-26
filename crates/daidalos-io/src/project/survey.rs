@@ -81,16 +81,16 @@ fn check_end_record(tail: &[u8], at: usize, limits: &Limits) -> Result<usize, Pr
 }
 
 /// What the central directory says about one entry.
-struct Facts {
-  name: String,
-  size: u64,
-  packed: u64,
-  encrypted: bool,
-  method: CompressionMethod,
-  mode: Option<u32>,
+pub(crate) struct Facts {
+  pub(crate) name: String,
+  pub(crate) size: u64,
+  pub(crate) packed: u64,
+  pub(crate) encrypted: bool,
+  pub(crate) method: CompressionMethod,
+  pub(crate) mode: Option<u32>,
 }
 
-fn facts<R: Read + Seek>(archive: &mut ZipArchive<R>, index: usize) -> Result<Facts, ProjectError> {
+pub(crate) fn facts<R: Read + Seek>(archive: &mut ZipArchive<R>, index: usize) -> Result<Facts, ProjectError> {
   let file = archive.by_index_raw(index).map_err(ProjectError::corrupt)?;
   Ok(Facts {
     name: file
@@ -105,7 +105,7 @@ fn facts<R: Read + Seek>(archive: &mut ZipArchive<R>, index: usize) -> Result<Fa
   })
 }
 
-fn check_kind(facts: &Facts) -> Result<(), ProjectError> {
+pub(crate) fn check_kind(facts: &Facts) -> Result<(), ProjectError> {
   let name = &facts.name;
   if facts.encrypted {
     Err(ProjectError::unsafe_entry(name, "encrypted"))
@@ -131,7 +131,7 @@ fn entry_limit(entry: Option<&Entry>, limits: &Limits) -> u64 {
   }
 }
 
-fn check_size(facts: &Facts, entry: Option<&Entry>, limits: &Limits) -> Result<(), ProjectError> {
+pub(crate) fn check_size(facts: &Facts, entry: Option<&Entry>, limits: &Limits) -> Result<(), ProjectError> {
   let allowed = entry_limit(entry, limits);
   if facts.size > allowed {
     return Err(ProjectError::Limit(format!(
@@ -193,15 +193,20 @@ impl Tally {
 impl Tally {
   /// Many entries just under the per-entry ratio exemption add up: the whole must not be a bomb either.
   fn check_ratio(&self, limits: &Limits) -> Result<(), ProjectError> {
-    let ratio = self.total / self.packed.max(1);
-    if self.total > limits.ratio_free_bytes && ratio > limits.max_ratio {
-      return Err(ProjectError::Limit(format!(
-        "the entries are compressed {ratio} to 1 together (at most {} to 1); it looks like a zip bomb",
-        limits.max_ratio
-      )));
-    }
-    Ok(())
+    check_total_ratio(self.total, self.packed, limits)
   }
+}
+
+/// The compression ratio of all entries together (`total` uncompressed, `packed` compressed bytes).
+pub(crate) fn check_total_ratio(total: u64, packed: u64, limits: &Limits) -> Result<(), ProjectError> {
+  let ratio = total / packed.max(1);
+  if total > limits.ratio_free_bytes && ratio > limits.max_ratio {
+    return Err(ProjectError::Limit(format!(
+      "the entries are compressed {ratio} to 1 together (at most {} to 1); it looks like a zip bomb",
+      limits.max_ratio
+    )));
+  }
+  Ok(())
 }
 
 /// Checks every entry and lists the known ones. `declared` is the entry count of the end record.

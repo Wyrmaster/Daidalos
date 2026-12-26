@@ -4,12 +4,12 @@
 mod assets;
 pub(crate) mod atomic;
 mod error;
-mod layout;
+pub(crate) mod layout;
 mod limits;
 mod migrate;
-mod reader;
+pub(crate) mod reader;
 mod step;
-mod survey;
+pub(crate) mod survey;
 mod writer;
 
 pub use assets::Assets;

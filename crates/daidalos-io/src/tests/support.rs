@@ -230,3 +230,58 @@ pub fn patched(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
   assert!(count >= 2, "the name must be in the local and the central header");
   result
 }
+
+/// The corners of a unit cube scaled by `size` and moved by `at`, outward counter-clockwise (12 triangles).
+pub fn cube_mesh(size: f32, at: [f32; 3]) -> daidalos_model::mesh::MeshData {
+  let positions: Vec<[f32; 3]> = [
+    [0.0, 0.0, 0.0],
+    [1.0, 0.0, 0.0],
+    [1.0, 1.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0],
+    [1.0, 0.0, 1.0],
+    [1.0, 1.0, 1.0],
+    [0.0, 1.0, 1.0],
+  ]
+  .iter()
+  .map(|corner| [0, 1, 2].map(|axis| corner[axis] * size + at[axis]))
+  .collect();
+  let indices = vec![
+    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5,
+  ];
+  daidalos_model::mesh::MeshData::new(positions, indices).unwrap()
+}
+
+/// A closed sphere-like mesh (a UV sphere) with many
+/// vertices that are not at round numbers, so round trips of `f32` text and bits are tested properly.
+pub fn sphere_mesh(radius: f32) -> daidalos_model::mesh::MeshData {
+  let (rings, segments) = (12_u32, 17_u32);
+  let mut positions = vec![[0.0, 0.0, -radius]];
+  for ring in 1..rings {
+    let polar = std::f32::consts::PI * ring as f32 / rings as f32;
+    for segment in 0..segments {
+      let azimuth = std::f32::consts::TAU * segment as f32 / segments as f32;
+      positions.push([
+        radius * polar.sin() * azimuth.cos(),
+        radius * polar.sin() * azimuth.sin(),
+        -radius * polar.cos(),
+      ]);
+    }
+  }
+  positions.push([0.0, 0.0, radius]);
+  let top = positions.len() as u32 - 1;
+  let at = |ring: u32, segment: u32| 1 + (ring - 1) * segments + segment % segments;
+  let mut indices = Vec::new();
+  for segment in 0..segments {
+    indices.extend([0, at(1, segment + 1), at(1, segment)]);
+    indices.extend([top, at(rings - 1, segment), at(rings - 1, segment + 1)]);
+  }
+  for ring in 1..rings - 1 {
+    for segment in 0..segments {
+      let (a, b) = (at(ring, segment), at(ring, segment + 1));
+      let (c, d) = (at(ring + 1, segment), at(ring + 1, segment + 1));
+      indices.extend([a, b, d, a, d, c]);
+    }
+  }
+  daidalos_model::mesh::MeshData::new(positions, indices).unwrap()
+}

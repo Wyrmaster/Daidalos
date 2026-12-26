@@ -56,7 +56,7 @@ fn character_problem(name: &str) -> Option<&'static str> {
   }
 }
 
-fn shape_problem(name: &str) -> Option<&'static str> {
+pub(crate) fn shape_problem(name: &str) -> Option<&'static str> {
   if name.starts_with('/') || name.ends_with('/') {
     Some("absolute path or folder entry")
   } else if name

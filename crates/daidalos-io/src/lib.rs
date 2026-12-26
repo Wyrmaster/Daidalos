@@ -1,8 +1,11 @@
 //! Project file, mesh export and import, STEP via the kernel.
 //!
 //! The project file (`.daidalos`) is in [`project`]; see the crate README for the container layout and the limits.
+//! Triangle mesh files are in [`stl`] (binary and ASCII STL) and [`threemf`] (3MF).
 
 pub mod project;
+pub mod stl;
+pub mod threemf;
 
 #[cfg(test)]
 mod tests;
@@ -10,6 +13,14 @@ mod tests;
 pub use project::{
   Assets, Limits, Migrations, PROJECT_EXTENSION, Project, ProjectError, ProjectReader, model_step_bytes,
   model_step_bytes_locked, read_project, read_project_bytes, write_project, write_project_bytes,
+};
+pub use stl::{
+  StlError, StlFormat, StlLimits, detect_format, read_stl, read_stl_with, stl_binary_bytes, write_stl_ascii,
+  write_stl_binary,
+};
+pub use threemf::{
+  ImportedMeshes, ImportedPart, ThreeMfError, ThreeMfLimits, ThreeMfOptions, ThreeMfPart, ThreeMfUnit, read_3mf,
+  write_3mf, write_3mf_bytes, write_3mf_with,
 };
 
 /// Name of this crate.

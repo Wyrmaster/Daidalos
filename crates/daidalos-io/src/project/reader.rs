@@ -144,20 +144,29 @@ fn take_entry<R: Read + Seek>(
 
 /// Reads one entry; the content must have exactly the declared size (a lying directory is damage).
 fn read_entry<R: Read + Seek>(archive: &mut ZipArchive<R>, item: &Found) -> Result<Vec<u8>, ProjectError> {
-  let file = archive.by_index(item.index).map_err(ProjectError::corrupt)?;
+  read_entry_at(archive, item.index, item.size)
+}
+
+/// Reads the entry `index` whose declared size is `size`; the content must have exactly that size.
+pub(crate) fn read_entry_at<R: Read + Seek>(
+  archive: &mut ZipArchive<R>,
+  index: usize,
+  size: u64,
+) -> Result<Vec<u8>, ProjectError> {
+  let file = archive.by_index(index).map_err(ProjectError::corrupt)?;
   let name = file
     .name()
     .map_or_else(|_| "an entry".to_string(), |name| name.into_owned());
   // One allocation of the declared size (already limited), no doubling; a refusal by the allocator is a limit.
   let mut bytes = Vec::new();
   bytes
-    .try_reserve_exact(item.size as usize + 1)
-    .map_err(|_| ProjectError::Limit(format!("'{name}' ({} bytes) does not fit in memory", item.size)))?;
+    .try_reserve_exact(size as usize + 1)
+    .map_err(|_| ProjectError::Limit(format!("'{name}' ({size} bytes) does not fit in memory")))?;
   file
-    .take(item.size + 1)
+    .take(size + 1)
     .read_to_end(&mut bytes)
     .map_err(|error| ProjectError::Corrupt(format!("'{name}' cannot be unpacked ({error})")))?;
-  if bytes.len() as u64 == item.size {
+  if bytes.len() as u64 == size {
     Ok(bytes)
   } else {
     Err(ProjectError::Corrupt(format!(
