@@ -1,9 +1,13 @@
 use super::*;
 
+mod bench;
+mod bracket;
 mod document;
 mod expr;
 mod history;
 mod hostile;
+mod mesh;
+mod model_support;
 mod naming;
 mod parameters;
 mod rebuild;

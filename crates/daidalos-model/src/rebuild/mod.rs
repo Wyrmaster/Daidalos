@@ -21,20 +21,24 @@
 //!   held while a callback runs.
 
 mod assets;
+mod bodies;
 mod cache;
 mod context;
 mod datum;
 mod engine;
 mod error;
 mod exec;
+mod meshes;
 mod model;
 mod params;
 mod refs;
 mod vector;
 
 pub use assets::AssetSource;
+pub use bodies::{BodyDistance, BodyError, BodyMeasure, BodyView};
 pub use context::Exec;
 pub use engine::{Engine, Progress, RebuildHandle};
 pub use error::{StepError, StepResult};
+pub use meshes::{MeshProblem, MeshSet};
 pub use model::{BodySet, Datum, Model, RebuildStats, SketchOutput, StepOutput, StepReport, StepStatus, ToolRecord};
 pub use params::{Count, Evaluator};

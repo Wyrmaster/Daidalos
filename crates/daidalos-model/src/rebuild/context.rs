@@ -8,6 +8,7 @@ use daidalos_kernel::{Kernel, Shape};
 
 use super::assets::AssetSource;
 use super::error::{StepError, StepResult};
+use super::meshes::{MeshProblem, MeshSet};
 use super::model::{BodySet, Datum, SketchOutput, StepOutput, ToolRecord};
 use super::params::Evaluator;
 use crate::document::{BodyId, Document, StepId};
@@ -27,9 +28,12 @@ pub struct Exec<'a> {
   earlier: &'a [Arc<StepOutput>],
   index_of: &'a HashMap<StepId, usize>,
   produced: &'a [BodyId],
+  mesh_problems: &'a [MeshProblem],
   next_new: usize,
   /// The bodies: the result of the step before at first, then what this step changes.
   pub bodies: BodySet,
+  /// The mesh bodies (reference only: only move and scale steps change them).
+  pub meshes: MeshSet,
   /// The plane, axis or sketch this step makes.
   pub datum: Datum,
   /// The tool of this step, when it is a feature.
@@ -56,11 +60,13 @@ pub struct ExecInputs<'a> {
   pub index_of: &'a HashMap<StepId, usize>,
   /// The bodies the document says this step creates, in order.
   pub produced: &'a [BodyId],
+  /// The mesh bodies that could not be loaded.
+  pub mesh_problems: &'a [MeshProblem],
 }
 
 impl<'a> Exec<'a> {
   /// Starts a step from the bodies the step before left.
-  pub fn new(inputs: ExecInputs<'a>, bodies: BodySet) -> Self {
+  pub fn new(inputs: ExecInputs<'a>, bodies: BodySet, meshes: MeshSet) -> Self {
     Self {
       kernel: inputs.kernel,
       document: inputs.document,
@@ -70,8 +76,10 @@ impl<'a> Exec<'a> {
       earlier: inputs.earlier,
       index_of: inputs.index_of,
       produced: inputs.produced,
+      mesh_problems: inputs.mesh_problems,
       next_new: 0,
       bodies,
+      meshes,
       datum: Datum::None,
       tool: None,
       warnings: Vec::new(),
@@ -82,6 +90,7 @@ impl<'a> Exec<'a> {
   pub fn into_output(self) -> StepOutput {
     StepOutput {
       bodies: self.bodies,
+      meshes: self.meshes,
       datum: self.datum,
       tool: self.tool,
       warnings: self.warnings,
@@ -117,6 +126,19 @@ impl<'a> Exec<'a> {
   /// The current shape of a body.
   pub fn body_shape(&self, id: BodyId) -> StepResult<Arc<Shape>> {
     self.bodies.get(&id).cloned().ok_or_else(|| {
+      if self.meshes.contains_key(&id) {
+        return StepError::failed(format!(
+          "{} is an imported mesh; only move and scale work on mesh bodies",
+          self.body_name(id)
+        ));
+      }
+      if let Some(problem) = self.mesh_problems.iter().find(|problem| problem.body == id) {
+        return StepError::failed(format!(
+          "{} could not be loaded: {}",
+          self.body_name(id),
+          problem.message
+        ));
+      }
       StepError::failed(format!(
         "{} does not exist at this point of the timeline",
         self.body_name(id)

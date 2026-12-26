@@ -6,6 +6,7 @@ use std::sync::Arc;
 use daidalos_kernel::{Axis, Plane, Shape};
 use daidalos_sketch::{Profile, Sketch};
 
+use super::meshes::{MeshProblem, MeshSet};
 use crate::document::{BodyId, Document, MAX_ERROR_MESSAGE_CHARS, Operation, StepId, StepState};
 
 /// The bodies at one point of the timeline. Shapes are shared between steps (a step that does not touch a body keeps
@@ -106,6 +107,8 @@ pub struct StepOutput {
   pub datum: Datum,
   /// The tool of a feature.
   pub tool: Option<ToolRecord>,
+  /// The mesh bodies after the step.
+  pub meshes: MeshSet,
   /// Warnings.
   pub warnings: Vec<String>,
 }
@@ -116,6 +119,8 @@ pub struct Model {
   pub(super) document: Arc<Document>,
   pub(super) reports: Vec<StepReport>,
   pub(super) bodies: BodySet,
+  pub(super) meshes: MeshSet,
+  pub(super) mesh_problems: Vec<MeshProblem>,
   pub(super) stats: RebuildStats,
   pub(super) cancelled: bool,
   pub(super) failure: Option<String>,
@@ -145,6 +150,17 @@ impl Model {
   /// One body.
   pub fn body(&self, id: BodyId) -> Option<&Arc<Shape>> {
     self.bodies.get(&id)
+  }
+
+  /// The mesh bodies (imported STL and 3MF) after the last step that was built, in mm. They are reference bodies:
+  /// move and scale steps place them, no other step works on them.
+  pub fn meshes(&self) -> &MeshSet {
+    &self.meshes
+  }
+
+  /// The mesh bodies that could not be loaded (missing asset source, unreadable or changed file).
+  pub fn mesh_problems(&self) -> &[MeshProblem] {
+    &self.mesh_problems
   }
 
   /// What the rebuild did.

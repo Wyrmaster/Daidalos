@@ -15,6 +15,7 @@ use super::assets::AssetSource;
 use super::cache::{Cache, CacheEntry, Outcome, is_suppressed};
 use super::context::{Exec, ExecInputs};
 use super::error::{StepError, StepResult};
+use super::meshes::{self, MeshSeed, MeshSet};
 use super::model::{BodySet, Model, RebuildStats, StepOutput, StepReport, StepStatus};
 use super::params::Evaluator;
 use crate::document::{BodyId, BodyKind, Document, MAX_ERROR_MESSAGE_CHARS, Step, StepId};
@@ -254,6 +255,7 @@ impl<'a> Run<'a> {
   }
 
   fn walk(&self, cache: &mut Cache, progress: &mut dyn FnMut(Progress), document: Arc<Document>) -> Model {
+    self.prepare_meshes(cache);
     let mut stats = RebuildStats::default();
     let mut walked = 0;
     let mut cancelled = false;
@@ -287,6 +289,31 @@ impl<'a> Run<'a> {
     self.snapshot(cache, document, walked, stats, cancelled)
   }
 
+  /// Loads the mesh bodies when the records changed since the cache was made; the cache is dropped then, because
+  /// every step passes the meshes on.
+  fn prepare_meshes(&self, cache: &mut Cache) {
+    let key = meshes::key_of(self.document);
+    // A seed with problems is not kept: a transient read error is retried on the next rebuild.
+    if cache
+      .seed
+      .as_ref()
+      .is_some_and(|(old, seed)| *old == key && seed.problems.is_empty())
+    {
+      return;
+    }
+    cache.clear();
+    let seed = meshes::load(&key, self.assets);
+    cache.seed = Some((key, Arc::new(seed)));
+  }
+
+  fn seed(cache: &Cache) -> Arc<MeshSeed> {
+    cache
+      .seed
+      .as_ref()
+      .map(|(_, seed)| Arc::clone(seed))
+      .unwrap_or_default()
+  }
+
   /// Takes the step from the cache or builds it. `Some(true)` when it failed, `None` when cancelled.
   fn visit(&self, cache: &mut Cache, index: usize, step: &Arc<Step>, stats: &mut RebuildStats) -> Option<bool> {
     let produced = self.produced.get(&step.id).map_or(&[][..], Vec::as_slice);
@@ -310,14 +337,19 @@ impl<'a> Run<'a> {
       .checked_sub(1)
       .map(|previous| cache.outputs[previous].bodies.clone())
       .unwrap_or_default();
+    let meshes = index.checked_sub(1).map_or_else(
+      || Self::seed(cache).meshes.clone(),
+      |previous| cache.outputs[previous].meshes.clone(),
+    );
     self.eval.take_used();
     let result = if is_suppressed(step) {
       Ok(StepOutput {
         bodies: before,
+        meshes,
         ..StepOutput::default()
       })
     } else {
-      self.execute(cache, index, step, produced, before)
+      self.execute(cache, index, step, produced, (before, meshes))
     };
     let entry = |outcome| CacheEntry {
       step: Arc::clone(step),
@@ -339,10 +371,12 @@ impl<'a> Run<'a> {
     index: usize,
     step: &Step,
     produced: &[BodyId],
-    before: BodySet,
+    before: (BodySet, MeshSet),
   ) -> StepResult<StepOutput> {
+    let seed = Self::seed(cache);
     let kernel = Kernel::lock();
     let inputs = ExecInputs {
+      mesh_problems: &seed.problems,
       kernel: &kernel,
       document: self.document,
       eval: &self.eval,
@@ -352,7 +386,7 @@ impl<'a> Run<'a> {
       index_of: &self.index_of,
       produced,
     };
-    let mut cx = Exec::new(inputs, before);
+    let mut cx = Exec::new(inputs, before.0, before.1);
     step.kind.accept(&mut cx)?;
     Ok(cx.into_output())
   }
@@ -380,10 +414,13 @@ impl<'a> Run<'a> {
           .map_or_else(Vec::new, |o| o.warnings.clone()),
       })
       .collect();
+    let (bodies, meshes) = last_built(cache, walked);
     Model {
       document,
       reports,
-      bodies: last_built(cache, walked),
+      bodies,
+      meshes,
+      mesh_problems: Self::seed(cache).problems.clone(),
       stats,
       cancelled,
       failure: None,
@@ -406,13 +443,13 @@ impl<'a> Run<'a> {
   }
 }
 
-/// The bodies after the last step that was built.
-fn last_built(cache: &Cache, walked: usize) -> BodySet {
+/// The bodies and mesh bodies after the last step that was built (the loaded meshes when none was).
+fn last_built(cache: &Cache, walked: usize) -> (BodySet, MeshSet) {
   (0..walked)
     .rev()
     .find(|&index| cache.entries[index].outcome == Outcome::Built)
-    .map(|index| cache.outputs[index].bodies.clone())
-    .unwrap_or_default()
+    .map(|index| (cache.outputs[index].bodies.clone(), cache.outputs[index].meshes.clone()))
+    .unwrap_or_else(|| (BodySet::new(), Run::seed(cache).meshes.clone()))
 }
 
 impl Model {
@@ -431,6 +468,8 @@ impl Model {
       document,
       reports,
       bodies: BodySet::new(),
+      meshes: MeshSet::new(),
+      mesh_problems: Vec::new(),
       stats: RebuildStats::default(),
       cancelled: false,
       failure: Some(message),

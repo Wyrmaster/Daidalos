@@ -23,7 +23,10 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 | `src/document/{body,ids,names,expression,error}.rs` | Body records, `StepId`/`BodyId`, name rules, `Expression`, `DocumentError`.         |
 | `src/naming/`              | T-15: `matcher.rs` (pure matching rules), `topology.rs` (`BodyTopology`: signatures from the kernel's bulk queries, `face_ref`/`edge_ref`, `resolve_face`/`resolve_edge`), `mod.rs` (`NamingError`). |
 | `src/rebuild/`             | T-14: `engine.rs` (`Engine`, `RebuildHandle`, `Progress`, the walk), `cache.rs`, `model.rs` (`Model`, `StepReport`, `StepStatus`, `RebuildStats`), `params.rs` (`Evaluator`), `context.rs` (`Exec`), `refs.rs`/`datum.rs` (references, planes, axes), `exec/` (one module per group of step kinds). |
-| `src/tests/`               | `expr.rs`, `parameters.rs`, `hostile.rs` (deep and huge input, pseudo-random), `document.rs`, `support.rs`; `naming.rs`, `rebuild.rs`, `rebuild_kinds.rs`, `rebuild_support.rs` (real kernel). |
+| `src/mesh/`                | T-18: `data.rs` (`MeshData`, `MeshError`, limits), `measure.rs` (bounds, area, signed volume, edge check), `transform.rs` (move, scale, rotate, units), `export.rs` (`ExportGroup`, `ExportList`). |
+| `src/rebuild/{meshes,bodies}.rs` | T-18: loading mesh bodies into the rebuild (`MeshSet`, `MeshProblem`), and `Model::{view, measure, bounds, distance, export_list}` for solids and mesh bodies. |
+| `src/document/builder.rs`  | `DocumentBuilder`, `Document::from_steps`: bulk construction, validated once. |
+| `src/tests/`               | `expr.rs`, `parameters.rs`, `hostile.rs` (deep and huge input, pseudo-random), `document.rs`, `support.rs`; `naming.rs`, `rebuild.rs`, `rebuild_kinds.rs`, `rebuild_support.rs` (real kernel); `mesh.rs` (T-18); `bench.rs`, `bracket.rs`, `model_support.rs` (T-19). |
 
 ## Expressions
 
@@ -209,6 +212,84 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
   `rebuild_blocking` must not be called while holding a `Kernel` guard. Dropping a `RebuildHandle` cancels its rebuild;
   a new rebuild on the same engine waits behind a running one. A panic inside a rebuild is caught and published as a model with `failure()` set.
 
+## Mesh bodies (T-18)
+
+A mesh body (`BodyKind::Mesh`, from STL or 3MF) is a reference body: it is shown, measured, placed and exported, but
+no feature works on it (spec: no fillet or shell on meshes) and there is no mesh boolean.
+
+- **`MeshData`**: f32 positions and u32 indices, always mm inside the model. `MeshData::new` refuses an empty mesh,
+  an index count that is not a multiple of 3, more than `MAX_MESH_TRIANGLES` (5 million) triangles or
+  `MAX_MESH_VERTICES` (15 million) vertices, an index past the vertices, NaN or infinity, and a coordinate beyond
+  1e9 mm (`MeshError`). Degenerate triangles (repeated vertex or no area) are allowed and counted
+  (`degenerate_triangles`). Normals are computed on demand (`triangle_normals`, area-weighted `vertex_normals`).
+- **Measuring**: `bounds()`, `surface_area()`, `signed_volume()` (divergence theorem, relative to the first vertex so a
+  part far from the origin stays accurate), `topology()` and `measure()` (all of it, `MeshMeasure`). The edge check
+  welds vertices at the same position (STL repeats them), then counts open edges (one triangle), non-manifold edges
+  (more than two) and inconsistent ones (two triangles running the same way). `MeshMeasure::volume()` is the absolute
+  signed volume, or `None` unless the mesh is watertight and consistently wound (a flipped mesh still gives its
+  volume, one flipped triangle does not).
+- **Transforms**: `translated`, `scaled` (about the origin, factor above 0), `rotated` (about an axis through a point),
+  `to_mm(unit)`; each returns a new validated mesh. A `Move` step (translation, rotation, not `copy`) and a `Scale`
+  step place mesh bodies in the rebuild, with the same caching as for solids; every other step that names a mesh body
+  fails with "is an imported mesh".
+- **In the rebuild**: `AssetSource::read_mesh(name)` gives the parsed mesh in the unit of the file (default: refuses;
+  the file readers of T-22/T-23/T-25 implement it; tests use an in-memory map). The engine loads the mesh bodies of
+  the document once, checks the vertex and triangle counts against the `MeshBody` record, converts to mm and hands
+  them to the first step; every step passes the set on (`StepOutput::meshes`). When any mesh record changes the cache
+  is dropped. A mesh that cannot be loaded is listed in `Model::mesh_problems()` and left out of `Model::meshes()`;
+  steps that use it fail. The `Imported` step stays STEP-only (it owns a solid body); a mesh body has no step of its
+  own, which is how `BodyKind::Mesh` was defined in T-12. `MeshBody::hash` (optional, 0 = unknown) is
+  `MeshData::content_hash()` (FNV-1a 64): it is part of the cache key, and a file whose content differs from the hash is
+  a mesh problem, so a re-import under the same name and counts cannot give a stale mesh. A seed with problems is not
+  cached (a transient read error is retried on the next rebuild). A Move or Scale on a mesh body that did not load fails
+  with the load error.
+- **In the snapshot**: `Model::meshes()` / `mesh(id)` next to `bodies()` / `body(id)`; `view(kernel, id, quality)`
+  (`BodyView::Solid(Mesh)` or `BodyView::Mesh`), `measure` (`BodyMeasure`: bounds, area, volume, edge check for
+  meshes), `bounds`, `distance`.
+- **Distance** involving a mesh body is the distance of the bounding boxes (`BodyDistance::exact == false`): a lower
+  bound, 0 for overlapping boxes. Between two solids it is the exact kernel distance.
+- **Export grouping**: `ExportGroup::new(bodies)` / `ExportGroup::visible(&document)`;
+  `Model::export_list(kernel, group, quality)` tessellates solids with the preset and takes mesh bodies as they are
+  (`ExportList`, one `ExportPart` per body, with the body name for 3MF objects). `ExportList::merged()` appends all
+  parts into one mesh for single-object formats (nothing is joined or deduplicated), and `open_parts()` names the
+  parts that are not watertight, for the warning of AC-7.3. The tessellation of a solid is per face; the edge check
+  welds the vertices, so a valid solid is reported closed.
+
+## Bulk building and the benchmark (T-19)
+
+`Document::builder()` / `document.into_builder()` give a `DocumentBuilder`: `parameter`, `step(name, kind)`,
+`body(name, kind)` append in O(1) (refused above `MAX_STEPS` / `MAX_BODIES`; `parameter` is O(parameters); `snapshot` is O(n)) (ids at once, so later steps can refer to earlier ones; unnamed ones get unique
+default names from a counter), `snapshot()` validates the state so far without finishing (needed when the references of
+later steps can only be made from a rebuild of the earlier ones), and `build()` validates once.
+`Document::from_steps(parameters, steps, bodies)` does it for plain lists.
+
+`src/tests/bench.rs` builds a 50-step model (plate, fillet, holes through a stable face reference, then 11 blocks of
+sketch, cut, pattern of the cut and hole, a mirror of the last cut and a last hole) and measures the rebuild; the
+heavier 202-step variant is `#[ignore]`:
+
+```
+ulimit -v 12000000; cargo test -p daidalos-model two_hundred -- --ignored --nocapture --test-threads=1
+cargo test -p daidalos-model fifty_steps -- --nocapture
+```
+
+Debug build, one machine (Fedora). Release numbers were not measured. The test asserts the 50-step full rebuild stays under 10 s in debug (2 s in release) as a generous AC-5.6 bound:
+
+| Model       | Full rebuild | Nothing changed | Late edit (last cut, 5 steps run) | Early edit (all steps run) |
+|-------------|--------------|-----------------|-----------------------------------|----------------------------|
+| 50 steps    | 0.79 s       | 0.13 ms         | 0.19 s                            | 0.75 s                     |
+| 202 steps   | 14.5 s       | 0.35 ms         | 1.04 s                            | 14.0 s                     |
+
+The test asserts that the late edit runs exactly the steps from the changed one on, the early edit runs all, a second
+rebuild runs none, and the late edit takes less than 90% of the full rebuild. The cost per step grows with the number of boolean
+operations already in the body (the 202-step body has about 200 cuts), so the full rebuild is more than linear; the
+cache is what keeps editing fast. `src/tests/bracket.rs` is the end-to-end test: a bracket (plate, fillet through
+stable edge references, two through holes, a mirrored pocket and a repeated pocket) checked against the analytic
+volume, a parameter change and undo (`History`), a step inserted before the references, and a JSON round trip that
+rebuilds to the identical volume.
+
+JSON floats: `serde_json` is built with `float_roundtrip`, because without it a number such as a stored centroid came
+back one unit in the last place off, so a saved and loaded document was not `==` to the original.
+
 ## Adding a step kind
 
 0. Payload fields must not be called `kind`: the step is tagged `"kind"` and a field of that name makes the file unreadable
@@ -225,8 +306,7 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
 ## Known limits
 
 - Adding steps one at a time (`add_step`, `insert_step`) is O(n) each (name check, earlier-step map), so building a
-  document of n steps that way is O(n^2). Bulk building and the T-19 benchmark must not rely on it (build the
-  steps and load them through JSON, or add a bulk constructor).
+  document of n steps that way is O(n^2). Use `DocumentBuilder` / `Document::from_steps` for bulk building.
 - Stored from the start so format 1 does not change later (all `#[serde(default)]`): `Extent::ToObject`,
   `PatternKind::AlongPath`, `features` on mirror and pattern steps, `copy` on move steps, `projected_edges` on sketch
   steps, `rollback` on the document.
@@ -250,7 +330,20 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
   with another candidate within 5% is reported as ambiguous by design; a key that is the only compatible candidate is
   kept without a score bound (needed for large resizes). Keys are not stable across a STEP round trip (imported steps
   resolve geometrically).
-- Mesh bodies are records only (T-18 adds behaviour).
+- Mesh bodies: a Move or Scale step places them (not `copy`); mirror, pattern, combine and every feature refuse them.
+  Distances with a mesh are bounding-box distances. The edge check holds up to `3 x triangles` edge entries of 8 bytes (u64: two 31-bit vertex ids and the direction) plus a weld `HashMap` (default hasher) while it runs. Estimated, not measured: about 120 MB of edges plus several hundred MB of map for a mesh at the limits, so call `topology()` off the UI thread. The result is kept per `MeshData` (`OnceLock`), so `measure` and `open_parts` compute it once; a faster hasher or sort-based welding is possible later. A mesh in the document is read from the asset source on every rebuild after the cache was dropped (record change or `invalidate`), not on every edit.
 - A flagged step (depends on a deleted step) may hold dangling references, so code that walks references of every
   step must tolerate unknown step and body ids. Deleting the first step while it holds the marker clears the marker.
 - Undo snapshots copy the parameter and body lists (O(parameters + bodies) per edit).
+
+## Notes for later tasks
+
+- **T-25 (import)**: keep asset names unique per content (or rely on `MeshBody::hash`); add a `remove_body` that flags
+  the Move/Scale steps using the body (reuse the `delete_step` flagging) and drop orphaned `imports/` assets at save;
+  keep the asset bytes in the project until save, so undo/redo of an import finds them.
+- **T-24 (export)**: `ExportGroup::visible` with unbuilt or failed bodies makes `export_list` return `NotBuilt`: decide
+  skip-and-warn. Add a watertight test of the filleted and holed bracket solid through `export_list`, and consider a
+  weld tolerance for kernel tessellations (welding is exact on f32 bits now).
+- **Measure / UI**: a mesh distance is a bounding-box lower bound (`exact == false`): the UI must say "at least". A real
+  mesh distance (BVH) is an open item for AC-8.2/8.3.
+- Each Move/Scale clones the mesh into the cache; a lazy transform is a later optimisation.

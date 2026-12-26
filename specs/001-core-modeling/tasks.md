@@ -33,8 +33,8 @@ Status: In progress
 - [x] <a id="t-15"></a>**T-15** Stable references to faces and edges with geometric fallback and error reporting ([FR-4](spec.md#fr-4-solid-features), [FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-4.10](spec.md#ac-4-10), [AC-5.2](spec.md#ac-5-2))
 - [x] <a id="t-16"></a>**T-16** Timeline operations: rollback, rename, suppress, reorder with dependency check, delete with flagging ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.1](spec.md#ac-5-1), [AC-5.3](spec.md#ac-5-3))
 - [x] <a id="t-17"></a>**T-17** Undo/redo through document snapshots and command grouping ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.7](spec.md#ac-5-7))
-- [ ] <a id="t-18"></a>**T-18** Mesh bodies in the model (view, measure, group for export) ([FR-10](spec.md#fr-10-import-existing-models), [AC-10.3](spec.md#ac-10-3))
-- [ ] <a id="t-19"></a>**T-19** Benchmark of a 50-step model and model-level end-to-end test (bracket with holes and fillets) ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.6](spec.md#ac-5-6))
+- [x] <a id="t-18"></a>**T-18** Mesh bodies in the model (view, measure, group for export) ([FR-10](spec.md#fr-10-import-existing-models), [AC-10.3](spec.md#ac-10-3))
+- [x] <a id="t-19"></a>**T-19** Benchmark of a 50-step model and model-level end-to-end test (bracket with holes and fillets) ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.6](spec.md#ac-5-6))
 
 ## Step 5: Files, export and import
 

@@ -17,6 +17,14 @@ pub struct MeshBody {
   pub triangles: u64,
   /// The unit of the file.
   pub unit: Unit,
+  /// Hash of the mesh content (`MeshData::content_hash`); 0 when unknown. When set, the rebuild refuses a file whose
+  /// content differs, and a re-import under the same name changes the cache key.
+  #[serde(default, skip_serializing_if = "is_zero")]
+  pub hash: u64,
+}
+
+fn is_zero(value: &u64) -> bool {
+  *value == 0
 }
 
 /// Where a body comes from.

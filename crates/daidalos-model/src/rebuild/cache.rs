@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::meshes::{MeshKey, MeshSeed};
 use super::model::StepOutput;
 use super::params::Evaluator;
 use crate::document::{BodyId, Step, StepState};
@@ -38,6 +39,8 @@ pub struct Cache {
   pub entries: Vec<CacheEntry>,
   /// The output of each entry (empty for a failed step).
   pub outputs: Vec<Arc<StepOutput>>,
+  /// The mesh bodies the entries were built with, and the records they were loaded from.
+  pub seed: Option<(MeshKey, Arc<MeshSeed>)>,
 }
 
 impl Cache {
@@ -45,6 +48,7 @@ impl Cache {
   pub fn clear(&mut self) {
     self.entries.clear();
     self.outputs.clear();
+    self.seed = None;
   }
 
   /// Keeps the first `len` entries.

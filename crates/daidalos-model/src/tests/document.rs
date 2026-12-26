@@ -414,6 +414,7 @@ fn mesh_bodies_round_trip() {
           vertices: 8,
           triangles: 12,
           unit: Unit::Mm,
+          hash: 0,
         },
       },
     )
@@ -600,6 +601,7 @@ fn asset_names_and_mesh_units_are_checked() {
       vertices: 3,
       triangles: 1,
       unit,
+      hash: 0,
     },
   };
   let mut document = Document::new();

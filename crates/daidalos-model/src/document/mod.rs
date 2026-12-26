@@ -5,6 +5,7 @@
 //! edit methods is validated, so a document in memory always satisfies the rules of [`Document::validate`].
 
 mod body;
+mod builder;
 mod error;
 mod expression;
 mod feature;
@@ -23,6 +24,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 pub use body::{Body, BodyKind, MeshBody};
+pub use builder::DocumentBuilder;
 pub use error::{DocumentError, DocumentResult};
 pub use expression::Expression;
 pub use feature::*;

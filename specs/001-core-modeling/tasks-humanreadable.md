@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 17 / 49
+Status: In progress. Progress: 19 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -25,7 +25,7 @@ Status: In progress. Progress: 17 / 49
 - [x] [T-10](tasks.md#t-10) Sketch editing operations
 - [x] [T-11](tasks.md#t-11) Find closed shapes to extrude
 
-## Step 4: Document model and timeline  (6 / 8)
+## Step 4: Document model and timeline  (8 / 8)
 
 - [x] [T-12](tasks.md#t-12) The model data and its file structure
 - [x] [T-13](tasks.md#t-13) Formulas and named parameters
@@ -33,8 +33,8 @@ Status: In progress. Progress: 17 / 49
 - [x] [T-15](tasks.md#t-15) Keep later steps working after earlier edits
 - [x] [T-16](tasks.md#t-16) Edit the history
 - [x] [T-17](tasks.md#t-17) Undo and redo for everything
-- [ ] [T-18](tasks.md#t-18) Imported meshes inside the model
-- [ ] [T-19](tasks.md#t-19) Prove the speed target and the whole chain without UI
+- [x] [T-18](tasks.md#t-18) Imported meshes inside the model
+- [x] [T-19](tasks.md#t-19) Prove the speed target and the whole chain without UI
 
 ## Step 5: Files, export and import  (0 / 7)
 

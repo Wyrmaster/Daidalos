@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use daidalos_kernel::{BooleanOp, Plane, Rotation, Shape};
 
+use crate::mesh::MeshData;
+
 use super::super::context::Exec;
 use super::super::error::{StepError, StepResult};
 use super::super::model::ToolRecord;
@@ -82,6 +84,39 @@ fn rotation(cx: &Exec, step: &MoveStep) -> StepResult<Option<Rotation>> {
   }))
 }
 
+fn mesh_failed(error: impl std::fmt::Display) -> StepError {
+  StepError::failed(error.to_string())
+}
+
+fn mesh_of(cx: &Exec, body: BodyId) -> StepResult<Arc<MeshData>> {
+  cx.meshes.get(&body).cloned().ok_or_else(|| {
+    StepError::failed(format!(
+      "{} does not exist at this point of the timeline",
+      cx.body_name(body)
+    ))
+  })
+}
+
+fn move_mesh(
+  cx: &mut Exec,
+  body: BodyId,
+  translation: [f64; 3],
+  rotation: Option<Rotation>,
+  copy: bool,
+) -> StepResult<()> {
+  if copy {
+    return Err(StepError::failed("a mesh body cannot be copied"));
+  }
+  let mesh = mesh_of(cx, body)?;
+  let turned = match rotation {
+    Some(turn) => mesh.rotated(turn.origin, turn.axis, turn.angle).map_err(mesh_failed)?,
+    None => (*mesh).clone(),
+  };
+  let moved = turned.translated(translation).map_err(mesh_failed)?;
+  cx.meshes.insert(body, Arc::new(moved));
+  Ok(())
+}
+
 pub fn move_bodies(cx: &mut Exec, step: &MoveStep) -> StepResult<()> {
   if step.bodies.is_empty() {
     return Err(StepError::failed("choose at least one body"));
@@ -93,11 +128,26 @@ pub fn move_bodies(cx: &mut Exec, step: &MoveStep) -> StepResult<()> {
   let rotation = rotation(cx, step)?;
   for body in &step.bodies {
     cx.check_cancel()?;
-    let shape = cx.body_shape(*body)?;
-    let moved = cx.kernel.move_shape(&shape, translation, rotation)?;
-    let target = if step.copy { cx.new_body_id()? } else { *body };
-    cx.set_body(target, moved);
+    if cx.meshes.contains_key(body) {
+      move_mesh(cx, *body, translation, rotation, step.copy)?;
+    } else {
+      move_solid(cx, *body, translation, rotation, step.copy)?;
+    }
   }
+  Ok(())
+}
+
+fn move_solid(
+  cx: &mut Exec,
+  body: BodyId,
+  translation: [f64; 3],
+  rotation: Option<Rotation>,
+  copy: bool,
+) -> StepResult<()> {
+  let shape = cx.body_shape(body)?;
+  let moved = cx.kernel.move_shape(&shape, translation, rotation)?;
+  let target = if copy { cx.new_body_id()? } else { body };
+  cx.set_body(target, moved);
   Ok(())
 }
 
@@ -108,6 +158,11 @@ pub fn scale(cx: &mut Exec, step: &ScaleStep) -> StepResult<()> {
   let factor = cx.eval.number(&step.factor).map_err(|error| error.context("factor"))?;
   for body in &step.bodies {
     cx.check_cancel()?;
+    if cx.meshes.contains_key(body) {
+      let scaled = mesh_of(cx, *body)?.scaled(factor).map_err(mesh_failed)?;
+      cx.meshes.insert(*body, Arc::new(scaled));
+      continue;
+    }
     let shape = cx.body_shape(*body)?;
     let scaled = cx.kernel.scale(&shape, [0.0; 3], factor)?;
     cx.set_body(*body, scaled);
