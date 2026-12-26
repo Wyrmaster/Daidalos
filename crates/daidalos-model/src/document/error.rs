@@ -36,6 +36,22 @@ pub enum DocumentError {
   /// A step is not in the document.
   #[error("there is no step {0}")]
   UnknownStep(StepId),
+  /// A step cannot move there because of the steps it depends on or the steps that depend on it.
+  #[error("step {step} cannot move there: {message}")]
+  MoveBlocked {
+    /// The step that was to move.
+    step: StepId,
+    /// Which step blocks it and why.
+    message: String,
+  },
+  /// A position in the timeline does not exist.
+  #[error("position {index} is outside the timeline of {len} steps")]
+  BadPosition {
+    /// The position asked for.
+    index: usize,
+    /// The number of steps.
+    len: usize,
+  },
   /// A body is not in the document.
   #[error("there is no body {0}")]
   UnknownBody(BodyId),

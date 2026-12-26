@@ -4,10 +4,12 @@
 //! - [`parameters`]: user parameters, their dependency graph and evaluation.
 //! - [`document`]: the document (timeline of steps, bodies), its rules and its JSON form.
 //! - [`naming`]: stable references to faces and edges (T-15).
+//! - [`history`]: undo and redo through document snapshots (T-17).
 //! - [`rebuild`]: the rebuild engine with per-step cache, worker thread, progress and cancel (T-14).
 
 pub mod document;
 pub mod expr;
+pub mod history;
 pub mod naming;
 pub mod parameters;
 pub mod rebuild;

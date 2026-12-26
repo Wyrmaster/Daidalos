@@ -18,6 +18,8 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 | `src/document/references.rs`| `StepPayload::collect`: what a step refers to (used for validation, later for reorder and delete checks).    |
 | `src/document/validate.rs` | `Document::validate`: limits, ids, names, parameter cycles, references, sketches.                             |
 | `src/document/format.rs`   | `FORMAT_VERSION`, `to_json`, `from_json`, `from_json_with` (migration hook), `peek_version`.                  |
+| `src/document/timeline.rs` | T-16: `set_suppressed`, `move_step`, `delete_step`, `dependents`, `apply_states`, `apply_model`.             |
+| `src/history.rs`           | T-17: `History` (undo/redo through `Arc<Document>` snapshots, groups, merging, dirty flag).                   |
 | `src/document/{body,ids,names,expression,error}.rs` | Body records, `StepId`/`BodyId`, name rules, `Expression`, `DocumentError`.         |
 | `src/naming/`              | T-15: `matcher.rs` (pure matching rules), `topology.rs` (`BodyTopology`: signatures from the kernel's bulk queries, `face_ref`/`edge_ref`, `resolve_face`/`resolve_edge`), `mod.rs` (`NamingError`). |
 | `src/rebuild/`             | T-14: `engine.rs` (`Engine`, `RebuildHandle`, `Progress`, the walk), `cache.rs`, `model.rs` (`Model`, `StepReport`, `StepStatus`, `RebuildStats`), `params.rs` (`Evaluator`), `context.rs` (`Exec`), `refs.rs`/`datum.rs` (references, planes, axes), `exec/` (one module per group of step kinds). |
@@ -84,8 +86,45 @@ the error as its value and its users fail with `BrokenDependency`.
 - Bodies a step refers to must exist and be created by an earlier step; an imported step must own its body; mesh bodies
   and imported steps carry plain asset names (letters, digits, `.`, `_`, `-`; no `..`, no paths) and a length unit.
 - Id counters stay below `u64::MAX` (rejected on load, `BadId` instead of overflow when adding).
-- `rollback` (optional, `StepId` of the last step that counts) is stored from format 1 on; `T-16` gives it behaviour.
+- `rollback` (optional, `StepId` of the last step that counts) is stored from format 1 on.
 - Ids are never reused (counters are stored), so a stored id is valid or unknown.
+
+## Timeline operations (T-16)
+
+All are atomic (the document is unchanged on an error) and keep `validate` true.
+
+- **Rollback**: `set_rollback(Some(step) | None)`; steps after the marker are kept but not run (`RolledBack`).
+  `add_step` while rolled back inserts right after the marker and moves the marker to the new step; `insert_step(index)`
+  inserts exactly there and leaves the marker on its step.
+- `rename_step` (valid, unique ignoring case), `set_suppressed(id, bool)` (unsuppress sets `Stale`; both idempotent;
+  suppressing a step others use is allowed, the rebuild fails those).
+- `move_step(id, to)` (`to` = final position): refused with `MoveBlocked { message }` naming the blocking step when the
+  step would come before a step it needs (sketch/plane/axis/face/edge references, creators of the bodies it uses) or
+  after a step that needs it. Parameters are global and never block. The marker stays on its step, so moving a step
+  across the marker changes whether it is rolled back. `dependents(id)` lists the users of a step.
+- `delete_step(id)` follows AC-5.3: it is never refused. The step and the bodies it created are removed, and each
+  dependent is flagged with `StepState::Error("depends on deleted step 'Name'")` (returned). A flagged step is the one
+  exception to the reference rules in `validate` (`StepState::may_have_dangling_references`, also true for `Suppressed` steps, which are not executed): it may keep
+  step and body references that no longer resolve until the user repairs or deletes it. The check that a step's own
+  produced body exists and names it as creator is never skipped. A suppressed dependent stays suppressed on delete (it
+  is still reported) and an already flagged one keeps its first flag; a suppressed dependent keeps its references to the deleted step, unmarked (see the returned list). A suppressed
+  step with dangling references can also come from a hostile file; unsuppressing it fails atomically with
+  `BadReference`, and the user must repair or delete it (the UI will see this). A marker on the deleted step moves to the step before it.
+- `apply_states(&[(StepId, StepState)])` / `apply_model(&Model)` store the rebuild result (`false`, nothing stored, for
+  a cancelled one; pass the model of this very document). A flagged or suppressed step keeps its state while its references do not resolve; the rebuild fails it too
+  (reference missing), so the message stays the more helpful flag.
+
+## Undo and redo (T-17)
+
+`History::new(document)`; `document()` is the current `Arc<Document>`. `commit(label, Arc<Document>)` or
+`edit(label, |doc| ...)` (works on a copy, commits on `Ok`) make an undo entry; `undo()` / `redo()` return the label.
+`begin_group(label)` / `end_group()` make several commits one entry (nested groups flatten; no undo while a group is
+open; `cancel_group` restores the start). `commit_merging(label, key, doc)` merges repeated commits with the same key
+(dragging a dimension) until an undo, redo, save, `seal()` or another commit. `mark_saved` / `is_dirty` compare
+revisions, so undoing back to the saved state is clean again. `amend` changes the current document without an entry
+(rebuild states). The depth is bounded (default 200, `set_max_depth`); a snapshot costs one pointer per step plus the
+small parameter and body lists, so memory is bounded by depth x document size in pointers plus the changed steps.
+Selection is not part of it.
 
 ## Stable references to faces and edges (T-15)
 
@@ -140,7 +179,7 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
 - A `Model` is an immutable snapshot: one `StepReport` per step (`Built`, `Suppressed`, `Failed(message)`, `Stale`,
   `RolledBack`, plus warnings), the bodies after the last good step (`BodySet` = `BodyId -> Arc<Shape>`), `RebuildStats`
   (which steps were executed, how many came from the cache), `is_cancelled()`. `document_states()` gives the states to
-  store in the document (T-16 applies them); `Shape` is `Send + Sync`, so the `Arc<Model>` can go to the UI thread.
+  store in the document (`Document::apply_model` applies them); `Shape` is `Send + Sync`, so the `Arc<Model>` can go to the UI thread.
 - **Parameters**: expressions are evaluated when a step runs (`Evaluator`): lengths in mm (finite, at most 1e9),
   angles in rad (a plain number is read as **degrees**), counts (whole numbers >= 1, clamped to
   `MAX_PATTERN_COUNT` with a warning on the step; 0, negative and fractional counts fail the step), plain factors.
@@ -211,4 +250,7 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
   with another candidate within 5% is reported as ambiguous by design; a key that is the only compatible candidate is
   kept without a score bound (needed for large resizes). Keys are not stable across a STEP round trip (imported steps
   resolve geometrically).
-- Mesh bodies are records only (T-18 adds behaviour). Rollback marker, reorder and delete flagging are T-16.
+- Mesh bodies are records only (T-18 adds behaviour).
+- A flagged step (depends on a deleted step) may hold dangling references, so code that walks references of every
+  step must tolerate unknown step and body ids. Deleting the first step while it holds the marker clears the marker.
+- Undo snapshots copy the parameter and body lists (O(parameters + bodies) per edit).

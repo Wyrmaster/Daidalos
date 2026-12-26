@@ -14,6 +14,7 @@ mod names;
 mod reference;
 mod references;
 mod step;
+mod timeline;
 mod validate;
 
 use std::collections::BTreeMap;
@@ -32,7 +33,7 @@ pub use reference::{
   AxisRef, EdgeRef, FaceRef, GeometryHint, GeometryKind, OriginAxis, OriginPlane, PathRef, PlaneRef, ProfileRef,
 };
 pub use references::{Collector, References, StepNeed, StepPayload};
-pub use step::{Step, StepKind, StepState, StepVisitor};
+pub use step::{DELETED_DEPENDENCY, Step, StepKind, StepState, StepVisitor};
 pub use validate::MAX_ERROR_MESSAGE_CHARS;
 
 use crate::parameters::{Parameter, ParameterTable};
@@ -189,13 +190,24 @@ impl Document {
     Ok(self.parameters.remove(index))
   }
 
-  /// Appends a step. Without a name it is called after its kind (`Extrude`, `Extrude 2`, ...). The references of
-  /// the step must point to earlier steps and existing bodies.
+  /// Adds a step at the current position: at the end of the timeline, or right after the rollback marker while the
+  /// model is rolled back (the marker then moves to the new step, so it counts). Without a name it is called after
+  /// its kind (`Extrude`, `Extrude 2`, ...). The references of the step must point to earlier steps and existing
+  /// bodies. On an error nothing changes.
   pub fn add_step(&mut self, name: Option<String>, kind: StepKind) -> DocumentResult<StepId> {
-    self.insert_step(self.timeline.len(), name, kind)
+    let marker = self.rollback.and_then(|marker| self.step_index(marker));
+    match marker {
+      Some(index) => {
+        let id = self.insert_step(index + 1, name, kind)?;
+        self.rollback = Some(id);
+        Ok(id)
+      }
+      None => self.insert_step(self.timeline.len(), name, kind),
+    }
   }
 
-  /// Inserts a step before position `index` (at most the length of the timeline).
+  /// Inserts a step before position `index` (at most the length of the timeline). The rollback marker stays on its
+  /// step.
   pub fn insert_step(&mut self, index: usize, name: Option<String>, kind: StepKind) -> DocumentResult<StepId> {
     if self.timeline.len() >= MAX_STEPS {
       return Err(DocumentError::TooMany {

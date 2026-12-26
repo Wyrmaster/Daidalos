@@ -196,8 +196,11 @@ pub(super) fn check_step(
     return Err(too_many("references in one step", MAX_REFERENCES_PER_STEP));
   }
   check_state(&step.state)?;
-  check_step_references(step, &references, earlier)?;
-  check_body_references(step, &references, earlier, bodies)?;
+  if !step.state.may_have_dangling_references() {
+    check_step_references(step, &references, earlier)?;
+    check_body_references(step, &references, earlier, bodies)?;
+  }
+  check_produced_bodies(step, &references, bodies)?;
   match &step.kind {
     StepKind::Sketch(sketch) if with_sketch => check_sketch(step.id, sketch),
     StepKind::Imported(imported) => check_asset_name(&imported.asset),
@@ -205,7 +208,15 @@ pub(super) fn check_step(
   }
 }
 
-fn check_state(state: &StepState) -> DocumentResult<()> {
+/// Checks that the references of a step resolve, also for a step that is allowed to have dangling ones.
+pub(super) fn check_references(step: &Step, earlier: &Earlier<'_>, bodies: &BodyCreators) -> DocumentResult<()> {
+  let references = step.kind.references();
+  check_step_references(step, &references, earlier)?;
+  check_body_references(step, &references, earlier, bodies)?;
+  check_produced_bodies(step, &references, bodies)
+}
+
+pub(super) fn check_state(state: &StepState) -> DocumentResult<()> {
   match state {
     StepState::Error(message)
       if message.chars().take(MAX_ERROR_MESSAGE_CHARS + 1).count() > MAX_ERROR_MESSAGE_CHARS =>
@@ -253,6 +264,11 @@ fn check_body_references(
       Some(_) => {}
     }
   }
+  Ok(())
+}
+
+/// A body a step makes itself must exist and name the step as its creator; no step is exempt from this.
+fn check_produced_bodies(step: &Step, references: &References, bodies: &BodyCreators) -> DocumentResult<()> {
   match references
     .produces
     .iter()

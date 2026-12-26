@@ -123,6 +123,24 @@ pub enum StepState {
   Stale,
 }
 
+/// The start of the message of a step that was flagged because a step it depended on was deleted.
+pub const DELETED_DEPENDENCY: &str = "depends on deleted step";
+
+impl StepState {
+  /// Whether this is the flag set by deleting a step this one depended on. Such a step may hold references that no
+  /// longer resolve (the user repairs or deletes it); every other step may not.
+  pub fn is_flagged_deleted(&self) -> bool {
+    matches!(self, Self::Error(message) if message.starts_with(DELETED_DEPENDENCY))
+  }
+
+  /// Whether a step in this state may refer to steps or bodies that do not resolve: the deleted-dependency flag, and
+  /// suppressed steps (they are not executed, so a flagged step can be suppressed). Bodies a step makes itself are
+  /// always checked.
+  pub fn may_have_dangling_references(&self) -> bool {
+    self.is_flagged_deleted() || matches!(self, Self::Suppressed)
+  }
+}
+
 /// A step: an id that never changes, a unique name, its state and what it does.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
