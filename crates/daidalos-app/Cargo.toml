@@ -1,0 +1,19 @@
+[package]
+name = "daidalos-app"
+description = "Daidalos application (binary `daidalos`)."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "daidalos"
+path = "src/main.rs"
+
+[dependencies]
+daidalos-io.workspace = true
+
+[lints]
+workspace = true

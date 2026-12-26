@@ -1,0 +1,82 @@
+[spec](spec.md) · [spec (readable)](spec-humanreadable.md) · [plan](plan.md) · [plan (readable)](plan-humanreadable.md) · [tasks](tasks.md) · [tasks (readable)](tasks-humanreadable.md)
+
+# Tasks (readable)
+
+Status: In progress. Progress: 1 / 49
+
+
+## Step 1: Project setup  (1 / 1)
+
+- [x] [T-1](tasks.md#t-1) Set up the Rust project with your style rules, MIT licence, README and tag-based version
+
+## Step 2: Geometry kernel  (0 / 5)
+
+- [ ] [T-2](tasks.md#t-2) Connect Rust to OpenCascade safely
+- [ ] [T-3](tasks.md#t-3) Turn sketch outlines into faces OpenCascade understands
+- [ ] [T-4](tasks.md#t-4) Basic solid building and combining
+- [ ] [T-5](tasks.md#t-5) Advanced features, each tested against known volumes
+- [ ] [T-6](tasks.md#t-6) Meshing, measurements and STEP in/out at kernel level
+
+## Step 3: Sketch engine  (0 / 5)
+
+- [ ] [T-7](tasks.md#t-7) Sketch shapes and the maths for constraints
+- [ ] [T-8](tasks.md#t-8) The solver that keeps sketches valid while you drag
+- [ ] [T-9](tasks.md#t-9) Know when a sketch is fully constrained or conflicting
+- [ ] [T-10](tasks.md#t-10) Sketch editing operations
+- [ ] [T-11](tasks.md#t-11) Find closed shapes to extrude
+
+## Step 4: Document model and timeline  (0 / 8)
+
+- [ ] [T-12](tasks.md#t-12) The model data and its file structure
+- [ ] [T-13](tasks.md#t-13) Formulas and named parameters
+- [ ] [T-14](tasks.md#t-14) Rebuild only what changed, without freezing
+- [ ] [T-15](tasks.md#t-15) Keep later steps working after earlier edits
+- [ ] [T-16](tasks.md#t-16) Edit the history
+- [ ] [T-17](tasks.md#t-17) Undo and redo for everything
+- [ ] [T-18](tasks.md#t-18) Imported meshes inside the model
+- [ ] [T-19](tasks.md#t-19) Prove the speed target and the whole chain without UI
+
+## Step 5: Files, export and import  (0 / 7)
+
+- [ ] [T-20](tasks.md#t-20) Save and load .daidalos files
+- [ ] [T-21](tasks.md#t-21) Make loading safe and upgradeable
+- [ ] [T-22](tasks.md#t-22) STL support
+- [ ] [T-23](tasks.md#t-23) 3MF support
+- [ ] [T-24](tasks.md#t-24) Export that is correct for the slicer
+- [ ] [T-25](tasks.md#t-25) Bring existing models in safely
+- [ ] [T-26](tasks.md#t-26) Crash recovery and fuzz tests
+
+## Step 6: Application shell and viewport  (0 / 7)
+
+- [ ] [T-27](tasks.md#t-27) The libadwaita window
+- [ ] [T-28](tasks.md#t-28) Make it look like Stencil
+- [ ] [T-29](tasks.md#t-29) Draw the model
+- [ ] [T-30](tasks.md#t-30) Move around the model
+- [ ] [T-31](tasks.md#t-31) Select things in 3D
+- [ ] [T-32](tasks.md#t-32) List of bodies and measuring
+- [ ] [T-33](tasks.md#t-33) Keep the view smooth
+
+## Step 7: Tools in the UI  (0 / 8)
+
+- [ ] [T-34](tasks.md#t-34) Common base for all tools
+- [ ] [T-35](tasks.md#t-35) Draw sketches
+- [ ] [T-36](tasks.md#t-36) Constrain and dimension sketches
+- [ ] [T-37](tasks.md#t-37) Sketch editing in the UI
+- [ ] [T-38](tasks.md#t-38) Create solids from the UI
+- [ ] [T-39](tasks.md#t-39) More features in the UI
+- [ ] [T-40](tasks.md#t-40) The timeline at the bottom
+- [ ] [T-41](tasks.md#t-41) Named parameters in the UI
+
+## Step 8: Files in the UI  (0 / 2)
+
+- [ ] [T-42](tasks.md#t-42) File handling in the app
+- [ ] [T-43](tasks.md#t-43) Export and import dialogs
+
+## Step 9: Packaging, CI and repository  (0 / 6)
+
+- [ ] [T-44](tasks.md#t-44) Install files and the app icon
+- [ ] [T-45](tasks.md#t-45) Flatpak package
+- [ ] [T-46](tasks.md#t-46) Automatic checks on every push
+- [ ] [T-47](tasks.md#t-47) Automatic releases from tags
+- [ ] [T-48](tasks.md#t-48) Put it on GitHub, private
+- [ ] [T-49](tasks.md#t-49) Final check of everything

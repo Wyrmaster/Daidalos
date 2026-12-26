@@ -1,0 +1,109 @@
+[spec](spec.md) · [spec (readable)](spec-humanreadable.md) · plan (not written yet) · tasks (not written yet)
+
+# Core parametric modeling for 3D printing (readable)
+
+Status: In progress
+
+**What this is:** the first version of Daidalos, a Fusion-360-style modeling app for your Fedora desktop. You draw a
+sketch, build a 3D part from it, change numbers later and the part updates, then export a file for your slicer. It looks
+like Stencil (GTK4 / libadwaita). Written in Rust with OpenCascade as the geometry engine.
+
+## What changes for you
+
+### [FR-1](spec.md#fr-1-application-shell-and-look) The window
+A normal GNOME-style window: header bar, side panels, 3D view, timeline at the bottom. It follows light/dark mode.
+- [ ] [AC-1.1](spec.md#ac-1-1) libadwaita widgets, follows light/dark live
+- [ ] [AC-1.2](spec.md#ac-1-2) looks consistent with Stencil
+- [ ] [AC-1.3](spec.md#ac-1-3) panels can be hidden, layout is remembered
+- [ ] [AC-1.4](spec.md#ac-1-4) about dialog shows version, author and MIT licence
+
+### [FR-2](spec.md#fr-2-3d-viewport) The 3D view
+- [ ] [AC-2.1](spec.md#ac-2-1) orbit, pan, zoom, fit
+- [ ] [AC-2.2](spec.md#ac-2-2) view cube and standard views
+- [ ] [AC-2.3](spec.md#ac-2-3) perspective / orthographic
+- [ ] [AC-2.4](spec.md#ac-2-4) shaded, edges, wireframe
+- [ ] [AC-2.5](spec.md#ac-2-5) hover and select faces, edges, bodies
+- [ ] [AC-2.6](spec.md#ac-2-6) origin, planes and grid, can be hidden
+- [ ] [AC-2.7](spec.md#ac-2-7) stays smooth with a 50 000-triangle body
+
+### [FR-3](spec.md#fr-3-sketching) Sketching
+Draw on a plane or a flat face, then pin the shape down with constraints and dimensions.
+- [ ] [AC-3.1](spec.md#ac-3-1) start a sketch on a plane or face
+- [ ] [AC-3.2](spec.md#ac-3-2) line, polyline, rectangle, circle, arc, ellipse, polygon, point, splines, sketch fillet
+- [ ] [AC-3.3](spec.md#ac-3-3) constraints (coincident, parallel, tangent, equal, symmetric and so on)
+- [ ] [AC-3.4](spec.md#ac-3-4) dimensions that accept numbers, units and parameter names
+- [ ] [AC-3.5](spec.md#ac-3-5) live solving and colours showing how constrained a shape is
+- [ ] [AC-3.6](spec.md#ac-3-6) conflicting constraints are reported, not fatal
+- [ ] [AC-3.7](spec.md#ac-3-7) snapping and projecting edges of existing bodies
+- [ ] [AC-3.8](spec.md#ac-3-8) trim, extend, offset, mirror, pattern
+- [ ] [AC-3.9](spec.md#ac-3-9) closed shapes are found automatically
+
+### [FR-4](spec.md#fr-4-solid-features) Building solids
+- [ ] [AC-4.1](spec.md#ac-4-1) extrude (join, cut, intersect, new body)
+- [ ] [AC-4.2](spec.md#ac-4-2) revolve
+- [ ] [AC-4.3](spec.md#ac-4-3) sweep and loft
+- [ ] [AC-4.4](spec.md#ac-4-4) fillet and chamfer
+- [ ] [AC-4.5](spec.md#ac-4-5) shell, hole, draft
+- [ ] [AC-4.6](spec.md#ac-4-6) combine bodies
+- [ ] [AC-4.7](spec.md#ac-4-7) mirror and patterns
+- [ ] [AC-4.8](spec.md#ac-4-8) construction planes and axes
+- [ ] [AC-4.9](spec.md#ac-4-9) move, copy, scale
+- [ ] [AC-4.10](spec.md#ac-4-10) failed features show an error and keep the last good model
+
+### [FR-5](spec.md#fr-5-parametric-timeline-and-parameters) Timeline and parameters
+Everything you did is a step you can go back to and change; the rest of the model follows.
+- [ ] [AC-5.1](spec.md#ac-5-1) timeline with a rollback marker
+- [ ] [AC-5.2](spec.md#ac-5-2) edit an old step, the model rebuilds
+- [ ] [AC-5.3](spec.md#ac-5-3) rename, suppress, reorder, delete steps
+- [ ] [AC-5.4](spec.md#ac-5-4) named parameters usable everywhere
+- [ ] [AC-5.5](spec.md#ac-5-5) formulas with units; loops are rejected
+- [ ] [AC-5.6](spec.md#ac-5-6) 50-step model rebuilds in under 2 seconds
+- [ ] [AC-5.7](spec.md#ac-5-7) undo and redo for everything
+
+### [FR-6](spec.md#fr-6-projects-and-files) Saving and opening
+Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline survives.
+- [ ] [AC-6.1](spec.md#ac-6-1) new, open, save, recent files
+- [ ] [AC-6.2](spec.md#ac-6-2) file layout: JSON, STEP, thumbnail
+- [ ] [AC-6.3](spec.md#ac-6-3) reopening gives the same, still editable model
+- [ ] [AC-6.4](spec.md#ac-6-4) format versions: old files migrate, newer ones are refused politely
+- [ ] [AC-6.5](spec.md#ac-6-5) unsaved-changes prompt and crash recovery
+- [ ] [AC-6.6](spec.md#ac-6-6) broken or hostile files never crash the app
+
+### [FR-7](spec.md#fr-7-export-for-3d-printing) Export for your slicer
+- [ ] [AC-7.1](spec.md#ac-7-1) STL and 3MF in millimetres
+- [ ] [AC-7.2](spec.md#ac-7-2) mesh quality presets
+- [ ] [AC-7.3](spec.md#ac-7-3) watertight, correct normals
+- [ ] [AC-7.4](spec.md#ac-7-4) STEP export
+- [ ] [AC-7.5](spec.md#ac-7-5) size in the slicer equals size in Daidalos
+
+### [FR-8](spec.md#fr-8-browser-and-measuring) Browser and measuring
+- [ ] [AC-8.1](spec.md#ac-8-1) list of bodies, sketches, parameters with visibility and rename
+- [ ] [AC-8.2](spec.md#ac-8-2) measure tool
+- [ ] [AC-8.3](spec.md#ac-8-3) volume, area, bounding box
+
+### [FR-9](spec.md#fr-9-build-packaging-and-repository) Build, packaging, repository
+- [ ] [AC-9.1](spec.md#ac-9-1) `cargo run` works
+- [ ] [AC-9.2](spec.md#ac-9-2) Flatpak build with OpenCascade
+- [ ] [AC-9.3](spec.md#ac-9-3) version comes from the git tag
+- [ ] [AC-9.4](spec.md#ac-9-4) CI on push and on version tags
+- [ ] [AC-9.5](spec.md#ac-9-5) 0 warnings, Clippy and complexity limits
+- [ ] [AC-9.6](spec.md#ac-9-6) README names you as author, MIT licence, explains both builds
+- [ ] [AC-9.7](spec.md#ac-9-7) private GitHub repo `Daidalos`, created after you approve this spec
+
+### [FR-10](spec.md#fr-10-import-existing-models) Importing models
+- [ ] [AC-10.1](spec.md#ac-10-1) import STEP files as bodies
+- [ ] [AC-10.2](spec.md#ac-10-2) imported STEP bodies work with all features like your own
+- [ ] [AC-10.3](spec.md#ac-10-3) import STL/3MF as mesh bodies (reference, measure, combine, re-export)
+- [ ] [AC-10.4](spec.md#ac-10-4) choose units and see the size before accepting
+- [ ] [AC-10.5](spec.md#ac-10-5) imported data is stored inside the project
+- [ ] [AC-10.6](spec.md#ac-10-6) broken files are rejected, never crash the app
+
+## Not part of this version
+Assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
+slicer hand-off, anything online, scripting, Windows/macOS.
+
+## Your answers, applied
+Sweep and loft stay, splines are in, licence is MIT, import is in (new FR-10), STL/3MF export is in.
+
+## Still open
+- STL/3MF imports are meshes, so they cannot take fillets or shell. Is "reference, measure, combine, re-export" enough for v1?
