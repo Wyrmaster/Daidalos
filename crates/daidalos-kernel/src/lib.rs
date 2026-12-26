@@ -7,21 +7,38 @@
 //! ```
 
 mod bridge;
+mod datum;
+mod dressup;
 mod error;
 mod features;
+mod hole;
 mod lock;
+mod mesh;
 mod primitives;
 mod profile;
 mod query;
 mod shape;
+mod step;
+mod sweep;
+mod topology;
 mod transform;
 
+pub use datum::Axis;
+pub use dressup::DraftParams;
 pub use error::{KernelError, KernelResult};
 pub use features::{BodyOperation, BooleanOp, Extent, ExtrudeParams, RevolveParams, THROUGH_ALL_DISTANCE};
+pub use hole::{HoleDepth, HoleKind, HoleParams};
 pub use lock::Kernel;
+pub use mesh::{
+  COARSE_ANGLE, COARSE_DEVIATION, FINE_ANGLE, FINE_DEVIATION, Mesh, MeshQuality, NORMAL_ANGLE, NORMAL_DEVIATION,
+};
 pub use primitives::{MAX_SIZE, MIN_SIZE};
 pub use profile::{MAX_SPLINE_POINTS, MAX_WIRE_CURVES, Plane, ProfileCurve};
+pub use query::Distance;
 pub use shape::{BoundingBox, Shape};
+pub use step::MAX_STEP_FILE_BYTES;
+pub use sweep::{LoftMode, SweepFrame};
+pub use topology::{EdgeInfo, FaceInfo, SurfaceKind};
 pub use transform::{CircularPattern, MAX_PATTERN_COUNT, RectangularPattern, Rotation};
 
 /// Name of this crate.

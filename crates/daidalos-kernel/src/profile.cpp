@@ -368,13 +368,6 @@ void require_on_plane(const gp_Pln &plane, const TopoDS_Wire &wire, const char *
   }
 }
 
-TopoDS_Wire require_wire(const OcctShape &shape, const char *name) {
-  if (shape.shape.IsNull() || shape.shape.ShapeType() != TopAbs_WIRE) {
-    throw std::invalid_argument(std::string(name) + " must be a wire");
-  }
-  return TopoDS::Wire(shape.shape);
-}
-
 // Verifies a finished face: valid topology (no self-intersection, holes inside the outline) and a real area.
 TopoDS_Face checked_face(const TopoDS_Face &face) {
   if (!BRepCheck_Analyzer(face).IsValid()) {

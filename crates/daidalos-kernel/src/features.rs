@@ -90,7 +90,7 @@ impl ExtrudeParams {
 }
 
 /// Combines a freshly built tool body with the optional target according to `operation`.
-fn apply(tool: Shape, operation: BodyOperation, target: Option<&Shape>) -> KernelResult<Shape> {
+pub(crate) fn apply(tool: Shape, operation: BodyOperation, target: Option<&Shape>) -> KernelResult<Shape> {
   let Some(op) = operation.boolean() else {
     return Ok(tool);
   };

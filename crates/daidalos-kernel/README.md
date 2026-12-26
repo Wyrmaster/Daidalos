@@ -15,6 +15,13 @@ Safe Rust wrapper around OpenCascade (OCCT). A small C++ shim (`src/*.cpp`) is c
 | `src/profile.rs`      | `Plane`, `ProfileCurve`; wires and faces (with holes) from curves.                      |
 | `src/features.rs`     | Extrude and revolve with join/cut/intersect/new body, `combine`.                        |
 | `src/transform.rs`    | Move (rotate then translate), scale, mirror, rectangular and circular patterns, `fuse_all`. |
+| `src/sweep.rs`        | Sweep along a path (`SweepFrame::Frenet`/`Corrected`) and loft (`LoftMode::Ruled`/`Smooth`).  |
+| `src/dressup.rs`      | Fillet, chamfer, shell and draft on edges/faces given by index.                         |
+| `src/hole.rs`         | Simple, counterbore and countersink holes (`HoleParams`).                               |
+| `src/datum.rs`        | Construction planes (offset, turned about an axis, through three points) and axes.      |
+| `src/topology.rs`     | Face/edge counts and info (plane, normal, centroid, area, length, midpoint), edge-adjacent faces. |
+| `src/mesh.rs`         | `Mesh` (f32 positions, normals, indices, per-face ranges, per-edge polylines), presets coarse/normal/fine. |
+| `src/step.rs`         | STEP read/write (file and in-memory), validity check, size limits, units mm.            |
 | `src/shape.rs`        | `Shape` (opaque, `Send`) and plain result types such as `BoundingBox`.                  |
 | `build.rs`            | Finds OCCT, compiles the shim files listed in `CPP_SOURCES`, links the TK libraries.    |
 
@@ -79,3 +86,24 @@ API for it.
 - `scale` limits only the factor (`MIN_SIZE`..=`MAX_SIZE`); coordinates of the scaled result are not checked.
 - No OCCT history is exposed: the kernel does not report which faces or edges of a result were modified or generated
   (`Modified`/`Generated`). Persistent naming has to use geometric matching at model level.
+
+## Advanced features, meshing and STEP
+
+- Faces and edges are addressed by index in the order of `face_info` / `edge_info`; an index out of range is an error.
+- `shell` without open faces returns the body minus the offset solid (a closed cavity); OCCT alone would return only
+  the inner solid. A `hole` that removes no material (misses the body) is an error.
+- `mesh` meshes a copy of the shape. `mesh_with` refuses a deviation below 1e-6 of the bounding box diagonal before
+  meshing starts, and a result of more than 5 million triangles; both are errors, not crashes.
+- `distance` and `point_distance` return the distance and the closest point on each shape (0 when touching).
+- STEP I/O works in mm, checks results with `BRepCheck` and limits input size; in-memory variants use a temporary file.
+- The bulk queries `face_infos`, `edge_infos` and `edge_face_map` describe all faces/edges in one pass; use them instead
+  of looping over `face_info(i)` / `edge_info(i)`, which rebuild the index each call (a full scan would be O(n^2)).
+  `EdgeInfo::degenerate` marks edges of (nearly) zero length such as sphere poles. A seam edge (a cylinder's
+  side seam) lists its one face once in `edge_faces`.
+- Face and edge indices are stable for copies of a shape (move, mesh) but not guaranteed across a STEP round trip.
+- A hole tool starts 0.1 mm in front of `HoleParams::position` (against the drilling direction), so that the cut does
+  not end on the surface; a position more than 0.1 mm above the surface misses the body.
+- Meshing cannot be cancelled once started. The deviation floor (1e-5 of the bounding box diagonal) and the 5 million
+  triangle cap are checked before and after meshing, but a mesh just below the cap still takes time and memory.
+- A hostile STEP file within the size limit can still expand a lot inside OCCT while it is read. Import should later run
+  in a worker process with a memory limit (T-14/T-15). Paths containing a NUL character are rejected.

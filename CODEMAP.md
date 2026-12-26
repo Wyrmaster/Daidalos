@@ -46,7 +46,14 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
 | `profile.rs` | `profile.cpp` | `Plane`, `ProfileCurve`, wire and face building |
 | `features.rs` | `features.cpp` | extrude, revolve, combine (`BodyOperation`, `BooleanOp`) |
 | `transform.rs` | `transform.cpp` | move, scale, mirror, patterns, `fuse_all` |
-| `query.rs` | `query.cpp` | volume, area, bounding box |
+| `query.rs` | `query.cpp` | volume, area, bounding box, distances |
+| `sweep.rs` | `sweep.cpp` | sweep along a path, loft |
+| `dressup.rs` | `dressup.cpp` | fillet, chamfer, shell, draft |
+| `hole.rs` | `hole.cpp` | simple, counterbore, countersink holes |
+| `topology.rs` | `topology.cpp` | face/edge counts and info, bulk queries, edge-face map (for T-15 references) |
+| `datum.rs` | | construction planes and axes (pure Rust) |
+| `mesh.rs` | `mesh.cpp` | tessellation presets, per-face ranges, edge polylines |
+| `step.rs` | `step.cpp` | STEP read/write with size limits |
 | `lock.rs`, `shape.rs`, `error.rs` | | `Kernel` guard, `Shape` handle, `KernelError` |
 | `tests.rs`, `tests/` | `test_hook.cpp` | unit tests with analytic golden values |
 

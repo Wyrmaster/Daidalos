@@ -2,20 +2,20 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 4 / 49
+Status: In progress. Progress: 6 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
 
 - [x] [T-1](tasks.md#t-1) Set up the Rust project with your style rules, MIT licence, README and tag-based version
 
-## Step 2: Geometry kernel  (3 / 5)
+## Step 2: Geometry kernel  (5 / 5)
 
 - [x] [T-2](tasks.md#t-2) Connect Rust to OpenCascade safely
 - [x] [T-3](tasks.md#t-3) Turn sketch outlines into faces OpenCascade understands
 - [x] [T-4](tasks.md#t-4) Basic solid building and combining
-- [ ] [T-5](tasks.md#t-5) Advanced features, each tested against known volumes
-- [ ] [T-6](tasks.md#t-6) Meshing, measurements and STEP in/out at kernel level
+- [x] [T-5](tasks.md#t-5) Advanced features, each tested against known volumes
+- [x] [T-6](tasks.md#t-6) Meshing, measurements and STEP in/out at kernel level
 
 ## Step 3: Sketch engine  (0 / 5)
 

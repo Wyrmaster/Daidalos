@@ -3,8 +3,15 @@ use std::thread;
 
 use super::*;
 
+mod datum;
+mod dressup;
 mod features;
+mod mesh;
 mod profile;
+mod step;
+mod support;
+mod sweep;
+mod topology;
 mod transform;
 
 const EPSILON: f64 = 1e-9;

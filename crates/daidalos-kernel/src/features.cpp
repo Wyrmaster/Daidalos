@@ -84,7 +84,8 @@ std::pair<double, double> side_range(const TopoDS_Face &face, const gp_Ax1 &axis
   for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
     const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
     for (int i = 0; i <= kSideSamples; ++i) {
-      const double parameter = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / kSideSamples;
+      const double span = curve.LastParameter() - curve.FirstParameter();
+      const double parameter = curve.FirstParameter() + span * i / kSideSamples;
       const double offset = gp_Vec(axis.Location(), curve.Value(parameter)).Dot(gp_Vec(side));
       lowest = std::min(lowest, offset);
       highest = std::max(highest, offset);
@@ -104,13 +105,6 @@ void require_axis_beside_profile(const TopoDS_Face &face, const gp_Ax1 &axis) {
   if (range.first < -kAxisTolerance && range.second > kAxisTolerance) {
     throw std::invalid_argument("the profile crosses the revolve axis; it must stay on one side of it");
   }
-}
-
-// The solid(s) of a finished operation, or an error when the result is empty or invalid.
-std::unique_ptr<OcctShape> sound_result(const TopoDS_Shape &shape, const char *what, const char *empty_message) {
-  require_solid(shape, empty_message);
-  require_sound_result(shape, what);
-  return wrap(shape);
 }
 
 } // namespace

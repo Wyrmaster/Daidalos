@@ -18,6 +18,12 @@ const CPP_SOURCES: &[&str] = &[
   "profile.cpp",
   "features.cpp",
   "transform.cpp",
+  "topology.cpp",
+  "sweep.cpp",
+  "dressup.cpp",
+  "hole.cpp",
+  "mesh.cpp",
+  "step.cpp",
   "test_hook.cpp",
 ];
 
