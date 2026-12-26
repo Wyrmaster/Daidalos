@@ -101,11 +101,33 @@ fn check_occt(include_dir: &Path, lib_dir: &Path) {
   }
 }
 
+/// Reads `#define <name> <number>` from `Standard_Version.hxx`.
+fn version_number(header: &str, name: &str) -> Option<u32> {
+  header
+    .lines()
+    .filter_map(|line| line.trim().strip_prefix("#define")?.trim().strip_prefix(name))
+    .find_map(|rest| rest.trim().parse().ok())
+}
+
+/// `Shape` is `Sync` because dropping a handle is the only unlocked operation and OCCT's reference count is atomic
+/// from 7.9 on; refuse older headers.
+fn check_version(include_dir: &Path) {
+  let header = std::fs::read_to_string(include_dir.join("Standard_Version.hxx")).unwrap_or_default();
+  let version = (
+    version_number(&header, "OCC_VERSION_MAJOR"),
+    version_number(&header, "OCC_VERSION_MINOR"),
+  );
+  if !matches!(version, (Some(major), Some(minor)) if (major, minor) >= (7, 9)) {
+    fail("OpenCascade 7.9 or newer is required (the thread-safety of `Shape` relies on its atomic reference count).");
+  }
+}
+
 fn main() {
   let prefix = env_path("OCCT_DIR");
   let include_dir = find_include_dir(prefix.as_deref());
   let lib_dir = find_lib_dir(prefix.as_deref());
   check_occt(&include_dir, &lib_dir);
+  check_version(&include_dir);
 
   cxx_build::bridge("src/bridge.rs")
     .files(CPP_SOURCES.iter().map(|name| format!("src/{name}")))

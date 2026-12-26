@@ -29,8 +29,8 @@ Status: In progress
 
 - [x] <a id="t-12"></a>**T-12** Document, steps, bodies, serde types and format version ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [FR-6](spec.md#fr-6-projects-and-files), [AC-6.4](spec.md#ac-6-4))
 - [x] <a id="t-13"></a>**T-13** Expression parser with units, parameters, dependency graph and cycle detection ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.4](spec.md#ac-5-4), [AC-5.5](spec.md#ac-5-5))
-- [ ] <a id="t-14"></a>**T-14** Rebuild engine with per-step cache, worker thread, progress and cancel ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.2](spec.md#ac-5-2), [AC-5.6](spec.md#ac-5-6))
-- [ ] <a id="t-15"></a>**T-15** Stable references to faces and edges with geometric fallback and error reporting ([FR-4](spec.md#fr-4-solid-features), [FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-4.10](spec.md#ac-4-10), [AC-5.2](spec.md#ac-5-2))
+- [x] <a id="t-14"></a>**T-14** Rebuild engine with per-step cache, worker thread, progress and cancel ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.2](spec.md#ac-5-2), [AC-5.6](spec.md#ac-5-6))
+- [x] <a id="t-15"></a>**T-15** Stable references to faces and edges with geometric fallback and error reporting ([FR-4](spec.md#fr-4-solid-features), [FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-4.10](spec.md#ac-4-10), [AC-5.2](spec.md#ac-5-2))
 - [ ] <a id="t-16"></a>**T-16** Timeline operations: rollback, rename, suppress, reorder with dependency check, delete with flagging ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.1](spec.md#ac-5-1), [AC-5.3](spec.md#ac-5-3))
 - [ ] <a id="t-17"></a>**T-17** Undo/redo through document snapshots and command grouping ([FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [AC-5.7](spec.md#ac-5-7))
 - [ ] <a id="t-18"></a>**T-18** Mesh bodies in the model (view, measure, group for export) ([FR-10](spec.md#fr-10-import-existing-models), [AC-10.3](spec.md#ac-10-3))

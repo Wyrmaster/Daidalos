@@ -28,9 +28,11 @@ pub use feature::*;
 pub use format::{FORMAT_VERSION, MAX_JSON_BYTES, from_json, from_json_with, peek_version, to_json};
 pub use ids::{BodyId, StepId};
 pub use names::{MAX_ASSET_CHARS, MAX_NAME_CHARS, check_asset_name, check_name, unique_name};
-pub use reference::{AxisRef, EdgeRef, FaceRef, GeometryHint, OriginAxis, OriginPlane, PathRef, PlaneRef, ProfileRef};
+pub use reference::{
+  AxisRef, EdgeRef, FaceRef, GeometryHint, GeometryKind, OriginAxis, OriginPlane, PathRef, PlaneRef, ProfileRef,
+};
 pub use references::{Collector, References, StepNeed, StepPayload};
-pub use step::{Step, StepKind, StepState};
+pub use step::{Step, StepKind, StepState, StepVisitor};
 pub use validate::MAX_ERROR_MESSAGE_CHARS;
 
 use crate::parameters::{Parameter, ParameterTable};

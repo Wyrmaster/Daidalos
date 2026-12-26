@@ -13,7 +13,7 @@ use super::references::{Collector, StepPayload};
 /// would be as complex as the list is long). To add a kind: write its payload type, implement [`StepPayload`] and add
 /// one line here.
 macro_rules! step_kinds {
-  ($($(#[$doc:meta])* $variant:ident($payload:ty) $name:literal,)*) => {
+  ($($(#[$doc:meta])* $variant:ident($payload:ty) $name:literal $method:ident,)*) => {
     /// What a step is.
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case")]
@@ -37,47 +37,66 @@ macro_rules! step_kinds {
           $(Self::$variant(payload) => payload,)*
         }
       }
+
+      /// Calls the method of `visitor` that handles this kind of step.
+      pub fn accept<V: StepVisitor>(&self, visitor: &mut V) -> V::Output {
+        match self {
+          $(Self::$variant(payload) => visitor.$method(payload),)*
+        }
+      }
+    }
+
+    /// One method per kind of step; [`StepKind::accept`] picks the right one. The rebuild engine implements it, so a
+    /// new kind of step cannot be forgotten there (the compiler asks for the method).
+    pub trait StepVisitor {
+      /// What every method returns.
+      type Output;
+
+      $(
+        #[doc = concat!("Handles a `", $name, "` step.")]
+        fn $method(&mut self, step: &$payload) -> Self::Output;
+      )*
     }
   };
 }
 
 step_kinds! {
   /// A sketch.
-  Sketch(SketchStep) "Sketch",
+  Sketch(SketchStep) "Sketch" sketch,
   /// Extrude.
-  Extrude(ExtrudeStep) "Extrude",
+  Extrude(ExtrudeStep) "Extrude" extrude,
   /// Revolve.
-  Revolve(RevolveStep) "Revolve",
+  Revolve(RevolveStep) "Revolve" revolve,
   /// Sweep.
-  Sweep(SweepStep) "Sweep",
+  Sweep(SweepStep) "Sweep" sweep,
   /// Loft.
-  Loft(LoftStep) "Loft",
+  Loft(LoftStep) "Loft" loft,
   /// Fillet.
-  Fillet(EdgeDressUp) "Fillet",
+  Fillet(EdgeDressUp) "Fillet" fillet,
   /// Chamfer.
-  Chamfer(EdgeDressUp) "Chamfer",
+  Chamfer(EdgeDressUp) "Chamfer" chamfer,
   /// Shell.
-  Shell(ShellStep) "Shell",
+  Shell(ShellStep) "Shell" shell,
   /// Holes.
-  Hole(HoleStep) "Hole",
+  Hole(HoleStep) "Hole" hole,
   /// Draft.
-  Draft(DraftStep) "Draft",
+  Draft(DraftStep) "Draft" draft,
   /// Mirror.
-  Mirror(MirrorStep) "Mirror",
+  Mirror(MirrorStep) "Mirror" mirror,
   /// Pattern.
-  Pattern(PatternStep) "Pattern",
+  Pattern(PatternStep) "Pattern" pattern,
   /// Move and rotate.
-  Move(MoveStep) "Move",
+  Move(MoveStep) "Move" move_bodies,
   /// Scale.
-  Scale(ScaleStep) "Scale",
+  Scale(ScaleStep) "Scale" scale,
   /// Combine.
-  Combine(CombineStep) "Combine",
+  Combine(CombineStep) "Combine" combine,
   /// Construction plane.
-  ConstructionPlane(ConstructionPlaneStep) "Plane",
+  ConstructionPlane(ConstructionPlaneStep) "Plane" construction_plane,
   /// Construction axis.
-  ConstructionAxis(ConstructionAxisStep) "Axis",
+  ConstructionAxis(ConstructionAxisStep) "Axis" construction_axis,
   /// Imported solid.
-  Imported(ImportedStep) "Import",
+  Imported(ImportedStep) "Import" imported,
 }
 
 impl StepKind {

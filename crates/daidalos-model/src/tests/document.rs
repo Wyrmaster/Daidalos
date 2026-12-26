@@ -349,6 +349,7 @@ fn steps_must_refer_to_what_exists() {
     edges: vec![EdgeRef {
       step: sketch,
       key: "e1".into(),
+      body: None,
       hint: None,
     }],
     size: expression("1 mm"),
@@ -361,6 +362,7 @@ fn steps_must_refer_to_what_exists() {
   let _ = FaceRef {
     step: sketch,
     key: String::new(),
+    body: None,
     hint: None,
   };
 }

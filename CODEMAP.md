@@ -31,7 +31,7 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
 |---|---|---|
 | `crates/daidalos-kernel/` | OCCT bridge: safe Rust API over C++ shim, global kernel lock | `README.md`, `src/lib.rs`, `src/lock.rs` (`Kernel`) |
 | `crates/daidalos-sketch/` | 2D sketch entities, constraints with Jacobians, LM solver with clusters and drag (T-7, T-8), DOF analysis (T-9), sketch operations and snapping (T-10), profile finder (T-11), `SketchData` for files (`src/data.rs`) | `README.md`, `src/sketch.rs`, `src/solve.rs`, `src/analysis/`, `src/edit/`, `src/profile/` |
-| `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); rebuild and undo planned (T-14+) | `README.md`, `src/document/`, `src/expr/`, `src/parameters/` |
+| `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); stable face/edge references (T-15, `src/naming/`); rebuild engine with per-step cache, worker thread, progress and cancel (T-14, `src/rebuild/`); undo planned (T-17) | `README.md`, `src/document/`, `src/expr/`, `src/parameters/`, `src/naming/`, `src/rebuild/` |
 | `crates/daidalos-io/` | Project file, STL/3MF, import/export (planned, T-20+) | `src/lib.rs` |
 | `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag | `src/main.rs`, `build.rs`, `build/version.rs` |
 | `packaging/` | Icon options (chosen: `5-compass.svg`); Flatpak files come later | `packaging/icon-options/` |
@@ -79,5 +79,6 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
   Custom OCCT locations need an rpath or `LD_LIBRARY_PATH` at run time.
 - cxx 1.0.206 rejects `cfg(test)` on extern items, so the test hook is a plain C function (`test_hook.cpp`).
 - OCCT is not thread-safe per shape: always go through the `Kernel` lock; operations never reenter it.
-- OCCT history (`Modified`/`Generated`) is not exposed; later stable references use a creating-step id plus geometry.
+- OCCT history (`Modified`/`Generated`) is not exposed; references are step id + key (`f12`/`e3`) + geometric signature (`naming/`).
+- The rebuild locks the kernel once per step and never across callbacks; step results are cached per position and a cached entry is valid only if every step before it was reused (`rebuild/cache.rs`).
 - Imported/created `Shape` can never be null; empty results are errors.

@@ -95,10 +95,12 @@ fn edge(step: StepId) -> crate::document::EdgeRef {
   crate::document::EdgeRef {
     step,
     key: "e1".into(),
+    body: None,
     hint: Some(crate::document::GeometryHint {
       centroid: [1.0, 2.0, 3.0],
       measure: 4.0,
       normal: None,
+      kind: Some(crate::document::GeometryKind::Line),
     }),
   }
 }
@@ -107,6 +109,7 @@ fn face(step: StepId) -> crate::document::FaceRef {
   crate::document::FaceRef {
     step,
     key: "f1".into(),
+    body: None,
     hint: None,
   }
 }

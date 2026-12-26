@@ -3,12 +3,14 @@
 //! - [`expr`]: the expression language (units, dimensions, functions).
 //! - [`parameters`]: user parameters, their dependency graph and evaluation.
 //! - [`document`]: the document (timeline of steps, bodies), its rules and its JSON form.
-
-use daidalos_kernel as _;
+//! - [`naming`]: stable references to faces and edges (T-15).
+//! - [`rebuild`]: the rebuild engine with per-step cache, worker thread, progress and cancel (T-14).
 
 pub mod document;
 pub mod expr;
+pub mod naming;
 pub mod parameters;
+pub mod rebuild;
 
 /// Name of this crate.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

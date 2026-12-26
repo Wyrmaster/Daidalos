@@ -100,6 +100,8 @@ API for it.
   of looping over `face_info(i)` / `edge_info(i)`, which rebuild the index each call (a full scan would be O(n^2)).
   `EdgeInfo::degenerate` marks edges of (nearly) zero length such as sphere poles. A seam edge (a cylinder's
   side seam) lists its one face once in `edge_faces`.
+- `Shape` is `Send` and `Sync` (reads need the `Kernel` lock, so shared references never race); the model's rebuild
+  publishes `Arc<Shape>` to other threads. `Shape` implements `Debug` as an opaque name.
 - Face and edge indices are stable for copies of a shape (move, mesh) but not guaranteed across a STEP round trip.
 - A hole tool starts 0.1 mm in front of `HoleParams::position` (against the drilling direction), so that the cut does
   not end on the surface; a position more than 0.1 mm above the surface misses the body.

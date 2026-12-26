@@ -12,12 +12,24 @@ pub struct Shape {
   inner: UniquePtr<ffi::OcctShape>,
 }
 
-// SAFETY: `Shape` owns a `TopoDS_Shape`, which holds a `TopoDS_TShape` through `Handle(...)`. The reference count of
-// `Standard_Transient` (`myRefCount_`) is atomic in OCCT 7.9.3 (`std::atomic<int>`), so copying and dropping handles on
-// different threads is sound. The invariant we add: a shape is never modified after it is created (operations build new
-// shapes), so no thread ever mutates data another thread reads. Everything that reads geometry or builds shapes needs
-// the `Kernel` lock. This relies on OCCT >= 7.9 keeping the refcount atomic and on never exposing mutating calls.
+// SAFETY: `Shape` owns a `TopoDS_Shape`, which holds a `TopoDS_TShape` through `Handle(...)`. OCCT operations may
+// mutate the `TShape`s of their input (caches, triangulations, tolerances), so a shape is only safe to move to another
+// thread because every operation that reads or builds shapes needs the `Kernel` lock and therefore never overlaps
+// with another one. The only unlocked operations are copying and dropping handles; the reference count of
+// `Standard_Transient` (`myRefCount_`) is a `std::atomic<int>` from OCCT 7.9 on (`build.rs` refuses older headers).
 unsafe impl Send for Shape {}
+
+// SAFETY: a shared `&Shape` can only be used through `Kernel` methods, and a `Kernel` exists only while its holder owns
+// the global lock, so two threads never touch the same shape at the same time. The sole unlocked operation is dropping
+// or cloning the handle (the atomic reference count above); the last drop frees the `TShape` on whichever thread gets
+// there. This lets a `Shape` sit in an `Arc` that is published to other threads (the model snapshot of the rebuild).
+unsafe impl Sync for Shape {}
+
+impl std::fmt::Debug for Shape {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.write_str("Shape")
+  }
+}
 
 impl Shape {
   pub(crate) fn from_ffi(inner: UniquePtr<ffi::OcctShape>) -> Self {

@@ -1,9 +1,9 @@
-//! References from a step to the things it works on. Face and edge references are placeholders until T-15 fills in
-//! the matching rules; their stored form is final enough for files.
+//! References from a step to the things it works on. A face or edge reference is a step id, a key and a geometric
+//! signature; `crate::naming` makes and resolves them.
 
 use serde::{Deserialize, Serialize};
 
-use super::ids::StepId;
+use super::ids::{BodyId, StepId};
 
 /// One of the three planes through the origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,7 +29,30 @@ pub enum OriginAxis {
   Z,
 }
 
-/// What to compare when the key of a face or edge stops matching: where it is and how big it is.
+/// What kind of surface or curve a face or edge is. Matching never mixes kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GeometryKind {
+  /// A planar face.
+  Plane,
+  /// A cylindrical face.
+  Cylinder,
+  /// A conical face.
+  Cone,
+  /// A spherical face.
+  Sphere,
+  /// A toroidal face.
+  Torus,
+  /// Any other surface.
+  Surface,
+  /// A straight edge.
+  Line,
+  /// A curved edge.
+  Curve,
+}
+
+/// The geometric signature of a face or edge, taken when the reference is made: where it is, how big, which way it
+/// points and what kind it is. Resolution compares it with the faces or edges of the current body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeometryHint {
@@ -37,33 +60,44 @@ pub struct GeometryHint {
   pub centroid: [f64; 3],
   /// Area (faces, mm squared) or length (edges, mm).
   pub measure: f64,
-  /// Normal of a planar face.
+  /// Unit normal of a planar face, or unit direction (start to end) of an edge that is not closed.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub normal: Option<[f64; 3]>,
+  /// The kind of surface or curve; files from before T-15 have none and are matched without it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub kind: Option<GeometryKind>,
 }
 
-/// A face of the result of a step: the creating step and its key, with the geometry to fall back on.
+/// A face of a body: the step whose result it belongs to, its key in the numbering of that result and the signature
+/// to fall back on (see `crate::naming`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FaceRef {
   /// The step whose result the face belongs to.
   pub step: StepId,
-  /// The step-local key (T-15 defines how it is made).
+  /// The key: `f` and the index of the face in the kernel's enumeration of the body (`f0`, `f12`).
   pub key: String,
-  /// The fallback used when the key no longer matches.
+  /// The body the face belongs to; without it the context decides (the body a feature works on) or all bodies of the
+  /// step are searched.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub body: Option<BodyId>,
+  /// The signature used to verify the key and as fallback when it no longer matches.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub hint: Option<GeometryHint>,
 }
 
-/// An edge; same shape as [`FaceRef`].
+/// An edge; same shape as [`FaceRef`] (the key is `e` and the index).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeRef {
   /// The step whose result the edge belongs to.
   pub step: StepId,
-  /// The step-local key.
+  /// The key: `e` and the index of the edge in the kernel's enumeration of the body.
   pub key: String,
-  /// The fallback used when the key no longer matches.
+  /// The body the edge belongs to; see [`FaceRef::body`].
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub body: Option<BodyId>,
+  /// The signature used to verify the key and as fallback when it no longer matches.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub hint: Option<GeometryHint>,
 }

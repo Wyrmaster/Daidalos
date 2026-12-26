@@ -85,7 +85,7 @@ fn invalid_sizes_return_errors_with_a_message() {
     kernel.make_cylinder(0.0, 1.0),
     kernel.make_cylinder(1.0, -2.0),
   ] {
-    let error = result.err().expect("invalid size must be rejected");
+    let error = result.expect_err("invalid size must be rejected");
     assert!(!error.message().is_empty());
   }
   let message = kernel.make_box(-1.0, 1.0, 1.0).err().unwrap().to_string();
@@ -149,7 +149,7 @@ fn sizes_outside_the_limits_are_rejected() {
     MIN_SIZE / 2.0,
     MAX_SIZE * 2.0,
   ] {
-    let error = kernel.make_box(size, 1.0, 1.0).err().expect("size must be rejected");
+    let error = kernel.make_box(size, 1.0, 1.0).expect_err("size must be rejected");
     assert!(error.message().contains("between"), "{error}");
     assert!(kernel.make_cylinder(1.0, size).is_err());
   }
