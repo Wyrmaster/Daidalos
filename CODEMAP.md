@@ -30,8 +30,8 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
 | Folder | Responsibility | Start here |
 |---|---|---|
 | `crates/daidalos-kernel/` | OCCT bridge: safe Rust API over C++ shim, global kernel lock | `README.md`, `src/lib.rs`, `src/lock.rs` (`Kernel`) |
-| `crates/daidalos-sketch/` | 2D sketch entities, constraints with Jacobians, LM solver with clusters and drag (T-7, T-8), DOF analysis (T-9), sketch operations and snapping (T-10), profile finder (T-11) | `README.md`, `src/sketch.rs`, `src/solve.rs`, `src/analysis/`, `src/edit/`, `src/profile/` |
-| `crates/daidalos-model/` | Document, timeline, parameters, rebuild, undo (planned, T-12+) | `src/lib.rs` |
+| `crates/daidalos-sketch/` | 2D sketch entities, constraints with Jacobians, LM solver with clusters and drag (T-7, T-8), DOF analysis (T-9), sketch operations and snapping (T-10), profile finder (T-11), `SketchData` for files (`src/data.rs`) | `README.md`, `src/sketch.rs`, `src/solve.rs`, `src/analysis/`, `src/edit/`, `src/profile/` |
+| `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); rebuild and undo planned (T-14+) | `README.md`, `src/document/`, `src/expr/`, `src/parameters/` |
 | `crates/daidalos-io/` | Project file, STL/3MF, import/export (planned, T-20+) | `src/lib.rs` |
 | `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag | `src/main.rs`, `build.rs`, `build/version.rs` |
 | `packaging/` | Icon options (chosen: `5-compass.svg`); Flatpak files come later | `packaging/icon-options/` |

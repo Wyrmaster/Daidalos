@@ -3,6 +3,7 @@ use super::*;
 mod analysis;
 mod cases;
 mod corner;
+mod data;
 mod degenerate;
 mod drag;
 mod entities;

@@ -2,9 +2,11 @@
 //! evaluating expressions is the job of the model crate.
 
 use crate::EntityId;
+use serde::{Deserialize, Serialize};
 
 /// Handle of a constraint of one sketch (its index in creation order).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct ConstraintId(pub(crate) usize);
 
 impl ConstraintId {
@@ -15,7 +17,7 @@ impl ConstraintId {
 }
 
 /// Constraints that place geometry.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Position {
   /// Two points coincide, or a point lies on a line or on a circle/arc.
   Coincident {
@@ -64,7 +66,7 @@ pub enum Position {
 }
 
 /// Constraints on direction, tangency and size relations.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Orientation {
   /// A line (`b` is `None`) or two points (`b` is `Some`) lie on a horizontal.
   Horizontal {
@@ -112,7 +114,7 @@ pub enum Orientation {
 }
 
 /// Dimensions: a constraint with a value.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Dimension {
   /// Length of a line, greater than zero.
   Length {
@@ -156,7 +158,7 @@ pub enum Dimension {
 }
 
 /// A constraint of a sketch.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Constraint {
   /// Placement of geometry.
   Position(Position),

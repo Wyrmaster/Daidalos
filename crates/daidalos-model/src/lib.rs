@@ -1,17 +1,17 @@
 //! Document, timeline, parameters, expressions, rebuild and undo.
+//!
+//! - [`expr`]: the expression language (units, dimensions, functions).
+//! - [`parameters`]: user parameters, their dependency graph and evaluation.
+//! - [`document`]: the document (timeline of steps, bodies), its rules and its JSON form.
 
 use daidalos_kernel as _;
-use daidalos_sketch as _;
+
+pub mod document;
+pub mod expr;
+pub mod parameters;
 
 /// Name of this crate.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn crate_name_is_set() {
-    assert_eq!(CRATE_NAME, "daidalos-model");
-  }
-}
+mod tests;

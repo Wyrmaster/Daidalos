@@ -319,7 +319,7 @@ impl Sketch {
     Ok(ConstraintId(id))
   }
 
-  fn owned_terms(&self, constraint: &Constraint, id: usize) -> SketchResult<Vec<Term>> {
+  pub(crate) fn owned_terms(&self, constraint: &Constraint, id: usize) -> SketchResult<Vec<Term>> {
     Ok(
       resolve(self, constraint)?
         .into_iter()

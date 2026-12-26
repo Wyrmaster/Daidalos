@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 11 / 49
+Status: In progress. Progress: 13 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -25,10 +25,10 @@ Status: In progress. Progress: 11 / 49
 - [x] [T-10](tasks.md#t-10) Sketch editing operations
 - [x] [T-11](tasks.md#t-11) Find closed shapes to extrude
 
-## Step 4: Document model and timeline  (0 / 8)
+## Step 4: Document model and timeline  (2 / 8)
 
-- [ ] [T-12](tasks.md#t-12) The model data and its file structure
-- [ ] [T-13](tasks.md#t-13) Formulas and named parameters
+- [x] [T-12](tasks.md#t-12) The model data and its file structure
+- [x] [T-13](tasks.md#t-13) Formulas and named parameters
 - [ ] [T-14](tasks.md#t-14) Rebuild only what changed, without freezing
 - [ ] [T-15](tasks.md#t-15) Keep later steps working after earlier edits
 - [ ] [T-16](tasks.md#t-16) Edit the history

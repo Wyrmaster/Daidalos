@@ -7,6 +7,7 @@
 mod analysis;
 mod cluster;
 mod constraint;
+mod data;
 mod edit;
 mod entity;
 mod error;
@@ -25,6 +26,7 @@ pub use analysis::{
   SketchAnalysis, SketchStatus,
 };
 pub use constraint::{Constraint, ConstraintId, Dimension, Orientation, Position};
+pub use data::{MAX_STORED_COORDINATE, MAX_STORED_PARAMS, SketchData};
 pub use edit::{
   CircularPattern, EditResult, MAX_PATTERN_COPIES, MAX_SNAP_CANDIDATES, RectangularPattern, SnapCandidate, SnapKind,
   SnapQuery,

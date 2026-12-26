@@ -20,6 +20,7 @@ Pure Rust, no OpenCascade; the model crate feeds it already evaluated numbers (m
 | `src/geometry.rs`   | `Curve` (evaluated line, circle, arc), intersections with tangent handling, `Sketch::intersections`. |
 | `src/edit/`         | T-10: `mod.rs` (`EditResult`, atomic edits, end replacement), `trim.rs` (trim, extend), `offset.rs`, `copy.rs` (copying, mirror), `pattern.rs`, `corner.rs` (fillet, chamfer), `snap.rs`. |
 | `src/profile/`      | T-11: `mod.rs` (types, ids, `Sketch::profiles`), `pieces.rs` (split at intersections, nodes), `graph.rs` (bridges, faces), `nesting.rs` (holes), `geo.rs` (segments, winding), `ident.rs` (ids, centroid). |
+| `src/data.rs`       | `SketchData` (serde): `Sketch::to_data` / `from_data` with full validation (limits, finite and bounded numbers, slots, positive radii, spline and line rules, arc constraint), used by the model's project format. |
 | `src/tests/`        | `cases.rs` (one satisfied sketch per constraint), `residuals.rs` (zero residual, finite-difference Jacobians), `degenerate.rs`, `solver.rs`, `drag.rs`, `entities.rs`, `limits.rs`, `analysis.rs`, `geometry.rs`, `trim.rs`, `offset.rs`, `mirror.rs` (also patterns), `corner.rs`, `snap.rs`, `profiles.rs`. |
 
 ## Using it

@@ -140,7 +140,11 @@ impl NodeIndex {
     let (cx, cy) = self.cell(p);
     for dx in -1..=1 {
       for dy in -1..=1 {
-        let known = self.cells.get(&(cx + dx, cy + dy)).into_iter().flatten();
+        let known = self
+          .cells
+          .get(&(cx.saturating_add(dx), cy.saturating_add(dy)))
+          .into_iter()
+          .flatten();
         if let Some(&node) = known
           .into_iter()
           .find(|&&node| distance(self.points[node], p) <= self.tolerance)
