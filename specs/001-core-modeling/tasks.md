@@ -38,8 +38,8 @@ Status: In progress
 
 ## Step 5: Files, export and import
 
-- [ ] <a id="t-20"></a>**T-20** Project file writer/reader (zip, JSON, STEP, thumbnail, atomic write) ([FR-6](spec.md#fr-6-projects-and-files), [AC-6.2](spec.md#ac-6-2), [AC-6.3](spec.md#ac-6-3))
-- [ ] <a id="t-21"></a>**T-21** Reader limits and hostile-file protection, version refusal and migration framework ([FR-6](spec.md#fr-6-projects-and-files), [AC-6.4](spec.md#ac-6-4), [AC-6.6](spec.md#ac-6-6))
+- [x] <a id="t-20"></a>**T-20** Project file writer/reader (zip, JSON, STEP, thumbnail, atomic write) ([FR-6](spec.md#fr-6-projects-and-files), [AC-6.2](spec.md#ac-6-2), [AC-6.3](spec.md#ac-6-3))
+- [x] <a id="t-21"></a>**T-21** Reader limits and hostile-file protection, version refusal and migration framework ([FR-6](spec.md#fr-6-projects-and-files), [AC-6.4](spec.md#ac-6-4), [AC-6.6](spec.md#ac-6-6))
 - [ ] <a id="t-22"></a>**T-22** STL reader/writer (binary and ASCII) ([FR-7](spec.md#fr-7-export-for-3d-printing), [FR-10](spec.md#fr-10-import-existing-models), [AC-7.1](spec.md#ac-7-1), [AC-10.3](spec.md#ac-10-3))
 - [ ] <a id="t-23"></a>**T-23** 3MF reader/writer ([FR-7](spec.md#fr-7-export-for-3d-printing), [FR-10](spec.md#fr-10-import-existing-models), [AC-7.1](spec.md#ac-7-1), [AC-10.3](spec.md#ac-10-3))
 - [ ] <a id="t-24"></a>**T-24** Export pipeline with presets and watertight check; STEP export; size check test against measure ([FR-7](spec.md#fr-7-export-for-3d-printing), [AC-7.1](spec.md#ac-7-1), [AC-7.2](spec.md#ac-7-2), [AC-7.3](spec.md#ac-7-3), [AC-7.5](spec.md#ac-7-5))

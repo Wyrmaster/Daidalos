@@ -9,6 +9,13 @@ publish.workspace = true
 
 [dependencies]
 daidalos-model.workspace = true
+daidalos-kernel.workspace = true
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+thiserror = "=2.0.24"
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+daidalos-sketch.workspace = true
 
 [lints]
 workspace = true
