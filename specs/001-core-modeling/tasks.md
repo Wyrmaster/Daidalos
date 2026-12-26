@@ -21,9 +21,9 @@ Status: In progress
 
 - [x] <a id="t-7"></a>**T-7** Sketch entities and constraint/dimension residuals with Jacobians, finite-difference tests ([FR-3](spec.md#fr-3-sketching), [AC-3.2](spec.md#ac-3-2), [AC-3.3](spec.md#ac-3-3), [AC-3.4](spec.md#ac-3-4))
 - [x] <a id="t-8"></a>**T-8** Levenberg-Marquardt solver with clusters and incremental dragging ([FR-3](spec.md#fr-3-sketching), [AC-3.5](spec.md#ac-3-5))
-- [ ] <a id="t-9"></a>**T-9** Degrees of freedom analysis, redundant and conflicting constraint detection ([FR-3](spec.md#fr-3-sketching), [AC-3.5](spec.md#ac-3-5), [AC-3.6](spec.md#ac-3-6))
-- [ ] <a id="t-10"></a>**T-10** Sketch operations: trim, extend, offset, mirror, patterns, sketch fillet, snapping candidates ([FR-3](spec.md#fr-3-sketching), [AC-3.7](spec.md#ac-3-7), [AC-3.8](spec.md#ac-3-8))
-- [ ] <a id="t-11"></a>**T-11** Profile finder: closed loops with holes and stable profile ids ([FR-3](spec.md#fr-3-sketching), [AC-3.9](spec.md#ac-3-9))
+- [x] <a id="t-9"></a>**T-9** Degrees of freedom analysis, redundant and conflicting constraint detection ([FR-3](spec.md#fr-3-sketching), [AC-3.5](spec.md#ac-3-5), [AC-3.6](spec.md#ac-3-6))
+- [x] <a id="t-10"></a>**T-10** Sketch operations: trim, extend, offset, mirror, patterns, sketch fillet, snapping candidates ([FR-3](spec.md#fr-3-sketching), [AC-3.7](spec.md#ac-3-7), [AC-3.8](spec.md#ac-3-8))
+- [x] <a id="t-11"></a>**T-11** Profile finder: closed loops with holes and stable profile ids ([FR-3](spec.md#fr-3-sketching), [AC-3.9](spec.md#ac-3-9))
 
 ## Step 4: Document model and timeline
 

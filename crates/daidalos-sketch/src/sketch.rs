@@ -24,9 +24,9 @@ pub(crate) struct Round {
 }
 
 #[derive(Debug, Clone)]
-struct ConstraintEntry {
-  constraint: Constraint,
-  terms: Vec<Term>,
+pub(crate) struct ConstraintEntry {
+  pub(crate) constraint: Constraint,
+  pub(crate) terms: Vec<Term>,
 }
 
 /// One row of the Jacobian: a residual of one constraint with its partial derivatives.
@@ -57,11 +57,11 @@ pub struct Removal {
 /// constraints; the parameters of removed entities stay in the vector (unused) until the sketch is rebuilt.
 #[derive(Debug, Clone, Default)]
 pub struct Sketch {
-  params: Vec<f64>,
-  entities: Vec<Option<Entity>>,
-  constraints: Vec<Option<ConstraintEntry>>,
-  live_entities: usize,
-  live_constraints: usize,
+  pub(crate) params: Vec<f64>,
+  pub(crate) entities: Vec<Option<Entity>>,
+  pub(crate) constraints: Vec<Option<ConstraintEntry>>,
+  pub(crate) live_entities: usize,
+  pub(crate) live_constraints: usize,
 }
 
 fn require_finite(values: &[f64]) -> SketchResult<()> {
@@ -127,7 +127,7 @@ impl Sketch {
       .ok_or(SketchError::UnknownEntity(id.0))
   }
 
-  fn entry(&self, id: ConstraintId) -> SketchResult<&ConstraintEntry> {
+  pub(crate) fn entry(&self, id: ConstraintId) -> SketchResult<&ConstraintEntry> {
     self
       .constraints
       .get(id.0)
@@ -328,7 +328,7 @@ impl Sketch {
     )
   }
 
-  fn replace_constraint(&mut self, id: ConstraintId, constraint: Constraint) -> SketchResult<()> {
+  pub(crate) fn replace_constraint(&mut self, id: ConstraintId, constraint: Constraint) -> SketchResult<()> {
     let terms = self.owned_terms(&constraint, id.0)?;
     self.constraints[id.0] = Some(ConstraintEntry { constraint, terms });
     Ok(())
@@ -350,13 +350,20 @@ impl Sketch {
     self.replace_constraint(id, Constraint::Position(Position::Fix { point, x, y }))
   }
 
+  /// Drops a constraint without the internal check, keeping the live count right (for operations that rebuild
+  /// geometry).
+  pub(crate) fn drop_constraint(&mut self, id: ConstraintId) {
+    if self.constraints.get_mut(id.0).and_then(Option::take).is_some() {
+      self.live_constraints -= 1;
+    }
+  }
+
   /// Removes a constraint. Internal constraints (see [`Sketch::is_internal`]) go with their entity only.
   pub fn remove_constraint(&mut self, id: ConstraintId) -> SketchResult<()> {
     if self.is_internal(id)? {
       return Err(SketchError::InternalConstraint(id.0));
     }
-    self.constraints[id.0] = None;
-    self.live_constraints -= 1;
+    self.drop_constraint(id);
     Ok(())
   }
 
@@ -389,20 +396,27 @@ impl Sketch {
     })
   }
 
-  /// The entity and, in creation order, every entity that references it directly or through others (references
-  /// always point to older entities, so one pass suffices).
+  /// The entity and, sorted by id, every entity that references it directly or through others.
   fn dependents_of(&self, id: EntityId) -> Vec<EntityId> {
     let mut found = vec![id];
-    for (candidate, entity) in self.entities().filter(|(candidate, _)| candidate.0 > id.0) {
-      if entity
-        .kind
-        .references()
-        .iter()
-        .any(|reference| found.contains(reference))
-      {
-        found.push(candidate);
+    loop {
+      let known = found.len();
+      for (candidate, entity) in self.entities() {
+        if !found.contains(&candidate)
+          && entity
+            .kind
+            .references()
+            .iter()
+            .any(|reference| found.contains(reference))
+        {
+          found.push(candidate);
+        }
+      }
+      if found.len() == known {
+        break;
       }
     }
+    found.sort_unstable();
     found
   }
 

@@ -1,13 +1,21 @@
 use super::*;
 
+mod analysis;
 mod cases;
+mod corner;
 mod degenerate;
 mod drag;
 mod entities;
+mod geometry;
 mod limits;
+mod mirror;
+mod offset;
+mod profiles;
 mod residuals;
+mod snap;
 mod solver;
 mod support;
+mod trim;
 
 #[test]
 fn crate_name_is_set() {

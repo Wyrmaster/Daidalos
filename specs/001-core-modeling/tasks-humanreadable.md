@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 8 / 49
+Status: In progress. Progress: 11 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -17,13 +17,13 @@ Status: In progress. Progress: 8 / 49
 - [x] [T-5](tasks.md#t-5) Advanced features, each tested against known volumes
 - [x] [T-6](tasks.md#t-6) Meshing, measurements and STEP in/out at kernel level
 
-## Step 3: Sketch engine  (2 / 5)
+## Step 3: Sketch engine  (5 / 5)
 
 - [x] [T-7](tasks.md#t-7) Sketch shapes and the maths for constraints
 - [x] [T-8](tasks.md#t-8) The solver that keeps sketches valid while you drag
-- [ ] [T-9](tasks.md#t-9) Know when a sketch is fully constrained or conflicting
-- [ ] [T-10](tasks.md#t-10) Sketch editing operations
-- [ ] [T-11](tasks.md#t-11) Find closed shapes to extrude
+- [x] [T-9](tasks.md#t-9) Know when a sketch is fully constrained or conflicting
+- [x] [T-10](tasks.md#t-10) Sketch editing operations
+- [x] [T-11](tasks.md#t-11) Find closed shapes to extrude
 
 ## Step 4: Document model and timeline  (0 / 8)
 

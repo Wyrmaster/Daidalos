@@ -37,6 +37,9 @@ pub enum SketchError {
   /// The constraint is internal bookkeeping and cannot be removed on its own.
   #[error("constraint {0} is internal and goes with its entity")]
   InternalConstraint(usize),
+  /// `extend` found no entity the line or arc would meet when continued.
+  #[error("there is nothing to extend entity {0} to")]
+  NothingToExtendTo(usize),
   /// The entity limit was reached.
   #[error("a sketch holds at most {0} entities")]
   TooManyEntities(usize),
@@ -46,6 +49,9 @@ pub enum SketchError {
   /// A spline got more points than allowed.
   #[error("a spline holds at most {0} points")]
   TooManySplinePoints(usize),
+  /// The sketch splits into more pieces than the profile finder accepts.
+  #[error("the sketch splits into more than {0} pieces")]
+  TooManyPieces(usize),
   /// One group of connected constraints has more unknowns than the dense solver accepts.
   #[error("{variables} connected unknowns exceed the solver limit of {limit}")]
   TooLarge {
