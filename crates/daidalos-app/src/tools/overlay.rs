@@ -33,27 +33,42 @@ impl SketchFrame {
     self.x.cross(self.y)
   }
 
+  /// A camera pose rotation that looks at the plane from its normal side with x to the right and y up.
+  pub fn view_orientation(&self) -> glam::Quat {
+    let (x, y, z) = (self.x.as_vec3(), self.y.as_vec3(), self.normal().as_vec3());
+    glam::Quat::from_mat3(&glam::Mat3::from_cols(x, y, z))
+  }
+
   /// The point (u, v) of the plane in space.
   pub fn to_world(self, u: f64, v: f64) -> DVec3 {
     self.origin + self.x * u + self.y * v
   }
 
-  /// Where a ray meets the plane, as (u, v); `None` when it is parallel or points away.
+  /// Where a ray meets the plane, as (u, v). `None` ("no intersection") when the ray is nearly parallel to the plane
+  /// (the angle between them is under about 0.06 degrees), points away from it, or would meet it further than
+  /// `MAX_REACH` from the origin of the plane.
   pub fn intersect(&self, origin: Vec3, direction: Vec3) -> Option<(f64, f64)> {
-    let (origin, direction) = (origin.as_dvec3(), direction.as_dvec3());
+    let origin = origin.as_dvec3();
+    let direction = direction.as_dvec3().try_normalize()?;
     let normal = self.normal();
-    let denominator = normal.dot(direction);
-    if denominator.abs() < 1e-9 {
+    let cosine = normal.dot(direction);
+    if cosine.abs() < MIN_INCIDENCE {
       return None;
     }
-    let t = normal.dot(self.origin - origin) / denominator;
+    let t = normal.dot(self.origin - origin) / cosine;
     if t < 0.0 {
       return None;
     }
     let local = origin + direction * t - self.origin;
-    Some((local.dot(self.x), local.dot(self.y)))
+    let (u, v) = (local.dot(self.x), local.dot(self.y));
+    (u.is_finite() && v.is_finite() && u.abs() <= MAX_REACH && v.abs() <= MAX_REACH).then_some((u, v))
   }
 }
+
+/// The sine of the smallest angle between a ray and the plane that still counts as a hit (about 0.06 degrees).
+const MIN_INCIDENCE: f64 = 1e-3;
+/// The furthest a ray may meet the plane from its origin, in mm.
+pub const MAX_REACH: f64 = 1e6;
 
 /// Where an overlay item is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,13 +95,33 @@ impl Anchor {
   }
 }
 
-/// How an item is coloured.
+/// How an item is drawn: colour, width and dashes (`paint.rs` has the table).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stroke {
   /// The accent colour.
   Normal,
   /// Something is wrong (the preview failed).
   Error,
+  /// A sketch that is not being edited: thin and muted.
+  Sketch,
+  /// The curves of the sketch being edited.
+  Active,
+  /// Construction geometry: dashed.
+  Construction,
+  /// Under the pointer.
+  Hover,
+  /// Selected.
+  Selected,
+  /// The rubber band of a tool that is drawing.
+  Preview,
+  /// A thin dashed helper line (an alignment the pointer snapped to).
+  Guide,
+  /// A grid line, and every fifth one.
+  Grid,
+  GridMajor,
+  /// The axes of the sketch plane (x, then y).
+  AxisX,
+  AxisY,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,6 +145,28 @@ pub enum OverlayItem {
     at: Anchor,
     text: String,
     stroke: Stroke,
+  },
+  /// A curve in a sketch plane (the frame is stored once, not per point): the curves of a sketch.
+  Curve {
+    frame: SketchFrame,
+    points: Vec<(f64, f64)>,
+    stroke: Stroke,
+  },
+  /// A translucent region in a sketch plane: every ring is a closed loop, filled with the even-odd rule (so a ring inside
+  /// another one is a hole). Profiles of a sketch.
+  Fill {
+    frame: SketchFrame,
+    rings: Vec<Vec<(f64, f64)>>,
+    stroke: Stroke,
+  },
+  /// Dims everything drawn below (the model while a sketch is edited).
+  Veil,
+  /// The grid of a sketch plane: lines every `spacing` mm over `bounds` (u min, v min, u max, v max), as far as the
+  /// viewport shows the plane.
+  Grid {
+    frame: SketchFrame,
+    spacing: f64,
+    bounds: (f64, f64, f64, f64),
   },
 }
 
@@ -144,6 +201,58 @@ mod tests {
     let slanted = xy().intersect(Vec3::new(0.0, 0.0, 10.0), Vec3::new(1.0, 0.0, -1.0));
     let (u, v) = slanted.unwrap();
     assert!((u - 10.0).abs() < 1e-9 && v.abs() < 1e-9);
+  }
+
+  /// Every plane the sketch tool can meet: the origin planes, a bottom face (normal -z), a rotated face and a face
+  /// that is off the origin. A ray from an eye through the point (u, v) of the plane must give back (u, v).
+  fn frames() -> Vec<SketchFrame> {
+    let rotated = Plane {
+      origin: [5.0, -3.0, 2.0],
+      x_dir: [0.0, 1.0, 0.0],
+      normal: [0.6, 0.0, 0.8],
+    };
+    let bottom = Plane {
+      origin: [10.0, 20.0, 0.0],
+      x_dir: [1.0, 0.0, 0.0],
+      normal: [0.0, 0.0, -1.0],
+    };
+    [Plane::XY, Plane::XZ, Plane::YZ, bottom, rotated]
+      .iter()
+      .map(SketchFrame::from_plane)
+      .collect()
+  }
+
+  #[test]
+  fn a_ray_through_a_point_of_any_plane_gives_that_point_back() {
+    let eyes = [Vec3::new(30.0, -40.0, 50.0), Vec3::new(-20.0, 15.0, -35.0)];
+    for frame in frames() {
+      for eye in eyes {
+        for uv in [(0.0, 0.0), (12.5, -7.0), (-30.0, 22.0)] {
+          let target = frame.to_world(uv.0, uv.1).as_vec3();
+          let (u, v) = frame.intersect(eye, target - eye).expect("a hit");
+          assert!(
+            (u - uv.0).abs() < 1e-3 && (v - uv.1).abs() < 1e-3,
+            "{frame:?} {uv:?} -> {u} {v}"
+          );
+        }
+      }
+    }
+  }
+
+  #[test]
+  fn a_ray_that_is_nearly_parallel_or_meets_the_plane_absurdly_far_away_is_no_intersection() {
+    let frame = xy();
+    let grazing = Vec3::new(1.0, 0.0, -0.0005);
+    assert_eq!(frame.intersect(Vec3::new(0.0, 0.0, 1.0), grazing), None);
+    assert_eq!(frame.intersect(Vec3::new(0.0, 0.0, 1.0), Vec3::ZERO), None);
+    let far = frame.intersect(Vec3::new(0.0, 0.0, 10_000.0), Vec3::new(1.0, 0.0, -0.0011));
+    assert_eq!(far, None, "9 km away is beyond the reach");
+    let near = frame.intersect(Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, -0.05));
+    assert!(near.is_some_and(|(u, _)| (u - 20.0).abs() < 1e-6));
+    assert_eq!(
+      frame.intersect(Vec3::new(f32::MAX, 0.0, 1.0), Vec3::new(1.0, 0.0, -0.5)),
+      None
+    );
   }
 
   #[test]

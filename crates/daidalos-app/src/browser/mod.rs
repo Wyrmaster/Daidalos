@@ -429,8 +429,21 @@ impl Browser {
     match (key, presses) {
       (RowKey::Group(group), 1) => self.toggle_group(*group),
       (RowKey::Group(_), _) | (_, 1) => {}
+      (RowKey::Step(step), _) if self.is_editable_sketch(*step) => {
+        let _ = self.widget.activate_action("win.edit-step", Some(&step.0.to_variant()));
+      }
       (key, _) => self.begin_rename(key),
     }
+  }
+
+  /// A sketch row opens the sketch on a double click (rename is in the menu and on F2).
+  fn is_editable_sketch(&self, step: StepId) -> bool {
+    let is_sketch = self
+      .session
+      .document()
+      .step(step)
+      .is_some_and(|found| matches!(found.kind, daidalos_model::document::StepKind::Sketch(_)));
+    is_sketch && self.editable.borrow().as_ref().is_some_and(|editable| editable(step))
   }
 
   fn toggle_group(&self, group: Group) {

@@ -18,6 +18,32 @@ fn browser_and_measuring() -> adw::ShortcutsSection {
   section
 }
 
+/// The creating tools, and the keys that work while a sketch is edited (they are no actions).
+fn tools_and_sketching() -> [adw::ShortcutsSection; 2] {
+  let tools = section(
+    "Tools",
+    &[("New Sketch", "win.tool-sketch"), ("Extrude", "win.tool-extrude")],
+  );
+  let sketching = adw::ShortcutsSection::new(Some("Sketch Mode"));
+  for (title, keys) in [
+    ("Line", "l"),
+    ("Rectangle", "r"),
+    ("Circle", "c"),
+    ("Arc", "a"),
+    ("Ellipse", "e"),
+    ("Polygon", "g"),
+    ("Point", "p"),
+    ("Spline", "s"),
+    ("Construction geometry", "x"),
+    ("Step back, leave the tool, finish (twice)", "Escape"),
+    ("Finish the sketch", "Return"),
+    ("Delete the selected entities", "Delete"),
+  ] {
+    sketching.add(adw::ShortcutsItem::new(title, keys));
+  }
+  [tools, sketching]
+}
+
 pub fn build() -> adw::ShortcutsDialog {
   let dialog = adw::ShortcutsDialog::new();
   dialog.add(section(
@@ -34,6 +60,9 @@ pub fn build() -> adw::ShortcutsDialog {
     ],
   ));
   dialog.add(browser_and_measuring());
+  for section in tools_and_sketching() {
+    dialog.add(section);
+  }
   dialog.add(section(
     "Panels",
     &[

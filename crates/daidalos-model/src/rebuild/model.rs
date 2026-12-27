@@ -121,6 +121,8 @@ pub struct Model {
   pub(super) reports: Vec<StepReport>,
   pub(super) bodies: BodySet,
   pub(super) meshes: MeshSet,
+  pub(super) sketches: BTreeMap<StepId, Arc<SketchOutput>>,
+  pub(super) planes: BTreeMap<StepId, Plane>,
   pub(super) mesh_problems: Vec<MeshProblem>,
   pub(super) stats: RebuildStats,
   pub(super) cancelled: bool,
@@ -168,6 +170,28 @@ impl Model {
   /// model and with `Missing` for an index that does not exist (a stale selection after a rebuild).
   pub fn face_ref_for(&self, body: BodyId, index: usize) -> Result<FaceRef, NamingError> {
     self.with_topology(body, |topology, step| topology.face_ref(step, Some(body), index))
+  }
+
+  /// The solved sketch (plane, geometry, profiles) of a sketch step that was built, for drawing and editing it.
+  pub fn sketch_output(&self, step: StepId) -> Option<&Arc<SketchOutput>> {
+    self.sketches.get(&step)
+  }
+
+  /// The plane a step stands for when it was built: a construction plane, or the plane a sketch lies on.
+  pub fn plane_of(&self, step: StepId) -> Option<Plane> {
+    self
+      .planes
+      .get(&step)
+      .copied()
+      .or_else(|| self.sketches.get(&step).map(|output| output.plane))
+  }
+
+  /// The plane of planar face `index` of a solid body (origin at the centre of the face, normal out of the body), for a
+  /// sketch on that face. `None` for a body that is not a solid of the model and for a face that is not planar.
+  /// Takes the kernel lock.
+  pub fn face_plane(&self, body: BodyId, index: usize) -> Option<Plane> {
+    let shape = self.bodies.get(&body)?;
+    Kernel::lock().face_plane(shape, index).ok()
   }
 
   /// A reference to edge `index` of a solid body; see [`Model::face_ref_for`].

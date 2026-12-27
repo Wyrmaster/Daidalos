@@ -3,5 +3,19 @@
   <gresource prefix="/io/github/Wyrmaster/Daidalos">
     <file>icons/scalable/actions/daidalos-extrude-symbolic.svg</file>
     <file>icons/scalable/actions/daidalos-measure-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-line-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-rectangle-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-rectangle-center-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-circle-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-circle-3p-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-arc-3p-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-arc-center-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-ellipse-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-polygon-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-point-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-spline-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-grid-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-construction-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-look-at-symbolic.svg</file>
   </gresource>
 </gresources>

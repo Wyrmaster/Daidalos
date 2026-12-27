@@ -17,6 +17,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `shortcuts.rs` | Keyboard shortcuts dialog (`adw::ShortcutsDialog`), accelerators read from the actions |
 | `smoke.rs` | Smoke mode: drives the window and prints a report (async sequence on the main loop) |
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
+| `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below) |
 | `session/` | The document being edited (T-32), see below: `mod.rs` (`Session`, `Change`), `edit.rs` (rename/delete rules), `view.rs` (`ViewState`, `RowKey`, `Group`), `drive.rs` (GTK glue) |
 | `browser/` | The browser panel (T-32): `rows.rs` (pure rows and badges), `mod.rs` (list view, selection sync, renaming), `row_widget.rs`, `actions.rs` (context menu, F2/Delete, delete dialog) |
 | `properties/` | The properties panel (T-32): `data.rs` (pure descriptions), `mod.rs` (widgets, kernel numbers off the UI thread, cache per shape) |
@@ -222,6 +223,93 @@ Requirements recorded in `tasks.md` for T-35, T-36, T-38 and T-39: arc and glyph
 Extrude dialog with the Create menu or Ctrl+Shift+E. `smoke_tools.rs` runs the dialog through the window's actions on that
 demo (open, edit with a burst of edits, preview body in the scene with the session untouched, inline expression error,
 OK with the analytic volume, undo, Escape, a step the kernel refuses) and writes `tools-extrude-{preview,error}-{dark,light}.png`.
+
+## Sketch mode (T-35, `src/sketching/`)
+
+**Starting.** "New Sketch" (Create menu, Ctrl+Alt+S, `win.tool-sketch`) is `SketchTool`: with a planar face selected it
+sketches on that face (`Model::face_plane` and `face_reference`); otherwise the palette bar over the viewport offers
+the plane buttons XY, XZ, YZ and the construction planes of the model (a column of buttons on the left edge of the
+viewport). The step is made by one command ("New Sketch",
+one undo step) and the tool enters edit mode. "Edit Sketch" (browser context menu, double click on a sketch row,
+`win.edit-step`) opens an existing sketch (`registry.editing`). The camera turns to look at the plane (`Look At`
+button repeats it), the model is dimmed (`OverlayItem::Veil`), the plane shows a grid (spacing 1-2-5 steps by zoom,
+axes coloured) and the viewport mode is `Tool`. Finish: the Finish Sketch button (bottom right), Enter with nothing in progress, or
+Escape twice when there is nothing to step back from (the first one only asks, the hint says so; anything but moving the
+pointer takes it back). Every completed piece is stored already, so leaving only ends the mode.
+
+**Drawing.** The palette is a column of icon buttons with tooltips (name and key) in groups: Line | Rectangle, Center
+Rectangle | Circle, 3-Point Circle | 3-Point Arc, Center Arc | Ellipse, Polygon, Point, Spline | Construction, Grid |
+Look At; the symbolic icons are `data/icons/scalable/actions/daidalos-sketch-*-symbolic.svg` (checked by the smoke run);
+keys
+(when no number is being typed): L line, R rectangle, C circle, A 3-point arc, E ellipse, G polygon, P point, S spline,
+X construction toggle. Each tool is a `Drawing` state machine (`sketching/draw/`): click, click; a press-drag-release
+also works; right click, Enter or a double click end a chain or spline; Escape clears typed text, then steps back, then
+leaves the tool, then clears the selection, then (twice) finishes the sketch. Right click ends, Delete removes the selected entities with
+what depends on them (and the loose end points), as one undo step.
+
+| Tool | Picks | Made |
+|---|---|---|
+| Line | start, ends (chain; ending on the first point closes) | lines sharing points; a free end within 2 degrees of horizontal or vertical is made so and constrained (the marker says Horizontal or Vertical; not for ends on the grid or snapped to something, not while Alt is held); typed length becomes a dimension (a negative one only turns the direction round, zero is an error) |
+| Rectangle / Center Rectangle | two corners / centre and corner | 4 lines, 2 horizontal + 2 vertical constraints, typed width/height dimensions; the two clicked corners share an existing point or are bound to the curve or midpoint they snapped to; the centre one has a construction diagonal with the centre at its midpoint |
+| Circle / 3-Point Circle | centre + radius / 3 points | circle with centre point; typed radius is a dimension; picked existing points become coincident |
+| 3-Point Arc / Center Arc | start, end, point on arc / centre, start, end | counter-clockwise arc (ends swapped when picked clockwise); typed radius and sweep; picked ends share an existing point (start) or get a coincident constraint (end, when it was clicked and not typed); the third point of a 3-point arc is bound the same way |
+| Ellipse | centre, major end, minor radius | ellipse (not part of profiles yet); the major vertex shares an existing point it snapped to |
+| Polygon | centre, corner or side middle | n lines + construction circle (coincident corners or tangent sides) + equal sides; `+`/`-` sides, `I` inscribed/circumscribed |
+| Point | click | point (on a curve or midpoint when snapped) |
+| Spline | points | fit-point spline, `K` switches to control points (display is an approximation) |
+
+**Numeric entry** (`numeric.rs`): type a digit, `.`, `-` or `(` while drawing and the text replaces the pointer (Length,
+Angle; Width, Height; Radius; Sweep); Tab moves to the next field, Backspace edits, Enter places, Escape clears. The text
+is an expression of the model language (`12`, `2 * width`, `45 deg`), checked with the parameters, shown in a label next
+to the pointer (`?` when wrong).
+
+**Snapping** (`snap.rs`, `grid.rs`): `Sketch::snap` candidates (endpoint, centre, midpoint, intersection, on curve,
+perpendicular/tangent hints, inferred horizontal/vertical alignment with a guide line), then the grid (toggle). The
+result says what a new point is bound to: an existing point is shared (the coincident constraint), a curve gets a
+`Coincident`, a line middle a `Midpoint`, an intersection two coincidents. The snap marker (ring and name) is drawn by
+the sketch tool, because the working sketch lives in the tool; the host's `snap` hook still serves body vertices.
+
+**Working sketch.** `Work` holds a copy of the sketch; each completed piece is solved (a sketch that does not converge is
+refused and the piece undone) and stored by a command that replaces the step's `SketchData` ("Sketch: Line", one undo
+step; the session rebuilds). Undo, redo or any other change of the step makes the tool reload the sketch on the next
+tick (the step `Arc` differs); undoing the "New Sketch" step ends sketch mode. Profiles (`Sketch::profiles`) are shaded
+translucent so the fillable regions show; the Extrude dialog's profile list uses the stored data, so it works at once.
+Sketch entities are picked in edit mode (nearest within 10 px, points first), Ctrl toggles, and the selection is mirrored
+into the viewport selection as `SelectionItem::SketchElement`.
+
+**Drawing it.** The overlay is cairo (`tools/paint.rs`): new `OverlayItem::Curve` (a sketch curve, the frame stored once), `Fill`, `Veil`, `Grid` (over the part of the plane the viewport shows: its corners are projected onto the plane, `ToolHost::visible_bounds`) and the `Stroke` styles
+(muted sketch, active, dashed construction, hover, selected, rubber band, guide, grid, axes). Finished sketches (visible
+per the browser eye, from `Model::sketch_output`) are a layer under the tool's items (`sketching/layer.rs`), thin lines;
+the sketch being edited is left out of it. A polyline with a point behind the camera is clipped per segment. The tool
+splits what it draws: `Tool::backdrop` (profiles and curves of the sketch, a shared `Rc` that `Work::backdrop` builds
+again only when the sketch, the selection or the hover changed, tested with 500 lines) and `Tool::overlay` (veil, grid,
+rubber band, marker and readout, computed on events and ticks). The canvas is painted when one of the groups changed by
+value or identity, or the camera moved. A move of the pointer copies the sketch for a backup only for inputs that can
+complete a piece.
+
+**Framework additions.** `Tool::palette` (`Palette`: groups of `PaletteButton`, plain or toggle, with an icon) / `backdrop` / `active_sketch`, `ToolEvent::Action`, `ToolKey::Backspace/Tab`,
+`ToolController::event` returns whether the event was used (used keys do not reach the viewport; ctrl/alt keys stay with
+the application), `ToolHost::{pixel_size, model, selection, set_selection, face_reference, look_at_plane, visible_bounds}`,
+`Viewport::look_at_frame`.
+
+**Smoke.** `smoke_sketch.rs` makes a sketch on XY with scripted events at pixels projected from sketch coordinates (the
+sketch point of each event is computed the way the application does it, from the camera ray, and compared with the
+intended one)
+(rectangle, circle hole, line), checks the two profiles after the rebuild, finishes, extrudes the ring with the Extrude
+dialog (volume 5 * (30 * 20 - pi * 25)) and writes `sketch-mode-{dark,light}.png`.
+
+**Limits.** No constraint tools or dimension drawing (T-36), no trim/extend/offset/mirror/projection (T-37); ellipses and
+splines are drawn but do not make profiles; no dragging of geometry; no tangent arcs; the camera keeps its distance when
+the view turns to the plane (its target moves onto the plane, so the pixel size for snapping and the grid is that of the
+plane in a view along the normal; in a perspective view that is off the normal it is approximate); a sketch whose plane
+is gone (the face or plane it lies on no longer exists) says "The sketch plane no longer exists" and a model that has not
+caught up says it is still being rebuilt.
+Typed expressions (`2 * width`) are evaluated once to a number: the dimension holds the number and loses the link to the
+parameter (T-36 brings expression-driven dimensions). Every completed piece starts a rebuild at once (unthrottled, a
+debounce while drawing is not done) and the profiles are computed twice (the tool's working copy and the rebuild).
+Spline curves are drawn with a Catmull-Rom (fit) or B-spline (control) evaluation of their own, not the model's curve;
+the two differ slightly. Pointer rays that are nearly parallel to the plane (under 0.06 degrees) or meet it further than
+1e6 mm away give no sketch point (`SketchFrame::intersect`).
 
 ## Viewport (`src/viewport/`, T-29 and T-30)
 

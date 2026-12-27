@@ -3,7 +3,7 @@
 
 use std::any::Any;
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
-use daidalos_kernel::Kernel;
+use daidalos_kernel::{Kernel, Plane};
 
 use super::assets::AssetSource;
 use super::cache::{Cache, CacheEntry, Outcome, is_suppressed};
@@ -19,7 +19,7 @@ use super::context::{Exec, ExecInputs};
 use super::error::{StepError, StepResult};
 use super::imports;
 use super::meshes::{self, MeshSeed, MeshSet};
-use super::model::{BodySet, Model, RebuildStats, StepOutput, StepReport, StepStatus};
+use super::model::{BodySet, Datum, Model, RebuildStats, SketchOutput, StepOutput, StepReport, StepStatus};
 use super::params::Evaluator;
 use crate::document::{BodyId, BodyKind, Document, MAX_ERROR_MESSAGE_CHARS, Step, StepId};
 
@@ -444,11 +444,14 @@ impl<'a> Run<'a> {
       })
       .collect();
     let (bodies, meshes) = last_built(cache, walked);
+    let (sketches, planes) = datums(cache, walked);
     Model {
       document,
       reports,
       bodies,
       meshes,
+      sketches,
+      planes,
       mesh_problems: Self::seed(cache).problems.clone(),
       stats,
       cancelled,
@@ -470,6 +473,27 @@ impl<'a> Run<'a> {
       Some(_) => StepStatus::Built,
     }
   }
+}
+
+/// The sketches and construction planes of the steps that were built.
+fn datums(cache: &Cache, walked: usize) -> (BTreeMap<StepId, Arc<SketchOutput>>, BTreeMap<StepId, Plane>) {
+  let (mut sketches, mut planes) = (BTreeMap::new(), BTreeMap::new());
+  for index in 0..walked.min(cache.entries.len()) {
+    let entry = &cache.entries[index];
+    if entry.outcome != Outcome::Built || is_suppressed(&entry.step) {
+      continue;
+    }
+    match &cache.outputs[index].datum {
+      Datum::Sketch(output) => {
+        sketches.insert(entry.step.id, Arc::clone(output));
+      }
+      Datum::Plane(plane) => {
+        planes.insert(entry.step.id, *plane);
+      }
+      _ => {}
+    }
+  }
+  (sketches, planes)
 }
 
 /// The bodies and mesh bodies after the last step that was built (the loaded meshes when none was).
@@ -498,6 +522,8 @@ impl Model {
       reports,
       bodies: BodySet::new(),
       meshes: MeshSet::new(),
+      sketches: BTreeMap::new(),
+      planes: BTreeMap::new(),
       mesh_problems: Vec::new(),
       stats: RebuildStats::default(),
       cancelled: false,

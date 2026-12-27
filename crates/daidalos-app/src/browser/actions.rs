@@ -119,7 +119,17 @@ impl Browser {
       return;
     }
     let section = gio::Menu::new();
-    let item = gio::MenuItem::new(Some("_Edit Feature\u{2026}"), None);
+    let is_sketch = self
+      .session
+      .document()
+      .step(step)
+      .is_some_and(|found| matches!(found.kind, daidalos_model::document::StepKind::Sketch(_)));
+    let label = if is_sketch {
+      "_Edit Sketch"
+    } else {
+      "_Edit Feature\u{2026}"
+    };
+    let item = gio::MenuItem::new(Some(label), None);
     item.set_action_and_target_value(Some("win.edit-step"), Some(&step.0.to_variant()));
     section.append_item(&item);
     menu.append_section(None, &section);

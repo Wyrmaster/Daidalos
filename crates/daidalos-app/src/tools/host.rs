@@ -5,11 +5,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
-use daidalos_model::document::{Document, StepId};
+use daidalos_model::document::{BodyId, Document, FaceRef, StepId};
 use daidalos_model::rebuild::Model;
 
 use super::command::Command;
 use super::failure::FailureWatcher;
+use super::overlay::SketchFrame;
 use super::tool::{SnapPoint, ToolHost};
 use crate::forms::preview::{EnginePreview, PreviewBackend};
 use crate::forms::session::FormSession;
@@ -18,7 +19,7 @@ use crate::properties::PropertiesPanel;
 use crate::session::Session;
 use crate::viewport::controls::ViewportMode;
 use crate::viewport::selection::{PickFilter, SelectionItem};
-use crate::viewport::widget::Viewport;
+use crate::viewport::widget::{ItemReference, Viewport};
 
 pub struct AppHost {
   pub session: Rc<Session>,
@@ -156,5 +157,52 @@ impl ToolHost for AppHost {
       world: glam::Vec3::from(point),
       kind: "vertex",
     })
+  }
+
+  fn pixel_size(&self) -> f32 {
+    self.viewport.camera().pixel_size()
+  }
+
+  fn model(&self) -> Option<Arc<Model>> {
+    self.session.model()
+  }
+
+  fn selection(&self) -> Vec<SelectionItem> {
+    self.viewport.selection().items()
+  }
+
+  fn set_selection(&mut self, items: Vec<SelectionItem>) {
+    self.viewport.selection().set(items);
+  }
+
+  fn face_reference(&self, body: BodyId, index: u32) -> Result<FaceRef, String> {
+    match self.viewport.reference_for(&SelectionItem::Face { body, index })? {
+      ItemReference::Face(face) => Ok(face),
+      _ => Err("that is not a face".to_string()),
+    }
+  }
+
+  fn look_at_plane(&mut self, frame: &SketchFrame) {
+    self.viewport.look_at_frame(frame, true);
+  }
+
+  fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)> {
+    let camera = self.viewport.camera();
+    let (width, height) = self.viewport.area_size();
+    let corners = [(0, 0), (width, 0), (width, height), (0, height)]
+      .map(|(x, y)| camera.ray(glam::Vec2::new(x as f32, y as f32)))
+      .map(|ray| frame.intersect(ray.origin, ray.direction));
+    let hits: Vec<(f64, f64)> = corners.into_iter().flatten().collect();
+    if hits.len() < 4 {
+      return None;
+    }
+    let fold =
+      |pick: fn(&(f64, f64)) -> f64, op: fn(f64, f64) -> f64, start: f64| hits.iter().map(pick).fold(start, op);
+    Some((
+      fold(|p| p.0, f64::min, f64::INFINITY),
+      fold(|p| p.1, f64::min, f64::INFINITY),
+      fold(|p| p.0, f64::max, f64::NEG_INFINITY),
+      fold(|p| p.1, f64::max, f64::NEG_INFINITY),
+    ))
   }
 }

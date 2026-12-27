@@ -467,26 +467,51 @@ async fn panel_checks(shell: &Shell, report: &Report, ids: (BodyId, BodyId)) {
   check_measure_end(shell, report).await;
 }
 
-/// The custom icon of the Measure button is found in the icon theme (compiled into the binary) and is not the fallback.
-fn check_icon(report: &Report) {
-  let found = gtk::gdk::Display::default().is_some_and(|display| {
+/// Whether an icon is in the icon theme (compiled into the binary) and is not the missing-icon fallback.
+fn icon_found(name: &str) -> bool {
+  gtk::gdk::Display::default().is_some_and(|display| {
     let theme = gtk::IconTheme::for_display(&display);
     let icon = theme.lookup_icon(
-      "daidalos-measure-symbolic",
+      name,
       &[],
       16,
       1,
       gtk::TextDirection::None,
       gtk::IconLookupFlags::empty(),
     );
-    theme.has_icon("daidalos-measure-symbolic")
-      && icon
-        .file()
-        .is_some_and(|file| file.uri().contains("daidalos-measure-symbolic"))
-  });
+    theme.has_icon(name) && icon.file().is_some_and(|file| file.uri().contains(name))
+  })
+}
+
+/// The custom icons (the Measure button and the sketch palette) are found in the icon theme.
+fn check_icon(report: &Report) {
   report.borrow_mut().check(
     "icons: the Measure icon is in the icon theme and is not the missing-icon fallback",
-    found,
+    icon_found("daidalos-measure-symbolic"),
+  );
+  let names = [
+    "line",
+    "rectangle",
+    "rectangle-center",
+    "circle",
+    "circle-3p",
+    "arc-3p",
+    "arc-center",
+    "ellipse",
+    "polygon",
+    "point",
+    "spline",
+    "grid",
+    "construction",
+    "look-at",
+  ];
+  let missing: Vec<&str> = names
+    .into_iter()
+    .filter(|name| !icon_found(&format!("daidalos-sketch-{name}-symbolic")))
+    .collect();
+  report.borrow_mut().check(
+    "icons: all 14 sketch palette icons are in the icon theme",
+    missing.is_empty(),
   );
 }
 

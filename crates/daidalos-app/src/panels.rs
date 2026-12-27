@@ -22,7 +22,8 @@ pub fn viewport_css(palette: &Palette) -> String {
   format!(
     ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }} \
      .daidalos-measure {{ background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }} \
-     .daidalos-hint {{ background-color: @popover_bg_color; color: @popover_fg_color; padding: 5px 14px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }}"
+     .osd.daidalos-hint {{ opacity: 1; background-color: rgb(28, 28, 32); color: #ffffff; padding: 6px 16px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }} \
+     .osd.daidalos-palette {{ background-color: rgba(28, 28, 32, 0.88); color: #ffffff; border-radius: 12px; padding: 4px; }}"
   )
 }
 

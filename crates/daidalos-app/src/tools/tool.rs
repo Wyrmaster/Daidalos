@@ -8,7 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use daidalos_model::document::{Document, StepId};
+use daidalos_model::document::{BodyId, Document, FaceRef, StepId};
 use daidalos_model::rebuild::Model;
 
 use super::command::Command;
@@ -17,7 +17,7 @@ use super::overlay::{OverlayItem, SketchFrame};
 use crate::forms::preview::PreviewBackend;
 use crate::forms::session::FormSession;
 use crate::viewport::controls::ViewportMode;
-use crate::viewport::selection::PickFilter;
+use crate::viewport::selection::{PickFilter, SelectionItem};
 
 /// Where a tool is in its life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +49,63 @@ pub struct SnapPoint {
   pub kind: &'static str,
 }
 
+/// How a palette button behaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonKind {
+  /// Pressed and done (a plane to sketch on, Look At).
+  Plain,
+  /// Stays down while on (a drawing tool, Grid, Construction).
+  Toggle(bool),
+}
+
+/// One button of the palette bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaletteButton {
+  /// What the tool is told (`ToolEvent::Action`) when it is pressed.
+  pub action: String,
+  /// The text of a button that has no icon.
+  pub label: String,
+  /// The tooltip, with the shortcut.
+  pub tip: String,
+  /// A symbolic icon name; without one the label is shown.
+  pub icon: Option<String>,
+  pub kind: ButtonKind,
+}
+
+/// What the palette bar over the viewport shows for a tool that has one (the sketch tools): groups of buttons, and the
+/// button that ends the tool.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Palette {
+  pub groups: Vec<Vec<PaletteButton>>,
+  /// The label of the button that ends the tool ("Finish Sketch"); its action is `finish`.
+  pub finish: Option<String>,
+}
+
+impl Palette {
+  pub fn buttons(&self) -> impl Iterator<Item = &PaletteButton> {
+    self.groups.iter().flatten()
+  }
+
+  /// Whether the toggle with this action is on.
+  #[cfg(test)]
+  pub fn is_on(&self, action: &str) -> bool {
+    self
+      .buttons()
+      .any(|button| button.action == action && button.kind == ButtonKind::Toggle(true))
+  }
+
+  /// The drawing tool that is down (the toggles that are no options).
+  #[cfg(test)]
+  pub fn active(&self) -> Option<String> {
+    self
+      .buttons()
+      .find(|button| {
+        button.kind == ButtonKind::Toggle(true) && !matches!(button.action.as_str(), "grid" | "construction")
+      })
+      .map(|button| button.action.clone())
+  }
+}
+
 /// What a tool can ask of the application.
 pub trait ToolHost {
   /// The document as it is now.
@@ -71,6 +128,21 @@ pub trait ToolHost {
   fn preview_backend(&self) -> Rc<dyn PreviewBackend>;
   /// The point near the pointer (viewport pixels) that a drawing tool should snap to, if there is one.
   fn snap(&self, at: glam::Vec2) -> Option<SnapPoint>;
+  /// Millimetres per pixel at the point the camera looks at (for snapping tolerances and the grid).
+  fn pixel_size(&self) -> f32;
+  /// The newest finished model, if there is one.
+  fn model(&self) -> Option<Arc<Model>>;
+  /// The viewport selection.
+  fn selection(&self) -> Vec<SelectionItem>;
+  /// Replaces the viewport selection (a sketch tool shows its selected entities there).
+  fn set_selection(&mut self, items: Vec<SelectionItem>);
+  /// The model reference of a face of a body on screen; fails with a readable message when the face is stale.
+  fn face_reference(&self, body: BodyId, index: u32) -> Result<FaceRef, String>;
+  /// Turns the camera to look straight at a sketch plane (animated).
+  fn look_at_plane(&mut self, frame: &SketchFrame);
+  /// The part of a sketch plane the viewport shows, as (u min, v min, u max, v max); `None` when the camera does not see
+  /// the plane (looking along it).
+  fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)>;
 }
 
 /// A tool: a state machine that reacts to events and the clock and changes the document through commands.
@@ -97,6 +169,23 @@ pub trait Tool {
   }
   /// The sketch plane pointer events are also given in.
   fn sketch_frame(&self) -> Option<SketchFrame> {
+    None
+  }
+  /// The buttons the palette bar shows for the tool (`None`: no bar).
+  fn palette(&self) -> Option<Palette> {
+    None
+  }
+  /// What the tool draws that changes rarely (the curves and profiles of the sketch being edited): shared, so that
+  /// nothing is copied while the pointer moves. `overlay` has what changes with every event.
+  fn backdrop(&self) -> Rc<Vec<OverlayItem>> {
+    Rc::default()
+  }
+  #[cfg(test)]
+  fn backdrop_builds(&self) -> u32 {
+    0
+  }
+  /// The sketch step the tool edits: its curves are drawn by the tool, not by the layer of finished sketches.
+  fn active_sketch(&self) -> Option<StepId> {
     None
   }
   fn activate(&mut self, host: &mut dyn ToolHost);
@@ -157,6 +246,24 @@ impl ToolController {
     self.tool.as_ref().and_then(|tool| tool.sketch_frame())
   }
 
+  /// How often the tool built its static layer (for the tests of the cache).
+  #[cfg(test)]
+  pub fn backdrop_builds(&self) -> u32 {
+    self.tool.as_ref().map_or(0, |tool| tool.backdrop_builds())
+  }
+
+  pub fn backdrop(&self) -> Rc<Vec<OverlayItem>> {
+    self.tool.as_ref().map(|tool| tool.backdrop()).unwrap_or_default()
+  }
+
+  pub fn palette(&self) -> Option<Palette> {
+    self.tool.as_ref().and_then(|tool| tool.palette())
+  }
+
+  pub fn active_sketch(&self) -> Option<StepId> {
+    self.tool.as_ref().and_then(|tool| tool.active_sketch())
+  }
+
   /// Starts `tool`; a tool that is active is asked to cancel first.
   pub fn start(&mut self, mut tool: Box<dyn Tool>, host: &mut dyn ToolHost) {
     self.cancel(host);
@@ -174,23 +281,32 @@ impl ToolController {
     self.sync(host);
   }
 
-  /// Routes an event: to the tool first, then Escape cancels and Enter confirms what it did not take.
-  pub fn event(&mut self, event: &ToolEvent, host: &mut dyn ToolHost) {
+  /// Routes an event: to the tool first, then Escape cancels and Enter confirms what it did not take. Returns whether
+  /// the event was used (by the tool, or as Escape or Enter), so the caller can keep it from other handlers.
+  pub fn event(&mut self, event: &ToolEvent, host: &mut dyn ToolHost) -> bool {
     let Some(tool) = self.tool.as_mut() else {
-      return;
+      return false;
     };
-    if !tool.event(event, host) {
-      match event {
+    let mut used = tool.event(event, host);
+    if !used {
+      used = match event {
         ToolEvent::Key {
           key: ToolKey::Escape, ..
-        } => tool.cancel(host),
+        } => {
+          tool.cancel(host);
+          true
+        }
         ToolEvent::Key {
           key: ToolKey::Enter, ..
-        } => tool.confirm(host),
-        _ => {}
-      }
+        } => {
+          tool.confirm(host);
+          true
+        }
+        _ => false,
+      };
     }
     self.sync(host);
+    used
   }
 
   pub fn tick(&mut self, now: u64, host: &mut dyn ToolHost) {
@@ -298,6 +414,10 @@ pub mod fake {
     pub form: Option<Rc<FormSession>>,
     pub shown: Vec<bool>,
     pub fail_commands: bool,
+    pub selected: Vec<SelectionItem>,
+    pub looked_at: Vec<SketchFrame>,
+    /// Millimetres per pixel.
+    pub pixel_size: f32,
   }
 
   impl FakeHost {
@@ -315,6 +435,9 @@ pub mod fake {
         form: None,
         shown: Vec::new(),
         fail_commands: false,
+        selected: Vec::new(),
+        looked_at: Vec::new(),
+        pixel_size: 0.1,
       }
     }
   }
@@ -371,6 +494,37 @@ pub mod fake {
 
     fn snap(&self, _: glam::Vec2) -> Option<SnapPoint> {
       None
+    }
+
+    fn pixel_size(&self) -> f32 {
+      self.pixel_size
+    }
+
+    fn model(&self) -> Option<Arc<Model>> {
+      self.session.as_ref().and_then(|session| session.model())
+    }
+
+    fn selection(&self) -> Vec<SelectionItem> {
+      self.selected.clone()
+    }
+
+    fn set_selection(&mut self, items: Vec<SelectionItem>) {
+      self.selected = items;
+    }
+
+    fn face_reference(&self, body: BodyId, index: u32) -> Result<FaceRef, String> {
+      let model = self.model().ok_or("no model")?;
+      model
+        .face_ref_for(body, index as usize)
+        .map_err(|error| error.to_string())
+    }
+
+    fn look_at_plane(&mut self, frame: &SketchFrame) {
+      self.looked_at.push(*frame);
+    }
+
+    fn visible_bounds(&self, _: &SketchFrame) -> Option<(f64, f64, f64, f64)> {
+      Some((-100.0, -100.0, 100.0, 100.0))
     }
 
     fn preview_backend(&self) -> Rc<dyn PreviewBackend> {

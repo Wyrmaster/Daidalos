@@ -25,6 +25,8 @@ pub enum ToolKey {
   Escape,
   Enter,
   Delete,
+  Backspace,
+  Tab,
   Char(char),
 }
 
@@ -49,4 +51,6 @@ pub enum ToolEvent {
   },
   /// The viewport selection changed.
   SelectionChanged,
+  /// A button of the tool's palette (the sketch tools, Finish Sketch): the name the tool gave it.
+  Action(String),
 }

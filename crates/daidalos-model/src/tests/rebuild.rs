@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::rebuild_support::*;
-use crate::document::{StepId, StepState};
+use crate::document::{BodyId, StepId, StepState};
 use crate::rebuild::{Engine, Model, Progress, StepStatus};
 
 const FILLET: f64 = 2.0;
@@ -364,4 +364,30 @@ fn a_fork_starts_with_the_cache_of_its_parent_and_leaves_the_parent_alone() {
     vec![hole],
     "the fork's work did not reach the parent"
   );
+}
+
+#[test]
+fn the_model_hands_out_the_solved_sketch_and_the_planes_for_drawing_and_editing() {
+  let plate = plate();
+  let model = rebuild(&Engine::new(), &plate.document);
+  let output = model.sketch_output(plate.sketch).expect("the sketch was built");
+  assert_eq!(output.profiles.len(), 1);
+  assert_eq!(model.plane_of(plate.sketch), Some(output.plane));
+  assert!(model.sketch_output(plate.extrude).is_none());
+  assert!(model.plane_of(plate.extrude).is_none());
+  let top = top_face(&model, plate.body, plate.extrude);
+  assert_eq!(top.step, plate.extrude);
+  let faces = with_topology(&model, plate.body, |topology| {
+    topology.faces().map(|faces| faces.len()).unwrap()
+  });
+  let planes: Vec<_> = (0..faces)
+    .filter_map(|index| model.face_plane(plate.body, index))
+    .collect();
+  assert_eq!(planes.len(), 6, "every face of a box is planar");
+  assert!(
+    planes
+      .iter()
+      .any(|plane| (plane.origin[2] - 10.0).abs() < 1e-6 && plane.normal[2] > 0.99)
+  );
+  assert!(model.face_plane(BodyId(99), 0).is_none());
 }

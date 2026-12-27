@@ -378,3 +378,10 @@ served from the cache never starts the worker. The worker program `daidalos-step
 application binary, or `DAIDALOS_STEP_WORKER`), otherwise every imported step fails with a message saying so. The crashing-file end-to-end
 test is in `daidalos-io` (`tests/import.rs`), which can build a project file; the model's own test of an imported solid
 calls `ensure_test_worker()` first.
+
+## Reading a sketch from the model (T-35)
+
+`Model::sketch_output(step)` gives the solved sketch with its plane and profiles of a built sketch step,
+`Model::plane_of(step)` the plane of a built construction plane or sketch step, and `Model::face_plane(body, index)` the
+plane of a planar face (origin at the face centre, normal out of the body; takes the kernel lock). The app uses them to
+draw and edit sketches on any plane.

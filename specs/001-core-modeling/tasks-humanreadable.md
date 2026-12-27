@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 33 / 49
+Status: In progress. Progress: 34 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -58,11 +58,11 @@ Status: In progress. Progress: 33 / 49
 - [x] [T-33](tasks.md#t-33) Keep the view smooth
   - Note: measured with `daidalos --bench`: a frame with 50 000 triangles costs about 0.3 ms here, far below the 33 ms budget; the GL function lookup cost about 5 % of the CPU time and is fixed. How to check by hand: `docs/performance.md`.
 
-## Step 7: Tools in the UI  (1 / 8)
+## Step 7: Tools in the UI  (2 / 8)
 
 - [x] [T-34](tasks.md#t-34) Common base for all tools
   - Note: the Extrude dialog is the first one: pick the profile, type a distance (units and parameter names work), see the result live, press OK for one undo step or Escape to leave nothing behind. Try it with `daidalos --demo sketch` and the + (Create) button.
-- [ ] [T-35](tasks.md#t-35) Draw sketches
+- [x] [T-35](tasks.md#t-35) Draw sketches
 - [ ] [T-36](tasks.md#t-36) Constrain and dimension sketches
 - [ ] [T-37](tasks.md#t-37) Sketch editing in the UI
 - [ ] [T-38](tasks.md#t-38) Create solids from the UI

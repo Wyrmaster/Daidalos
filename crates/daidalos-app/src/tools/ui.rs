@@ -19,9 +19,10 @@ use super::host::AppHost;
 use super::overlay::{Anchor, OverlayItem, Stroke};
 use super::paint::paint;
 use super::registry::ToolRegistry;
-use super::tool::{Tool, ToolController, ToolHost};
+use super::tool::{ButtonKind, Palette, PaletteButton, Tool, ToolController, ToolHost};
 use crate::properties::PropertiesPanel;
 use crate::session::{Change, Session};
+use crate::sketching::layer::sketch_layer;
 use crate::viewport::controls::ViewportMode;
 use crate::viewport::selection::SelectionEvent;
 use crate::viewport::widget::Viewport;
@@ -49,6 +50,55 @@ pub fn create_menu(registry: &ToolRegistry) -> gio::Menu {
   menu
 }
 
+/// The bar of buttons on the left edge of the viewport (the sketch tools): a column of icon buttons in groups.
+fn palette_bar() -> gtk::Box {
+  let bar = gtk::Box::new(gtk::Orientation::Vertical, 2);
+  bar.add_css_class("osd");
+  bar.add_css_class("daidalos-palette");
+  bar.set_halign(gtk::Align::Start);
+  bar.set_valign(gtk::Align::Center);
+  bar.set_margin_start(10);
+  bar.set_focusable(false);
+  bar.set_visible(false);
+  bar
+}
+
+/// The button that ends the sketch, in the bottom right corner of the viewport.
+fn finish_button() -> gtk::Button {
+  let button = gtk::Button::new();
+  button.add_css_class("suggested-action");
+  button.add_css_class("pill");
+  button.set_halign(gtk::Align::End);
+  button.set_valign(gtk::Align::End);
+  button.set_margin_end(14);
+  button.set_margin_bottom(14);
+  button.set_focusable(false);
+  button.set_focus_on_click(false);
+  button.set_tooltip_text(Some("Finish the sketch (Enter)"));
+  button.set_visible(false);
+  button
+}
+
+/// What the canvas shows: the finished sketches, the curves of the sketch being edited (both shared, not copied when the
+/// pointer moves) and what changes with every event.
+#[derive(Default)]
+struct Shown {
+  layer: Rc<Vec<OverlayItem>>,
+  backdrop: Rc<Vec<OverlayItem>>,
+  live: Vec<OverlayItem>,
+}
+
+impl Shown {
+  fn is_empty(&self) -> bool {
+    self.layer.is_empty() && self.backdrop.is_empty() && self.live.is_empty()
+  }
+
+  /// Whether `other` looks the same (shared parts by identity, the rest by value).
+  fn same_as(&self, other: &Shown) -> bool {
+    Rc::ptr_eq(&self.layer, &other.layer) && Rc::ptr_eq(&self.backdrop, &other.backdrop) && self.live == other.live
+  }
+}
+
 /// The hint line over the bottom of the viewport.
 fn hint_label() -> gtk::Label {
   let label = gtk::Label::new(None);
@@ -58,7 +108,7 @@ fn hint_label() -> gtk::Label {
   label.set_valign(gtk::Align::End);
   label.set_margin_bottom(14);
   label.set_wrap(true);
-  label.set_max_width_chars(80);
+  label.set_max_width_chars(54);
   label.set_can_target(false);
   label.set_visible(false);
   label
@@ -71,7 +121,7 @@ pub struct ToolsUi {
   session: Rc<Session>,
   viewport: Rc<Viewport>,
   window: adw::ApplicationWindow,
-  items: RefCell<Vec<OverlayItem>>,
+  items: RefCell<Shown>,
   canvas: gtk::DrawingArea,
   started: Instant,
   ticking: Cell<bool>,
@@ -84,6 +134,17 @@ pub struct ToolsUi {
   pressed_at: Cell<Option<Vec2>>,
   /// The last pointer position over the viewport (for the snap marker).
   pointer_at: Cell<Option<Vec2>>,
+  /// The finished sketches that are shown, drawn under the tool's own items.
+  layer: RefCell<Rc<Vec<OverlayItem>>>,
+  /// The sketch the layer leaves out because the tool draws it.
+  layer_skips: Cell<Option<StepId>>,
+  /// The camera of the last drawn frame: the overlay is drawn again when it moved.
+  drawn_pose: Cell<Option<crate::viewport::pose::Pose>>,
+  /// The bar of buttons over the viewport and what it shows.
+  bar: gtk::Box,
+  finish: gtk::Button,
+  bar_shows: RefCell<Option<Palette>>,
+  me: std::rc::Weak<ToolsUi>,
 }
 
 /// What `ToolsUi::install` needs from the window.
@@ -100,11 +161,16 @@ impl ToolsUi {
   /// Builds the tool UI: actions, accelerators, overlay, hint line, controllers.
   pub fn install(app: &adw::Application, registry: ToolRegistry, parts: &Parts) -> Rc<Self> {
     let watcher = Rc::new(FailureWatcher::default());
-    let hint = hint_label();
-    parts.viewport.add_overlay(&hint);
+    // The canvas is under the hint, the bar and the buttons: its veil dims the model, not them.
     let canvas = gtk::DrawingArea::new();
     canvas.set_can_target(false);
     parts.viewport.add_overlay(&canvas);
+    let hint = hint_label();
+    parts.viewport.add_overlay(&hint);
+    let bar = palette_bar();
+    parts.viewport.add_overlay(&bar);
+    let finish = finish_button();
+    parts.viewport.add_overlay(&finish);
     let host = AppHost::new(
       parts.session,
       parts.viewport,
@@ -114,7 +180,8 @@ impl ToolsUi {
       &hint,
       &watcher,
     );
-    let ui = Rc::new(Self {
+    let ui = Rc::new_cyclic(|me| Self {
+      me: me.clone(),
       registry,
       controller: RefCell::new(ToolController::new()),
       host: RefCell::new(host),
@@ -130,7 +197,14 @@ impl ToolsUi {
       gate: EventGate::default(),
       pressed_at: Cell::new(None),
       pointer_at: Cell::new(None),
+      layer: RefCell::default(),
+      layer_skips: Cell::new(None),
+      drawn_pose: Cell::new(None),
+      bar,
+      finish,
+      bar_shows: RefCell::new(None),
     });
+    ui.finish.connect_clicked(ui.sender("finish"));
     ui.add_actions(app);
     ui.cancel_when_measuring();
     ui.follow_session();
@@ -194,8 +268,10 @@ impl ToolsUi {
         Change::Model => {
           ui.refresh_enabled();
           ui.report_failure(session);
+          ui.refresh_layer();
         }
-        Change::View | Change::Rebuild => {}
+        Change::View => ui.refresh_layer(),
+        Change::Rebuild => {}
       }
     });
   }
@@ -254,6 +330,36 @@ impl ToolsUi {
   }
 
   // ----- starting and ending tools -----
+
+  /// Starts a tool that the caller made (a sketch on a known plane); the one that is active is cancelled first.
+  pub fn start_boxed(self: &Rc<Self>, tool: Box<dyn Tool>) {
+    self.start_tool(tool);
+  }
+
+  /// The plane of the sketch tool, for the smoke run.
+  pub fn sketch_frame(&self) -> Option<super::overlay::SketchFrame> {
+    self
+      .controller
+      .try_borrow()
+      .ok()
+      .and_then(|controller| controller.sketch_frame())
+  }
+
+  /// Whether the palette bar is shown, and how many buttons it has (for the smoke run).
+  pub fn palette_buttons(&self) -> Option<usize> {
+    self
+      .bar_shows
+      .borrow()
+      .as_ref()
+      .map(|palette| palette.buttons().count())
+  }
+
+  /// The overlay items now on screen (for the smoke run).
+  pub fn overlay_items(&self) -> Vec<OverlayItem> {
+    let shown = self.items.borrow();
+    let all = shown.layer.iter().chain(shown.backdrop.iter()).chain(shown.live.iter());
+    all.cloned().collect()
+  }
 
   /// Starts the registered tool; the one that is active is cancelled first.
   pub fn start(self: &Rc<Self>, id: &str) {
@@ -396,18 +502,130 @@ impl ToolsUi {
     let Ok(controller) = self.controller.try_borrow() else {
       return;
     };
-    let mut items = controller.overlay();
-    if controller.active_id().is_some() {
-      items.extend(self.snap_marker());
+    if controller.active_sketch() != self.layer_skips.get() {
+      drop(controller);
+      self.refresh_layer();
+      return self.refresh();
     }
-    *self.items.borrow_mut() = items;
+    let mut live = controller.overlay();
+    if controller.active_id().is_some() {
+      live.extend(self.snap_marker());
+    }
+    self.show_palette(controller.palette());
+    let shown = Shown {
+      layer: Rc::clone(&self.layer.borrow()),
+      backdrop: controller.backdrop(),
+      live,
+    };
+    let changed = !self.items.borrow().same_as(&shown);
+    *self.items.borrow_mut() = shown;
     let cursor = if controller.active_id().is_some() && self.viewport.mode() == ViewportMode::Tool {
       Some(controller.cursor())
     } else {
       None
     };
     self.viewport.widget.set_cursor_from_name(cursor);
+    if changed {
+      self.canvas.queue_draw();
+    }
+  }
+
+  /// Rebuilds the layer of finished sketches (they change with the model, the eyes and the sketch being edited).
+  fn refresh_layer(&self) {
+    let skip = self
+      .controller
+      .try_borrow()
+      .ok()
+      .and_then(|controller| controller.active_sketch());
+    self.layer_skips.set(skip);
+    let snapshot = self.session.snapshot();
+    let items = snapshot
+      .model
+      .as_ref()
+      .map(|model| sketch_layer(&snapshot.document, model, &snapshot.view, skip))
+      .unwrap_or_default();
+    *self.layer.borrow_mut() = Rc::new(items);
     self.canvas.queue_draw();
+  }
+
+  // ----- the palette bar -----
+
+  /// Shows the buttons of the tool's palette (the sketch tools); rebuilt only when they change.
+  fn show_palette(&self, palette: Option<Palette>) {
+    if *self.bar_shows.borrow() == palette {
+      return;
+    }
+    while let Some(child) = self.bar.first_child() {
+      self.bar.remove(&child);
+    }
+    self.bar.set_visible(palette.is_some());
+    self
+      .finish
+      .set_visible(palette.as_ref().is_some_and(|p| p.finish.is_some()));
+    if let Some(palette) = palette.as_ref() {
+      self.fill_bar(palette);
+    }
+    *self.bar_shows.borrow_mut() = palette;
+  }
+
+  fn fill_bar(&self, palette: &Palette) {
+    for (index, group) in palette.groups.iter().enumerate() {
+      if index > 0 {
+        self.bar.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+      }
+      for item in group {
+        self.bar.append(&self.bar_button(item));
+      }
+    }
+    if let Some(label) = &palette.finish {
+      self.finish.set_label(label);
+    }
+  }
+
+  /// What a button does: tells the tool its action. The bar is rebuilt afterwards, so a click that changes nothing does
+  /// not leave a wrong toggle.
+  fn sender(&self, action: &str) -> impl Fn(&gtk::Button) + 'static {
+    let (weak, action) = (self.me.clone(), action.to_string());
+    move |_| {
+      if let Some(ui) = weak.upgrade() {
+        ui.bar_shows.borrow_mut().take();
+        ui.dispatch(&ToolEvent::Action(action.clone()));
+      }
+    }
+  }
+
+  /// A button of the bar that never takes the keyboard focus (the viewport keeps it for typed numbers).
+  fn bar_button(&self, item: &PaletteButton) -> gtk::Widget {
+    let weak = self.me.clone();
+    let action = item.action.clone();
+    let send = move || {
+      if let Some(ui) = weak.upgrade() {
+        ui.bar_shows.borrow_mut().take();
+        ui.dispatch(&ToolEvent::Action(action.clone()));
+      }
+    };
+    let widget: gtk::Widget = match item.kind {
+      ButtonKind::Toggle(on) => {
+        let button = gtk::ToggleButton::new();
+        button.set_active(on);
+        button.connect_clicked(move |_| send());
+        button.upcast()
+      }
+      ButtonKind::Plain => {
+        let button = gtk::Button::new();
+        button.connect_clicked(move |_| send());
+        button.upcast()
+      }
+    };
+    match &item.icon {
+      Some(icon) => widget.downcast_ref::<gtk::Button>().map(|b| b.set_icon_name(icon)),
+      None => widget.downcast_ref::<gtk::Button>().map(|b| b.set_label(&item.label)),
+    };
+    widget.add_css_class("flat");
+    widget.set_focusable(false);
+    widget.set_focus_on_click(false);
+    widget.set_tooltip_text(Some(&item.tip));
+    widget
   }
 
   // ----- the overlay -----
@@ -416,14 +634,18 @@ impl ToolsUi {
     let weak = Rc::downgrade(self);
     self.canvas.set_draw_func(move |_, cr, _, _| {
       if let Some(ui) = weak.upgrade() {
-        paint(cr, &ui.items.borrow(), &ui.viewport);
+        let shown = ui.items.borrow();
+        paint(cr, &[&shown.layer, &shown.backdrop, &shown.live], &ui.viewport);
       }
     });
     let weak = Rc::downgrade(self);
     self.canvas.add_tick_callback(move |canvas, _| {
       // The overlay follows the camera: drawn every frame while there is something to draw.
-      if weak.upgrade().is_some_and(|ui| !ui.items.borrow().is_empty()) {
-        canvas.queue_draw();
+      if let Some(ui) = weak.upgrade().filter(|ui| !ui.items.borrow().is_empty()) {
+        let pose = ui.viewport.camera().pose();
+        if ui.drawn_pose.replace(Some(pose)) != Some(pose) {
+          canvas.queue_draw();
+        }
       }
       glib::ControlFlow::Continue
     });
@@ -521,12 +743,12 @@ impl ToolsUi {
       let Some(key) = Self::tool_key(key) else {
         return glib::Propagation::Proceed;
       };
-      let taken = matches!(key, ToolKey::Escape | ToolKey::Enter);
-      ui.dispatch(&ToolEvent::Key {
+      let always = matches!(key, ToolKey::Escape | ToolKey::Enter);
+      let used = ui.dispatch(&ToolEvent::Key {
         key,
         modifiers: Self::modifiers(state),
       });
-      glib::Propagation::from(taken)
+      glib::Propagation::from(always || used)
     });
     self.viewport.add_controller(keys);
   }
@@ -536,13 +758,15 @@ impl ToolsUi {
       gtk::gdk::Key::Escape => Some(ToolKey::Escape),
       gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => Some(ToolKey::Enter),
       gtk::gdk::Key::Delete => Some(ToolKey::Delete),
+      gtk::gdk::Key::BackSpace => Some(ToolKey::Backspace),
+      gtk::gdk::Key::Tab => Some(ToolKey::Tab),
       other => other.to_unicode().filter(|c| !c.is_control()).map(ToolKey::Char),
     }
   }
 
   /// Gives an event to the active tool. An event that arrives while the tool is being driven (an observer reacting to
   /// the tool's own command) is dropped, except Escape and Enter, which run right after the current one.
-  pub fn dispatch(&self, event: &ToolEvent) {
+  pub fn dispatch(&self, event: &ToolEvent) -> bool {
     let keep = |event: &ToolEvent| {
       matches!(
         event,
@@ -552,10 +776,13 @@ impl ToolsUi {
         }
       )
     };
+    let used = Cell::new(false);
     self.gate.submit(event.clone(), keep, &mut |event| {
-      self.with(|controller, host| controller.event(event, host));
+      let taken = self.with(|controller, host| controller.event(event, host));
+      used.set(used.get() || taken == Some(true));
     });
     self.refresh();
+    used.get()
   }
 
   /// The snap marker: a ring where the pointer would snap to.

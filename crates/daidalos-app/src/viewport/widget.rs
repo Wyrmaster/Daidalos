@@ -26,6 +26,7 @@ use super::pose::{Pose, StandardView, orientation_for_direction};
 use super::scene::{DisplayOptions, Scene, SceneUpdate, ShadingMode};
 use super::selection::{ClickMode, PickFilter, SelectionItem, SelectionStore};
 use crate::style::Palette;
+use crate::tools::overlay::SketchFrame;
 
 /// CSS class that paints the area with the palette background before the first frame.
 pub const VIEWPORT_CLASS: &str = "daidalos-viewport";
@@ -830,6 +831,26 @@ impl Viewport {
       let pose = Pose {
         orientation: orientation_for_direction(direction),
         ..state.camera.pose()
+      };
+      Self::go_to(&mut state, pose, animate);
+    }
+    self.ensure_tick();
+    self.queue_render();
+  }
+
+  /// Turns the camera to look straight at a sketch plane, from its normal side with the plane's x to the right and y
+  /// up, moving the target onto the plane and keeping the distance (a sketch tool does this when it starts).
+  pub fn look_at_frame(&self, frame: &SketchFrame, animate: bool) {
+    self.user_moved();
+    {
+      let mut state = self.state.borrow_mut();
+      let current = state.camera.pose();
+      // The target moves onto the plane (along its normal), so the plane is at the depth that the pixel size is for.
+      let (normal, origin) = (frame.normal().as_vec3(), frame.origin.as_vec3());
+      let pose = Pose {
+        orientation: frame.view_orientation(),
+        target: current.target - normal * (current.target - origin).dot(normal),
+        ..current
       };
       Self::go_to(&mut state, pose, animate);
     }

@@ -136,6 +136,9 @@ mod tests {
       .unwrap();
     assert!(registry.editing(&step.kind, step.id).is_some());
     let sketch = model.document().timeline().first().unwrap();
-    assert!(registry.editing(&sketch.kind, sketch.id).is_none());
+    assert!(
+      registry.editing(&sketch.kind, sketch.id).is_some(),
+      "a sketch opens in sketch mode"
+    );
   }
 }
