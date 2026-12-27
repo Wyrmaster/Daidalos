@@ -29,7 +29,7 @@ mod topology;
 pub use matcher::{MatchFailure, Subject};
 pub use topology::BodyTopology;
 
-use crate::document::{GeometryHint, StepId};
+use crate::document::{BodyId, GeometryHint, StepId};
 
 /// Why a reference could not be resolved.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -74,6 +74,9 @@ pub enum NamingError {
     /// How many candidates tie.
     candidates: usize,
   },
+  /// The model has no solid body with this id (it vanished, or it is a mesh body).
+  #[error("body {0} is not a solid body of the model")]
+  UnknownBody(BodyId),
   /// The kernel could not describe the body.
   #[error("cannot read the topology of the body: {0}")]
   Kernel(String),

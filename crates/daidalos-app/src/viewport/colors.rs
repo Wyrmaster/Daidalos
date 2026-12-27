@@ -11,6 +11,8 @@ pub struct ViewportColors {
   pub grid_axis: Rgba,
   pub edge: Rgba,
   pub selection: Rgba,
+  /// Hover highlight: the accent colour made lighter.
+  pub hover: Rgba,
   pub solid: Rgba,
   pub mesh: Rgba,
   pub axes: [Rgba; 3],
@@ -19,6 +21,9 @@ pub struct ViewportColors {
   pub cube_edge: Rgba,
   pub cube_text: Rgba,
 }
+
+/// How far the hover colour goes from the accent colour towards white.
+const HOVER_LIGHTEN: f32 = 0.55;
 
 const AXIS_RED: [f32; 3] = [0.86, 0.26, 0.26];
 const AXIS_GREEN: [f32; 3] = [0.35, 0.72, 0.30];
@@ -60,6 +65,7 @@ impl ViewportColors {
       grid_axis: palette.grid_axis,
       edge: palette.edge,
       selection: palette.selection,
+      hover: mix(palette.selection, [1.0, 1.0, 1.0, 1.0], HOVER_LIGHTEN),
       solid,
       mesh,
       axes: [
@@ -110,6 +116,15 @@ mod tests {
     let c = ViewportColors::from_palette(&palette(true, ACCENT));
     assert!(c.planes.iter().all(|p| p[3] > 0.0 && p[3] < 0.3));
     assert!(c.axes.iter().all(|a| a[3] == 1.0));
+  }
+
+  #[test]
+  fn the_hover_colour_is_a_lighter_accent() {
+    for dark in [true, false] {
+      let c = ViewportColors::from_palette(&palette(dark, ACCENT));
+      assert!(c.hover[0] > c.selection[0] && c.hover[1] > c.selection[1] && c.hover[2] >= c.selection[2]);
+      assert_eq!(c.hover[3], 1.0);
+    }
   }
 
   #[test]

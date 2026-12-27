@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use daidalos_kernel::{Kernel, MeshQuality, Shape};
 use daidalos_model::document::BodyId;
 use daidalos_model::mesh::MeshData;
+use daidalos_model::naming::BodyTopology;
 use daidalos_model::rebuild::Model;
 use gtk::gio;
 
@@ -90,11 +91,14 @@ fn tessellate(source: &Source, revision: u64) -> Result<BodyGeometry, String> {
   match source {
     Source::Mesh(data) => Ok(BodyGeometry::from_mesh(data, revision)),
     Source::Solid(shape, quality) => {
-      let mesh = {
-        let kernel = Kernel::lock();
-        kernel.mesh(shape, *quality).map_err(|error| error.to_string())?
-      };
-      Ok(BodyGeometry::from_solid(&mesh, revision))
+      let kernel = Kernel::lock();
+      let mesh = kernel.mesh(shape, *quality).map_err(|error| error.to_string())?;
+      let geometry = BodyGeometry::from_solid(&mesh, revision).with_shape(Arc::as_ptr(shape) as usize as u64);
+      let topology = BodyTopology::new(&kernel, shape);
+      Ok(match (topology.faces(), topology.edges()) {
+        (Ok(faces), Ok(edges)) => geometry.with_signatures(faces, edges),
+        _ => geometry,
+      })
     }
   }
 }

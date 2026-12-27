@@ -110,6 +110,13 @@ impl Program {
     }
   }
 
+  pub fn uint(&self, gl: &glow::Context, name: &str, value: u32) {
+    if let Some(location) = self.uniforms.get(name) {
+      // SAFETY: as above.
+      unsafe { gl.uniform_1_u32(Some(location), value) };
+    }
+  }
+
   pub fn int(&self, gl: &glow::Context, name: &str, value: i32) {
     if let Some(location) = self.uniforms.get(name) {
       // SAFETY: as above.

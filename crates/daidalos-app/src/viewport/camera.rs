@@ -345,15 +345,20 @@ impl Camera {
 
   /// The pixel a world point appears at, or `None` when it is behind the camera.
   pub fn project(&self, point: Vec3, bounds: Option<&Aabb>) -> Option<Vec2> {
-    let clip = self.view_projection(bounds) * point.extend(1.0);
-    if clip.w <= 0.0 {
-      return None;
+    self.projector(bounds)(point)
+  }
+
+  /// `project` for many points: the matrices are computed once.
+  pub fn projector(&self, bounds: Option<&Aabb>) -> impl Fn(Vec3) -> Option<Vec2> + use<> {
+    let (matrix, size) = (self.view_projection(bounds), self.size);
+    move |point| {
+      let clip = matrix * point.extend(1.0);
+      if clip.w <= 0.0 {
+        return None;
+      }
+      let ndc = clip.truncate() / clip.w;
+      Some(Vec2::new((ndc.x + 1.0) * 0.5 * size.x, (1.0 - ndc.y) * 0.5 * size.y))
     }
-    let ndc = clip.truncate() / clip.w;
-    Some(Vec2::new(
-      (ndc.x + 1.0) * 0.5 * self.size.x,
-      (1.0 - ndc.y) * 0.5 * self.size.y,
-    ))
   }
 
   /// The pose that shows `bounds` completely from the current direction (every corner inside the view).

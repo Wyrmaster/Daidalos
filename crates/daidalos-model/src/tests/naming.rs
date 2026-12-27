@@ -441,3 +441,50 @@ fn the_exact_rule_refuses_anything_but_an_unchanged_signature() {
     "the guessing rule still finds it"
   );
 }
+
+// ----- references for the viewport's selection (face_ref_for / edge_ref_for) -----
+
+mod for_selection {
+  use crate::document::GeometryKind;
+  use crate::naming::NamingError;
+  use crate::rebuild::Engine;
+  use crate::tests::rebuild_support::{plate, rebuild, with_topology};
+
+  #[test]
+  fn a_selected_index_becomes_a_reference_that_resolves_to_it_again() {
+    let plate = plate();
+    let model = rebuild(&Engine::new(), &plate.document);
+    let face = model.face_ref_for(plate.body, 0).unwrap();
+    let edge = model.edge_ref_for(plate.body, 3).unwrap();
+    assert_eq!((face.body, face.key.as_str()), (Some(plate.body), "f0"));
+    assert_eq!((edge.body, edge.key.as_str()), (Some(plate.body), "e3"));
+    assert_eq!(face.step, plate.extrude, "the last built step");
+    assert!(
+      face
+        .hint
+        .as_ref()
+        .is_some_and(|hint| hint.kind == Some(GeometryKind::Plane))
+    );
+    let (resolved_face, resolved_edge) = with_topology(&model, plate.body, |t| {
+      (t.resolve_face(&face).unwrap(), t.resolve_edge(&edge).unwrap())
+    });
+    assert_eq!((resolved_face, resolved_edge), (0, 3));
+  }
+
+  #[test]
+  fn a_stale_index_and_an_unknown_body_are_clear_errors() {
+    let plate = plate();
+    let model = rebuild(&Engine::new(), &plate.document);
+    let error = model.face_ref_for(plate.body, 99).unwrap_err();
+    assert!(matches!(error, NamingError::Missing { .. }), "{error}");
+    assert!(error.to_string().contains("99"), "{error}");
+    assert!(matches!(
+      model.edge_ref_for(plate.body, 99),
+      Err(NamingError::Missing { .. })
+    ));
+    let unknown = crate::document::BodyId(4242);
+    let error = model.face_ref_for(unknown, 0).unwrap_err();
+    assert_eq!(error, NamingError::UnknownBody(unknown));
+    assert!(error.to_string().contains("4242"));
+  }
+}

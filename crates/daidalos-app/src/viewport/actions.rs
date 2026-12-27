@@ -8,6 +8,7 @@ use gtk::gio;
 use super::camera::{OrbitMode, Projection};
 use super::pose::StandardView;
 use super::scene::{DisplayOptions, ShadingMode};
+use super::selection::PickFilter;
 use super::widget::Viewport;
 
 /// A switch of a display option: action name, menu label and how to read and write it.
@@ -163,10 +164,35 @@ fn add_display_actions(window: &adw::ApplicationWindow, viewport: &Rc<Viewport>)
   window.add_action(&shading);
 }
 
+/// `win.select-filter` (what a click picks), `win.select-all` and `win.select-none`.
+fn add_selection_actions(window: &adw::ApplicationWindow, viewport: &Rc<Viewport>) {
+  let target = Rc::clone(viewport);
+  let filter = gio::SimpleAction::new_stateful(
+    "select-filter",
+    Some(gtk::glib::VariantTy::STRING),
+    &viewport.pick_filter().as_str().to_variant(),
+  );
+  filter.connect_change_state(move |action, value| {
+    let parsed = value.and_then(|value| value.str().and_then(PickFilter::parse));
+    if let (Some(parsed), Some(value)) = (parsed, value) {
+      target.set_pick_filter(parsed);
+      action.set_state(value);
+    }
+  });
+  window.add_action(&filter);
+  let all = Rc::clone(viewport);
+  simple(window, "select-all", move || all.select_all_bodies());
+  let none = Rc::clone(viewport);
+  simple(window, "select-none", move || {
+    none.clear_selection();
+  });
+}
+
 /// Adds every viewport action to the window.
 pub fn install(window: &adw::ApplicationWindow, viewport: &Rc<Viewport>) {
   add_view_actions(window, viewport);
   add_display_actions(window, viewport);
+  add_selection_actions(window, viewport);
 }
 
 /// Registers the accelerators of the view actions.
@@ -195,6 +221,16 @@ pub fn view_menu() -> gio::Menu {
     shading.append(Some(mode.label()), Some(&format!("win.shading::{}", mode.as_str())));
   }
   menu.append_section(Some("Display"), &shading);
+  let select = gio::Menu::new();
+  for filter in PickFilter::ALL {
+    select.append(
+      Some(filter.label()),
+      Some(&format!("win.select-filter::{}", filter.as_str())),
+    );
+  }
+  select.append(Some("Select _All Bodies"), Some("win.select-all"));
+  select.append(Some("_Clear Selection"), Some("win.select-none"));
+  menu.append_section(Some("Select"), &select);
   let show = gio::Menu::new();
   for toggle in &TOGGLES {
     show.append(Some(toggle.label), Some(&format!("win.{}", toggle.action)));

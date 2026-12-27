@@ -8,12 +8,14 @@ use gtk::{gdk, glib};
 use std::path::Path;
 
 use crate::smoke::{Report, screenshot_dir, sleep};
+use crate::smoke_pick;
 use crate::style::Rgba;
 use crate::viewport::actions;
 use crate::viewport::bounds::Aabb;
 use crate::viewport::cube::cube_rect;
 use crate::viewport::pose::StandardView;
 use crate::viewport::scene::ShadingMode;
+use crate::viewport::selection::SelectionItem;
 use crate::viewport::widget::{Capture, GlStatus, Viewport};
 use crate::window::Shell;
 
@@ -158,7 +160,7 @@ fn write_png(capture: &Capture, path: &Path) -> Result<(), String> {
   texture.save_to_png(path).map_err(|error| error.to_string())
 }
 
-fn force_scheme(dark: bool) {
+pub(crate) fn force_scheme(dark: bool) {
   adw::StyleManager::default().set_color_scheme(if dark {
     adw::ColorScheme::ForceDark
   } else {
@@ -253,14 +255,18 @@ async fn check_selection_and_quality(viewport: &Viewport, report: &Report) {
     min: Vec3::new(50.0, -7.0, 0.0),
     max: Vec3::new(64.0, 7.0, 20.0),
   };
-  viewport.set_selection_bounds(Some(block));
+  let body = viewport
+    .body_ids()
+    .into_iter()
+    .find(|id| viewport.geometry(*id).is_some_and(|g| g.bounds.min.x > 49.0));
+  viewport.selection().set(body.map(SelectionItem::Body));
   viewport.fit_selection(false);
   let target = viewport.camera().target();
   report.borrow_mut().check(
     "viewport: zoom to selection targets the selection",
     (target - block.center()).length() < 1e-3,
   );
-  viewport.set_selection_bounds(None);
+  viewport.selection().clear();
   let before = viewport.triangle_count();
   viewport.set_quality(MeshQuality::Coarse);
   sleep(100).await;
@@ -278,7 +284,7 @@ async fn check_selection_and_quality(viewport: &Viewport, report: &Report) {
 }
 
 /// Shows or hides everything that is not a body (grid, planes, axes, cube), so a frame can be judged by the model alone.
-fn set_extras(viewport: &Viewport, shown: bool) {
+pub(crate) fn set_extras(viewport: &Viewport, shown: bool) {
   viewport.set_show_cube(shown);
   viewport.set_option(|options| {
     options.grid = shown;
@@ -341,7 +347,7 @@ fn check_capture(
   );
 }
 
-fn save_screenshot(report: &Report, name: &str, capture: &Capture) {
+pub(crate) fn save_screenshot(report: &Report, name: &str, capture: &Capture) {
   let Some(dir) = screenshot_dir() else {
     return;
   };
@@ -438,6 +444,7 @@ pub async fn run(shell: &Shell, report: &Report) {
   check_selection_and_quality(viewport, report).await;
   check_transitions(viewport, report).await;
   check_cube_click(viewport, report).await;
+  smoke_pick::run(shell, report).await;
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 

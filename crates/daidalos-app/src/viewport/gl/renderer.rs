@@ -19,6 +19,7 @@ use crate::viewport::camera::Camera;
 use crate::viewport::colors::ViewportColors;
 use crate::viewport::cube::CubeRegion;
 use crate::viewport::scene::Scene;
+use crate::viewport::selection::SelectionItem;
 
 /// Everything one frame needs; sizes are in device pixels.
 pub struct Frame<'a> {
@@ -29,6 +30,9 @@ pub struct Frame<'a> {
   pub scale: f32,
   pub cube_hover: Option<CubeRegion>,
   pub show_cube: bool,
+  /// The selected items and the hovered one, drawn as highlights.
+  pub selection: &'a [SelectionItem],
+  pub hover: Option<SelectionItem>,
 }
 
 /// Numbers for the smoke test and the log.
@@ -47,6 +51,14 @@ pub(super) struct Programs {
   pub flat: Program,
   pub grid: Program,
   pub cube: Program,
+  /// Faces, edges and vertices into the id image (picking).
+  pub pick_face: Program,
+  pub pick_edge: Program,
+  pub pick_point: Program,
+  /// Translucent colour over faces (selection and hover).
+  pub tint: Program,
+  /// Round vertex markers (selection and hover).
+  pub point: Program,
 }
 
 impl Programs {
@@ -80,7 +92,59 @@ impl Programs {
     let cube_uniforms = [
       "u_matrix", "u_hover", "u_face", "u_edge", "u_text", "u_accent", "u_labels",
     ];
+    let pick_header = format!("{h}#define PICK\n");
+    let pick_uniforms = ["u_view_proj", "u_model", "u_base"];
+    let pick_edge_uniforms = [
+      "u_view_proj",
+      "u_model",
+      "u_viewport",
+      "u_half_width",
+      "u_bias",
+      "u_base",
+    ];
+    let pick_point_uniforms = ["u_view_proj", "u_model", "u_base", "u_size", "u_bias"];
+    let point_uniforms = ["u_view_proj", "u_model", "u_size", "u_bias", "u_color"];
     Ok(Self {
+      pick_face: Program::new(
+        gl,
+        "pick faces",
+        &pick_header,
+        sources::PICK_FACE_VERTEX,
+        sources::PICK_FRAGMENT,
+        &pick_uniforms,
+      )?,
+      pick_edge: Program::new(
+        gl,
+        "pick edges",
+        &pick_header,
+        sources::LINE_VERTEX,
+        sources::PICK_FRAGMENT,
+        &pick_edge_uniforms,
+      )?,
+      pick_point: Program::new(
+        gl,
+        "pick points",
+        &pick_header,
+        sources::POINT_VERTEX,
+        sources::PICK_FRAGMENT,
+        &pick_point_uniforms,
+      )?,
+      tint: Program::new(
+        gl,
+        "tint",
+        h,
+        sources::MESH_VERTEX,
+        sources::LINE_FRAGMENT,
+        &["u_view_proj", "u_model", "u_view", "u_color"],
+      )?,
+      point: Program::new(
+        gl,
+        "point",
+        h,
+        sources::POINT_VERTEX,
+        sources::POINT_FRAGMENT,
+        &point_uniforms,
+      )?,
       mesh: Program::new(
         gl,
         "mesh",
@@ -125,7 +189,15 @@ impl Programs {
   }
 
   fn delete(&self, gl: &glow::Context) {
-    for program in [&self.mesh, &self.line, &self.flat, &self.grid, &self.cube] {
+    let programs = [&self.mesh, &self.line, &self.flat, &self.grid, &self.cube];
+    let picking = [
+      &self.pick_face,
+      &self.pick_edge,
+      &self.pick_point,
+      &self.tint,
+      &self.point,
+    ];
+    for program in programs.into_iter().chain(picking) {
       program.delete(gl);
     }
   }
@@ -150,6 +222,8 @@ pub struct Renderer {
   pub(super) labels: glow::Texture,
   pub(super) bodies: BufferCache<BodyId, GpuBody>,
   target: Option<Target>,
+  /// The id image of the picking pass, made on the first pick and when the size changes.
+  pub(super) pick_target: Option<Target>,
   /// Set when the multisampled path failed once; frames then go straight into GTK's framebuffer.
   direct_only: bool,
   pub stats: RenderStats,
@@ -204,6 +278,7 @@ impl Renderer {
       empty_array,
       bodies: BufferCache::default(),
       target: None,
+      pick_target: None,
       direct_only: false,
       stats: RenderStats::default(),
       gl,
@@ -218,7 +293,7 @@ impl Renderer {
     self.programs.delete(gl);
     self.overlay.delete(gl);
     self.cube.delete(gl);
-    if let Some(target) = &self.target {
+    for target in [&self.target, &self.pick_target].into_iter().flatten() {
       target.delete(gl);
     }
     // SAFETY: the objects belong to this context.
@@ -233,13 +308,13 @@ impl Renderer {
   }
 
   /// The framebuffer GTK made current for this frame (`None` is the window system framebuffer 0).
-  fn host_framebuffer(&self) -> Option<glow::Framebuffer> {
+  pub(super) fn host_framebuffer(&self) -> Option<glow::Framebuffer> {
     // SAFETY: plain GL query.
     let id = unsafe { self.gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING) };
     NonZeroU32::new(id as u32).map(glow::NativeFramebuffer)
   }
 
-  fn sync_buffers(&mut self, scene: &Scene) {
+  pub(super) fn sync_buffers(&mut self, scene: &Scene) {
     let gl = &self.gl;
     let wanted = scene.revisions();
     let stats = self.bodies.sync(
@@ -280,15 +355,15 @@ impl Renderer {
     self.stats.direct = self.target.is_none();
   }
 
-  fn context_for(frame: &Frame) -> PassContext {
-    let extent = frame.scene.extent();
+  pub(super) fn context_for(scene: &Scene, camera: &Camera, size: (i32, i32), scale: f32) -> PassContext {
+    let extent = scene.extent();
     PassContext {
-      view_proj: frame.camera.view_projection(Some(&extent)),
-      view: frame.camera.view_matrix(),
-      size: Vec2::new(frame.size.0 as f32, frame.size.1 as f32),
-      scale: frame.scale,
+      view_proj: camera.view_projection(Some(&extent)),
+      view: camera.view_matrix(),
+      size: Vec2::new(size.0 as f32, size.1 as f32),
+      scale,
       extent,
-      eye: frame.camera.eye(),
+      eye: camera.eye(),
     }
   }
 
@@ -358,7 +433,7 @@ impl Renderer {
   }
 
   /// Puts back the state GTK expects after a render callback.
-  fn restore_host_state(&self, size: (i32, i32)) {
+  pub(super) fn restore_host_state(&self, size: (i32, i32)) {
     // SAFETY: plain GL calls on the current context.
     unsafe {
       let gl = &self.gl;
@@ -378,7 +453,7 @@ impl Renderer {
     }
   }
 
-  fn collect_errors(&mut self) {
+  pub(super) fn collect_errors(&mut self) {
     // SAFETY: plain GL query.
     unsafe {
       for _ in 0..8 {
@@ -400,11 +475,12 @@ impl Renderer {
     let host = self.host_framebuffer();
     self.sync_buffers(frame.scene);
     self.ensure_target(frame.size);
-    let context = Self::context_for(frame);
+    let context = Self::context_for(frame.scene, frame.camera, frame.size, frame.scale);
     self.begin(frame, host);
     self.draw_faces(frame, &context);
     self.draw_grid(frame, &context);
     self.draw_edges(frame, &context);
+    self.draw_highlights(frame, &context);
     self.draw_planes(frame, &context);
     self.draw_overlay(frame, &context);
     self.draw_cube(frame, &context);

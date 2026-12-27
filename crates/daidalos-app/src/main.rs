@@ -8,6 +8,7 @@ mod settings;
 mod shortcuts;
 mod smoke;
 mod smoke_gl;
+mod smoke_pick;
 mod style;
 mod viewport;
 mod window;

@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use daidalos_kernel::{Axis, Plane, Shape};
+use daidalos_kernel::{Axis, Kernel, Plane, Shape};
 use daidalos_sketch::{Profile, Sketch};
 
 use super::meshes::{MeshProblem, MeshSet};
-use crate::document::{BodyId, Document, MAX_ERROR_MESSAGE_CHARS, Operation, StepId, StepState};
+use crate::document::{BodyId, Document, EdgeRef, FaceRef, MAX_ERROR_MESSAGE_CHARS, Operation, StepId, StepState};
+use crate::naming::{BodyTopology, NamingError};
 
 /// The bodies at one point of the timeline. Shapes are shared between steps (a step that does not touch a body keeps
 /// the same `Arc`), so a cache entry per step costs one pointer per body.
@@ -150,6 +151,39 @@ impl Model {
   /// One body.
   pub fn body(&self, id: BodyId) -> Option<&Arc<Shape>> {
     self.bodies.get(&id)
+  }
+
+  /// The last step that was built: the bodies of the model are its result.
+  pub fn last_built_step(&self) -> Option<StepId> {
+    self
+      .reports
+      .iter()
+      .rev()
+      .find(|report| report.status == StepStatus::Built)
+      .map(|report| report.id)
+  }
+
+  /// A reference to face `index` (the kernel's index, as the viewport selects it) of a solid body of this model, for a
+  /// step that takes a face. Takes the kernel lock. Fails with `UnknownBody` for a body that is not a solid of the
+  /// model and with `Missing` for an index that does not exist (a stale selection after a rebuild).
+  pub fn face_ref_for(&self, body: BodyId, index: usize) -> Result<FaceRef, NamingError> {
+    self.with_topology(body, |topology, step| topology.face_ref(step, Some(body), index))
+  }
+
+  /// A reference to edge `index` of a solid body; see [`Model::face_ref_for`].
+  pub fn edge_ref_for(&self, body: BodyId, index: usize) -> Result<EdgeRef, NamingError> {
+    self.with_topology(body, |topology, step| topology.edge_ref(step, Some(body), index))
+  }
+
+  fn with_topology<T>(
+    &self,
+    body: BodyId,
+    action: impl FnOnce(&BodyTopology, StepId) -> Result<T, NamingError>,
+  ) -> Result<T, NamingError> {
+    let shape = self.bodies.get(&body).ok_or(NamingError::UnknownBody(body))?;
+    let step = self.last_built_step().ok_or(NamingError::UnknownBody(body))?;
+    let kernel = Kernel::lock();
+    action(&BodyTopology::new(&kernel, shape), step)
   }
 
   /// The mesh bodies (imported STL and 3MF) after the last step that was built, in mm. They are reference bodies:

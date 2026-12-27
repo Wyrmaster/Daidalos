@@ -81,6 +81,11 @@ impl Target {
     Err(last)
   }
 
+  /// A single sample target (RGBA8 and 24 bit depth) for the picking pass, which must not blend ids.
+  pub fn plain(gl: &glow::Context, width: i32, height: i32) -> Result<Self, String> {
+    create(gl, (width.max(1), height.max(1)), 0)
+  }
+
   pub fn delete(&self, gl: &glow::Context) {
     // SAFETY: the objects belong to this context.
     unsafe {

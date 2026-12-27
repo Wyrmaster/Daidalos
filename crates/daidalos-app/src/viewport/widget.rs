@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use daidalos_kernel::MeshQuality;
+use daidalos_model::document::{BodyId, EdgeRef, FaceRef};
 use daidalos_model::rebuild::Model;
 use glam::Vec2;
 use gtk::{gdk, gio, glib};
@@ -14,12 +15,17 @@ use gtk::{gdk, gio, glib};
 use super::bounds::Aabb;
 use super::camera::{Camera, OrbitMode, Projection};
 use super::colors::ViewportColors;
+use super::controls::ViewportMode;
 use super::cube::CubeRegion;
 use super::demo;
+use super::geometry::BodyGeometry;
+use super::gl::pick::PickFrame;
 use super::gl::renderer::{Frame, Renderer};
 use super::job::{JobShared, run_job};
+use super::picking::{Candidates, CpuPick, exposed_within, pick_cpu, resolve};
 use super::pose::{Pose, StandardView, orientation_for_direction};
 use super::scene::{DisplayOptions, Scene, SceneUpdate, ShadingMode};
+use super::selection::{ClickMode, PickFilter, SelectionItem, SelectionStore};
 use crate::style::Palette;
 
 /// CSS class that paints the area with the palette background before the first frame.
@@ -60,7 +66,8 @@ pub(super) struct State {
   pending: usize,
   fit_pending: bool,
   fitted_first: bool,
-  selection: Option<Aabb>,
+  pub filter: PickFilter,
+  pub mode: ViewportMode,
   shared: JobShared,
   capture: Option<Capture>,
   want_capture: bool,
@@ -73,8 +80,32 @@ pub struct Viewport {
   pub(super) area: gtk::GLArea,
   banner: adw::StatusPage,
   pub(super) state: RefCell<State>,
+  selection: Rc<SelectionStore>,
+  /// A pointer button is down in the area (no hover picking while it is).
+  pub(super) pressed: Cell<bool>,
+  /// The pending hover pick (see `controls.rs`).
+  hover_timer: Cell<Option<glib::SourceId>>,
   weak_self: RefCell<std::rc::Weak<Viewport>>,
   rendered: Cell<u64>,
+}
+
+/// The reference a tool stores in a step for a selected face or edge.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ItemReference {
+  Face(FaceRef),
+  Edge(EdgeRef),
+}
+
+/// What a scene update changed, as far as the selection cares.
+enum SceneChange {
+  /// A new layout: the bodies that are left.
+  Layout(Vec<BodyId>),
+  /// A body got new geometry (the old one when there was any).
+  Body {
+    id: BodyId,
+    old: Option<Arc<BodyGeometry>>,
+    new: Arc<BodyGeometry>,
+  },
 }
 
 impl Viewport {
@@ -105,13 +136,27 @@ impl Viewport {
       area,
       banner,
       state: RefCell::new(State::new(palette, quality)),
+      selection: SelectionStore::new(),
+      pressed: Cell::new(false),
+      hover_timer: Cell::new(None),
       weak_self: RefCell::default(),
       rendered: Cell::new(0),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
+    viewport.redraw_on_selection_changes();
     super::controls::attach(&viewport);
     viewport
+  }
+
+  /// A change of the selection or of the hovered item redraws the highlights.
+  fn redraw_on_selection_changes(&self) {
+    let area = self.area.downgrade();
+    self.selection.connect(move |_, _| {
+      if let Some(area) = area.upgrade() {
+        area.queue_render();
+      }
+    });
   }
 
   fn connect_signals(self: &Rc<Self>) {
@@ -172,7 +217,29 @@ impl Viewport {
     self.state.borrow_mut().status = GlStatus::Failed(message);
   }
 
+  /// Forgets the scheduled hover pick (a source that fires after the context is gone would pick without GL).
+  pub(super) fn cancel_hover_timer(&self) {
+    if let Some(id) = self.hover_timer.take() {
+      id.remove();
+    }
+  }
+
+  /// Schedules `pick` once, replacing a pending one.
+  pub(super) fn schedule_hover(&self, delay: std::time::Duration, pick: impl FnOnce() + 'static) {
+    self.cancel_hover_timer();
+    let weak = self.weak_self.borrow().clone();
+    let id = glib::timeout_add_local_once(delay, move || {
+      if let Some(viewport) = weak.upgrade() {
+        viewport.hover_timer.take();
+      }
+      pick();
+    });
+    self.hover_timer.set(Some(id));
+  }
+
   fn on_unrealize(&self) {
+    self.cancel_hover_timer();
+    self.selection.set_hover(None);
     self.area.make_current();
     let renderer = self.state.borrow_mut().renderer.take();
     if let Some(renderer) = renderer {
@@ -194,6 +261,7 @@ impl Viewport {
       return;
     };
     let size = (width * scale, height * scale);
+    let (selected, hover) = (self.selection.items(), self.selection.hover());
     let redraw = renderer.render(&Frame {
       scene: &state.scene,
       camera: &state.camera,
@@ -202,6 +270,8 @@ impl Viewport {
       scale: scale as f32,
       cube_hover: state.cube_hover,
       show_cube: state.show_cube,
+      selection: &selected,
+      hover,
     });
     if redraw {
       self.area.queue_render();
@@ -263,6 +333,41 @@ impl Viewport {
       .iter()
       .map(|(id, message)| format!("body {id}: {message}"))
       .collect()
+  }
+
+  /// The geometry of a body of the scene.
+  pub fn geometry(&self, id: BodyId) -> Option<Arc<BodyGeometry>> {
+    self.state.borrow().scene.geometry(id).cloned()
+  }
+
+  /// The pixel (logical, origin top left) a world point is at in the current view.
+  pub fn project(&self, point: glam::Vec3) -> Option<Vec2> {
+    let state = self.state.borrow();
+    let extent = state.scene.extent();
+    state.camera.project(point, Some(&extent))
+  }
+
+  /// Whether the corner `index` of `body` is visible at its own pixel or within `radius` pixels of it, by the CPU rules (a
+  /// face in front hides it). For the smoke test: the id pass sees a corner that pokes out beside an occluder.
+  pub fn corner_exposed(&self, body: BodyId, index: u32, radius: f32) -> bool {
+    let mut guard = self.state.borrow_mut();
+    let state = &mut *guard;
+    state
+      .camera
+      .set_size(self.area.width() as f32, self.area.height() as f32);
+    let Some(scene_body) = state.scene.body(body) else {
+      return false;
+    };
+    let Some(point) = scene_body.geometry.points.get(index as usize) else {
+      return false;
+    };
+    let world = scene_body.transform.transform_point3(glam::Vec3::from_array(*point));
+    exposed_within(&state.scene, &state.camera, world, radius)
+  }
+
+  /// The bodies of the scene (visible or not) in id order.
+  pub fn body_ids(&self) -> Vec<BodyId> {
+    self.state.borrow().scene.bodies().map(|body| body.id).collect()
   }
 
   pub fn body_count(&self) -> usize {
@@ -345,26 +450,71 @@ impl Viewport {
   }
 
   pub(super) fn apply_update(&self, update: SceneUpdate) {
-    let mut state = self.state.borrow_mut();
-    let before = state.scene.generation();
-    let is_layout = matches!(update, SceneUpdate::Layout { .. });
-    let count = if let SceneUpdate::Layout { bodies, .. } = &update {
-      bodies.len()
-    } else {
-      0
-    };
-    if !state.scene.apply(update) {
+    let Some(change) = self.update_scene(update) else {
       return;
-    }
-    if is_layout && state.scene.generation() != before {
-      state.pending = count;
-    } else if !is_layout {
-      state.pending = state.pending.saturating_sub(1);
-    }
-    Self::auto_fit(&mut state, is_layout);
-    drop(state);
+    };
     self.ensure_tick();
     self.queue_render();
+    self.follow_scene(change);
+  }
+
+  /// Applies the update to the scene; `None` when it was stale. No observer runs in here (the state is borrowed).
+  fn update_scene(&self, update: SceneUpdate) -> Option<SceneChange> {
+    let mut state = self.state.borrow_mut();
+    let before = state.scene.generation();
+    let layout_size = match &update {
+      SceneUpdate::Layout { bodies, .. } => Some(bodies.len()),
+      _ => None,
+    };
+    let body = Self::arriving_body(&state, &update);
+    if !state.scene.apply(update) {
+      return None;
+    }
+    Self::count_pending(&mut state, layout_size, before);
+    Self::auto_fit(&mut state, layout_size.is_some());
+    Some(match body {
+      Some((id, old, new)) => SceneChange::Body { id, old, new },
+      None => SceneChange::Layout(state.scene.bodies().map(|body| body.id).collect()),
+    })
+  }
+
+  /// The body an update brings, with the geometry it replaces.
+  fn arriving_body(
+    state: &State,
+    update: &SceneUpdate,
+  ) -> Option<(BodyId, Option<Arc<BodyGeometry>>, Arc<BodyGeometry>)> {
+    match update {
+      SceneUpdate::Body { id, geometry, .. } => Some((*id, state.scene.geometry(*id).cloned(), Arc::clone(geometry))),
+      _ => None,
+    }
+  }
+
+  /// A new layout starts waiting for its bodies; every other update ends the wait for one of them.
+  fn count_pending(state: &mut State, layout_size: Option<usize>, generation_before: u64) {
+    match layout_size {
+      Some(count) if state.scene.generation() != generation_before => state.pending = count,
+      Some(_) => {}
+      None => state.pending = state.pending.saturating_sub(1),
+    }
+  }
+
+  /// Keeps the selection valid: bodies that vanished take their items along, a body that was tessellated again keeps
+  /// the faces, edges and vertices that can be found in its new geometry.
+  fn follow_scene(&self, change: SceneChange) {
+    match change {
+      SceneChange::Layout(ids) => {
+        self.selection.retain_bodies(|id| ids.contains(&id));
+      }
+      SceneChange::Body {
+        id,
+        old: Some(old),
+        new,
+      } => {
+        self.selection.retarget(id, &old, &new);
+      }
+      SceneChange::Body { .. } => {}
+    }
+    self.selection.set_hover(None);
   }
 
   /// Frames the model automatically as long as the user has not touched the camera: when the first body arrives and
@@ -401,6 +551,145 @@ impl Viewport {
     if let Some(model) = model {
       self.show_model(model);
     }
+  }
+
+  // ----- picking and selection -----
+
+  /// The selection and the hovered item; panels and tools connect to it.
+  pub fn selection(&self) -> Rc<SelectionStore> {
+    Rc::clone(&self.selection)
+  }
+
+  pub fn pick_filter(&self) -> PickFilter {
+    self.state.borrow().filter
+  }
+
+  pub fn set_pick_filter(&self, filter: PickFilter) {
+    self.state.borrow_mut().filter = filter;
+    self.selection.set_hover(None);
+  }
+
+  pub fn mode(&self) -> ViewportMode {
+    self.state.borrow().mode
+  }
+
+  /// What the left button does (see `ViewportMode`). Leaving `Select` drops the hover highlight.
+  pub fn set_mode(&self, mode: ViewportMode) {
+    self.state.borrow_mut().mode = mode;
+    if !mode.picks() {
+      self.selection.set_hover(None);
+    }
+  }
+
+  /// What the pointer at `at` (logical pixels) is on: the id pass when there is a GL context, else the CPU picker.
+  pub fn candidates_at(&self, at: Vec2) -> Candidates {
+    self.candidates_gl(at).unwrap_or_else(|| self.candidates_cpu(at))
+  }
+
+  /// The CPU reference picker (ray casting and screen space distances) on the scene.
+  pub fn candidates_cpu(&self, at: Vec2) -> Candidates {
+    let mut guard = self.state.borrow_mut();
+    let state = &mut *guard;
+    state
+      .camera
+      .set_size(self.area.width() as f32, self.area.height() as f32);
+    let wireframe = state.scene.options.shading == ShadingMode::Wireframe;
+    pick_cpu(&state.scene, &state.camera, CpuPick { at, wireframe })
+  }
+
+  /// The id pass at `at`; `None` without a renderer or when the pass failed.
+  pub fn candidates_gl(&self, at: Vec2) -> Option<Candidates> {
+    if self.state.borrow().status != GlStatus::Ready {
+      return None;
+    }
+    self.area.make_current();
+    let scale = self.area.scale_factor();
+    let (width, height) = (self.area.width(), self.area.height());
+    let mut guard = self.state.borrow_mut();
+    let state = &mut *guard;
+    state.camera.set_size(width as f32, height as f32);
+    let renderer = state.renderer.as_mut()?;
+    let frame = PickFrame {
+      scene: &state.scene,
+      camera: &state.camera,
+      size: (width * scale, height * scale),
+      scale: scale as f32,
+      at,
+    };
+    renderer
+      .pick(&frame)
+      .inspect_err(|error| eprintln!("daidalos: picking failed: {error}"))
+      .ok()
+  }
+
+  /// The item a click or hover at `at` selects with the current filter; `whole_body` (Alt, double click) takes the body.
+  pub fn item_at(&self, at: Vec2, whole_body: bool) -> Option<SelectionItem> {
+    let candidates = self.candidates_at(at);
+    let state = self.state.borrow();
+    resolve(state.filter, whole_body, &candidates, &state.scene)
+  }
+
+  /// A click at `at`: picks and changes the selection (`ClickMode`); returns whether the selection changed.
+  /// Nothing happens unless the viewport mode picks (`Select`).
+  pub fn click_at(&self, at: Vec2, mode: ClickMode, whole_body: bool) -> bool {
+    if !self.mode().picks() {
+      return false;
+    }
+    let item = self.item_at(at, whole_body);
+    self.selection.click(mode, item)
+  }
+
+  /// Hover: the item under the pointer, or none when the pointer left (`None`).
+  pub fn hover_at(&self, at: Option<Vec2>) {
+    let item = at
+      .filter(|_| self.mode().picks())
+      .and_then(|at| self.item_at(at, false));
+    self.selection.set_hover(item);
+  }
+
+  /// The model reference (`FaceRef` / `EdgeRef`) of a selected face or edge, for a tool that makes a step from the
+  /// selection. Fails with a readable message when the item is stale: the body on screen is not the shape of the current
+  /// model (a rebuild is under way or finished since it was tessellated) or the index does not exist. A body is
+  /// referenced by its id, and there is no vertex reference yet: a tool derives a vertex from the edges that end in it
+  /// or uses `BodyGeometry::points[index]`.
+  pub fn reference_for(&self, item: &SelectionItem) -> Result<ItemReference, String> {
+    let (body, index, face) = match *item {
+      SelectionItem::Face { body, index } => (body, index as usize, true),
+      SelectionItem::Edge { body, index } => (body, index as usize, false),
+      _ => return Err("only a face or an edge has a reference".to_string()),
+    };
+    let (model, geometry) = {
+      let state = self.state.borrow();
+      (state.model.clone(), state.scene.geometry(body).cloned())
+    };
+    let (model, geometry) = model.zip(geometry).ok_or("the body is not in the model")?;
+    let shape = model.body(body).ok_or("the body is not a solid of the model")?;
+    if geometry.shape != Arc::as_ptr(shape) as usize as u64 {
+      return Err("the selection is stale: the model changed since the body was shown".to_string());
+    }
+    let reference = if face {
+      model.face_ref_for(body, index).map(ItemReference::Face)
+    } else {
+      model.edge_ref_for(body, index).map(ItemReference::Edge)
+    };
+    reference.map_err(|error| error.to_string())
+  }
+
+  pub fn select_all_bodies(&self) {
+    let ids: Vec<SelectionItem> = self
+      .state
+      .borrow()
+      .scene
+      .bodies()
+      .filter(|body| body.visible)
+      .map(|body| SelectionItem::Body(body.id))
+      .collect();
+    self.selection.set(ids);
+  }
+
+  /// Empties the selection; returns whether there was one.
+  pub fn clear_selection(&self) -> bool {
+    self.selection.clear()
   }
 
   // ----- display options -----
@@ -447,26 +736,22 @@ impl Viewport {
     self.queue_render();
   }
 
-  /// Zoom to the selection; without a selection (T-31 sets it) everything is fitted.
+  /// Zoom to the selection; without a selection everything is fitted.
   pub fn fit_selection(&self, animate: bool) {
     self.user_moved();
+    let items = self.selection.items();
     {
       let mut state = self.state.borrow_mut();
-      match state.selection.filter(|bounds| !bounds.is_empty()) {
-        Some(bounds) => {
-          let pose = state.camera.fit_pose(&bounds);
-          Self::go_to(&mut state, pose, animate);
-        }
-        None => Self::fit_state(&mut state, animate),
+      let bounds = state.scene.selection_bounds(&items);
+      if bounds.is_empty() {
+        Self::fit_state(&mut state, animate);
+      } else {
+        let pose = state.camera.fit_pose(&bounds);
+        Self::go_to(&mut state, pose, animate);
       }
     }
     self.ensure_tick();
     self.queue_render();
-  }
-
-  /// The bounds of the selected things in world space, or `None` when nothing is selected.
-  pub fn set_selection_bounds(&self, bounds: Option<Aabb>) {
-    self.state.borrow_mut().selection = bounds;
   }
 
   /// Turns the camera to look from a direction (target to eye), keeping target and distance.
@@ -615,7 +900,8 @@ impl State {
       pending: 0,
       fit_pending: true,
       fitted_first: false,
-      selection: None,
+      filter: PickFilter::default(),
+      mode: ViewportMode::default(),
       shared: JobShared::default(),
       capture: None,
       want_capture: false,

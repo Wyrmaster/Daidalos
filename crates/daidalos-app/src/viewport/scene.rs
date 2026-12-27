@@ -9,6 +9,7 @@ use glam::Mat4;
 
 use super::bounds::Aabb;
 use super::geometry::{BodyGeometry, BodyKind};
+use super::selection::SelectionItem;
 
 /// How bodies are drawn (AC-2.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,6 +232,11 @@ impl Scene {
       .collect()
   }
 
+  /// A body of the scene, visible or not.
+  pub fn body(&self, id: BodyId) -> Option<&SceneBody> {
+    self.bodies.get(&id)
+  }
+
   pub fn geometry(&self, id: BodyId) -> Option<&Arc<BodyGeometry>> {
     self.bodies.get(&id).map(|body| &body.geometry)
   }
@@ -241,6 +247,29 @@ impl Scene {
     for body in self.bodies.values().filter(|body| body.visible) {
       for corner in body.geometry.bounds.corners() {
         bounds.include(body.transform.transform_point3(corner));
+      }
+    }
+    bounds
+  }
+
+  /// The box around the selected items in world space; empty when nothing is selected or the items are gone.
+  pub fn selection_bounds(&self, items: &[SelectionItem]) -> Aabb {
+    let mut bounds = Aabb::EMPTY;
+    for item in items {
+      let Some(body) = item.body().and_then(|id| self.bodies.get(&id)) else {
+        continue;
+      };
+      let local = match *item {
+        SelectionItem::Face { index, .. } => body.geometry.face_bounds(index),
+        SelectionItem::Edge { index, .. } => body.geometry.edge_bounds(index),
+        SelectionItem::Vertex { index, .. } => Aabb::from_points(body.geometry.points.get(index as usize).copied()),
+        _ => body.geometry.bounds,
+      };
+      if !local.is_empty() {
+        local
+          .corners()
+          .into_iter()
+          .for_each(|corner| bounds.include(body.transform.transform_point3(corner)));
       }
     }
     bounds
@@ -292,12 +321,9 @@ mod tests {
       generation: 1,
       id: BodyId(id),
       geometry: Arc::new(BodyGeometry {
-        revision,
-        kind: BodyKind::Solid,
         vertices: vec![Vertex::default()],
-        indices: Vec::new(),
-        segments: Vec::new(),
         bounds: Aabb::from_points([min, max]),
+        ..BodyGeometry::blank(revision, BodyKind::Solid)
       }),
     }
   }
@@ -379,6 +405,70 @@ mod tests {
     assert!(scene.drawables().is_empty());
     assert!(scene.bounds().is_empty());
     assert_eq!(scene.revisions().len(), 1);
+  }
+
+  #[test]
+  fn the_bounds_of_a_selection_cover_faces_edges_vertices_and_bodies() {
+    use crate::viewport::geometry::Segment;
+    let mut scene = Scene::new();
+    scene.apply(layout(1, &[(1, true)]));
+    scene.apply(SceneUpdate::Body {
+      generation: 1,
+      id: BodyId(1),
+      geometry: Arc::new(BodyGeometry {
+        vertices: vec![
+          Vertex {
+            position: [0.0, 0.0, 0.0],
+            normal: [0.0; 3],
+          },
+          Vertex {
+            position: [4.0, 0.0, 0.0],
+            normal: [0.0; 3],
+          },
+          Vertex {
+            position: [0.0, 6.0, 0.0],
+            normal: [0.0; 3],
+          },
+        ],
+        indices: vec![0, 1, 2],
+        face_ranges: std::iter::once(0..3).collect(),
+        segments: vec![Segment {
+          a: [0.0, 0.0, 1.0],
+          b: [0.0, 0.0, 9.0],
+        }],
+        edge_ranges: std::iter::once(0..1).collect(),
+        points: vec![[2.0, 2.0, 2.0]],
+        bounds: Aabb::from_points([[0.0; 3], [10.0; 3]]),
+        ..BodyGeometry::blank(1, BodyKind::Solid)
+      }),
+    });
+    let id = BodyId(1);
+    let bounds = |items: &[SelectionItem]| scene.selection_bounds(items);
+    assert_eq!(
+      bounds(&[SelectionItem::Face { body: id, index: 0 }]).max,
+      glam::Vec3::new(4.0, 6.0, 0.0)
+    );
+    assert_eq!(bounds(&[SelectionItem::Edge { body: id, index: 0 }]).max.z, 9.0);
+    assert_eq!(
+      bounds(&[SelectionItem::Vertex { body: id, index: 0 }]).min,
+      glam::Vec3::splat(2.0)
+    );
+    assert_eq!(bounds(&[SelectionItem::Body(id)]).max, glam::Vec3::splat(10.0));
+    let both = bounds(&[SelectionItem::Vertex { body: id, index: 0 }, SelectionItem::Body(id)]);
+    assert_eq!(both.min, glam::Vec3::ZERO);
+    assert!(bounds(&[]).is_empty());
+    assert!(
+      bounds(&[SelectionItem::Face {
+        body: BodyId(9),
+        index: 0
+      }])
+      .is_empty(),
+      "a body that is gone"
+    );
+    assert!(
+      bounds(&[SelectionItem::Face { body: id, index: 5 }]).is_empty(),
+      "a face that is gone"
+    );
   }
 
   #[test]

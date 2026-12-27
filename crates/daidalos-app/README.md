@@ -37,13 +37,15 @@ decided without GL is plain Rust with unit tests; only `gl/` talks to OpenGL.
 | `cube.rs` | View cube: where it is drawn, pointer hit test, the 26 regions (6 faces, 12 edges, 8 corners) and the direction each selects |
 | `controls.rs` | Gestures: drag, scroll, pinch, motion (the table below); pure `drag_action`, `scroll_action`, `scroll_zoom_factor`, `pinch_factor` |
 | `actions.rs` | `win.view-*`, `win.shading`, `win.show-*` actions, accelerators, the View menu |
+| `selection.rs` | Selection model without GL or GTK: `SelectionItem`, `Selection` (ordered, replace/toggle/add), `ClickMode`, `PickFilter`, `SelectionStore` (hover item and change observers), re-targeting after a rebuild |
+| `picking.rs` | Picking id encoding and decoding, the rules `resolve` (filter and priority), the CPU picker `pick_cpu` (reference and fallback) |
 | `scene.rs` | `Scene` (bodies with `Arc<BodyGeometry>`, visibility, transform, display options), `SceneUpdate` (stale updates ignored), `ShadingMode`, grid spacing |
 | `geometry.rs` | `BodyGeometry`: vertices, indices and edge segments from a kernel `Mesh` (solids) or a `MeshData` (imported meshes: creased normals, feature edges) |
 | `job.rs` | Tessellation off the UI thread: `run_job`, `GeometryCache`; one `gio::spawn_blocking` task per body, the kernel lock only for that body |
 | `cache.rs` | `BufferCache<K, T>`: which GPU buffers exist for which body and revision (generic, tested without GL) |
 | `colors.rs` | `ViewportColors::from_palette`: every viewport colour from `style::Palette` (light/dark, accent) |
 | `bounds.rs`, `demo.rs` | `Aabb`; the demo document `bracket` built in code (`--demo bracket`) |
-| `gl/` | `loader.rs` (libepoxy by `dlopen`), `program.rs`, `shaders.rs`, `body.rs` (GPU buffers), `target.rs` (MSAA target), `cube_mesh.rs`, `labels.rs` (cairo label atlas), `renderer.rs` + `passes.rs` (frame) |
+| `gl/` | `loader.rs` (libepoxy by `dlopen`), `program.rs`, `shaders.rs`, `body.rs` (GPU buffers), `target.rs` (MSAA target and the id image), `cube_mesh.rs`, `labels.rs` (cairo label atlas), `renderer.rs` + `passes.rs` (frame), `pick.rs` (id pass), `highlight.rs` (selection and hover highlights) |
 
 ### Rendering
 
@@ -68,6 +70,70 @@ Forward renderer in this order: faces, origin planes, ground grid, edges, plane 
   and re-uploads only that body (the tessellation cache compares the shape `Arc`).
 - **Colours** come from `style::Palette` through `ViewportColors` and follow light/dark and the accent colour.
 
+### Selection and picking (T-31)
+
+**Model** (`selection.rs`, pure). A `SelectionItem` is `Body(id)`, `Face { body, index }`, `Edge { body, index }`,
+`Vertex { body, index }` or the placeholder `SketchElement { sketch, element }` (T-35). Face and edge indices are the
+kernel's (`face_infos`/`edge_infos`, the same as `Mesh::face_ranges`/`edge_polylines`); the kernel has no vertex list, so
+a vertex is a corner point of the edge polylines (each position once) and its index is the position in
+`BodyGeometry::points`. `Selection` keeps the items in the order of selection without duplicates; `click(mode, item)`:
+`Replace` (plain click; a click on nothing clears), `Toggle` (Ctrl; on nothing: no change), `Add` (Shift). The
+`SelectionStore` (`viewport.selection()`, an `Rc`) holds the selection and, separately, the hovered item, and calls
+observers (`connect(|store, event| ..)`, event `Selection` or `Hover`, `disconnect(id)`) after each change; observers may
+read and change the store. The browser and properties panels (T-32) and the tools (T-34 and later) connect to it.
+`PickFilter` (View menu, section Select, `win.select-filter`): Smart (default: a vertex within a few pixels, else an edge
+within a few pixels, else the face under the pointer), Faces, Edges, Vertices, Bodies. Alt+click and double click select
+the whole body whatever the filter. A face hit on an imported mesh is the body (a mesh has no topology; its feature edges
+are drawn but not pickable).
+
+**Rebuilds.** Every new tessellation of a body re-targets its selected faces, edges and vertices. When the kernel shape
+is the same one (`BodyGeometry::shape`, same counts; only the mesh preset changed) the indices are kept as they are.
+Otherwise the item is looked up in the new geometry by place, size and orientation (`face_marks`/`edge_marks` taken from
+the kernel's signatures: centre, area or length, surface or curve kind, normal of a flat face; tolerance 0.01 mm plus
+1e-4 of the body size, sizes within 2 %, same kind, flat normals within 8 degrees, so the other side of a thin wall is
+not taken for the same face). What cannot be found is dropped, a body that vanishes takes its items along. The model's `FaceRef`/`EdgeRef` (naming, T-15) are not used: resolving them needs the
+kernel lock and the shape, and the viewport only has meshes. A feature that moves a face by more than the tolerance
+therefore clears that face from the selection (the hover is cleared on every update).
+
+**Id pass** (`gl/pick.rs`, `shaders.rs`). On a click and when the pointer has rested for 50 ms (never on every motion
+event) the visible bodies are drawn into an offscreen RGBA8 image of the area size (device pixels, one sample, no blending,
+no dithering, scissored to a window of 3 logical pixels around the pointer): faces (same polygon offset as the visible
+pass), edges as screen space quads 4 px wide, vertices as 8 px point sprites, depth test less or equal, the camera of the
+visible frame. Faces are not drawn in wireframe mode (so they are not pickable and hide nothing); edges are drawn in every
+mode but hidden behind faces where faces are drawn. The window is read back after each kind was drawn (a 1x1 read of the
+pointer's own pixel after the faces, the window after the edges, the window after the vertices), so a wider edge never
+hides the face under the pointer; the nearest edge and the nearest vertex to the pointer win. Id (32 bit, red is the least
+significant byte):
+
+```
+bits 31..30 kind (0 nothing, 1 face, 2 edge, 3 vertex)   bits 29..20 body slot   bits 19..0 item index (0xFFFFF = none)
+```
+
+The slot is the position in the list of visible bodies of that frame. Limits: 1024 bodies per pick (the rest is drawn but
+not pickable), 1 048 575 faces, edges or vertices per body (higher indices are not pickable but still hide what is behind
+them). `picking::pick_cpu` does the same on the CPU (ray against the triangles per face range, screen space distance to the
+segments and corners, a face in front hides a point); it is the reference in the smoke test and the fallback when there is
+no GL. Hidden-point tests there are made at the point itself, the id image also sees a vertex sprite that pokes out beside
+an occluder, so the two can differ at such places (the smoke test reports the agreement on the plate).
+
+**Highlights** (`gl/highlight.rs`, after the edges, depth test less or equal, no depth writes): selected faces get a
+translucent tint of the accent colour, selected bodies a lighter tint and an accent outline, selected edges a 3.5 px accent
+line, selected vertices a 12 px round marker; the hovered item the same in the lighter accent (`ViewportColors::hover`).
+Light/dark and the accent colour follow the palette.
+
+**Modes.** `ViewportMode`: `Select` (default: left click picks, left drag orbits), `OrbitOnly` (left drag orbits, no
+picking or hover), `Tool` (the left button belongs to a tool, no orbit, no picking; middle and right still move the camera;
+sketch tools of T-34/T-35 set it with `Viewport::set_mode`). The view cube always takes its clicks.
+
+**From a selection to a model reference (tools, T-34 and later).** A tool that makes a step from the selection calls
+`viewport.reference_for(&item)`: for `Face` and `Edge` it returns `ItemReference::Face(FaceRef)` / `Edge(EdgeRef)`, made by
+`Model::face_ref_for` / `edge_ref_for` (kernel lock inside, the step is the last built one, the body is set). It refuses
+with a readable message when the item is stale: the body on screen was tessellated from another kernel shape than the
+current model has (`BodyGeometry::shape` against the model's `Arc<Shape>`; a rebuild is under way or done), or the index
+does not exist. A `Body` is referenced by its id. There is no vertex reference type yet: derive it from the edges that end
+in the corner or keep `BodyGeometry::points[index]`. Selections of items that a tool does not accept are its own business
+(it filters with `item.kind()`).
+
 ### Model feed
 
 `Viewport::show_model(Arc<Model>)` starts a job: the layout (which bodies, visible or not) goes to the scene first, then
@@ -88,8 +154,14 @@ code (plate with rounded corners, two holes, a pocket, and a block as second bod
 | Touchpad two-finger scroll | Orbit; with Shift pan; with Ctrl zoom |
 | Pinch | Zoom towards the fingers |
 | Click on the view cube (face, edge or corner) | Animated turn to that view; hovering highlights the part |
+| Left click (no drag: at most 4 px) | Select the item under the pointer (see the pick filter); on empty space: clear |
+| Ctrl + click / Shift + click | Toggle the item in the selection / add it |
+| Double click, Ctrl+Shift + click, Alt + click | Select the whole body (some compositors take Alt+click for moving windows; the other two always arrive) |
+| Pointer at rest (50 ms) | Hover highlight of the item that a click would select |
+| Escape / Ctrl+A (viewport focused) | Clear the selection / select all visible bodies (Escape that finds nothing selected is passed on to tools and dialogs) |
+| View menu, section Select | Pick filter (Smart, Faces, Edges, Vertices, Bodies), Select All Bodies, Clear Selection |
 | Home (viewport focused) / Ctrl+Home | Zoom to fit |
-| KP_Decimal or Shift+Home (viewport focused) / Ctrl+Shift+Home | Zoom to selection (fits everything while T-31 has no selection) |
+| KP_Decimal or Shift+Home (viewport focused) / Ctrl+Shift+Home | Zoom to the selection (everything when nothing is selected) |
 | Numpad 1 / 3 / 7 / 0 (viewport focused) | Front / right / top / isometric; with Ctrl: back / left / bottom |
 | Alt+1 .. Alt+7 | Front, back, left, right, top, bottom, isometric (work everywhere, also without numpad) |
 | Numpad 5 (viewport focused) or Alt+8 | Toggle perspective / orthographic |
@@ -98,7 +170,7 @@ code (plate with rounded corners, two holes, a pocket, and a block as second bod
 
 Plain keys (Home, numpad) are a shortcut controller on the viewport, so a future text entry keeps them; application accelerators all carry a modifier. All of this is also in the View menu of the header bar. Standard views keep target and distance and only turn the
 camera; "fit" and the first model frame the bounds. Transitions are driven by the frame clock (tick callback), user input
-cancels them. Left drag orbits and a plain click is left free for selection (T-31). A press on the view cube's square
+cancels them. Left drag orbits and a plain click (at most 4 px of movement) selects. A press on the view cube's square
 but outside the cube itself orbits like anywhere else. **Sketch tools (FR-3) must take the left button from the camera**
 (gate orbit/zoom by the tool mode in `controls.rs::drag_action`). The automatic framing of a new model stops as soon as the user touches the camera.
 
@@ -152,8 +224,12 @@ triangles and the original comes back, every view accelerator is registered. The
 dark and light, wireframe dark and light, hidden line, shaded, orthographic isometric, front, top) are drawn twice:
 once without grid, planes, axes and cube, read back with `glReadPixels` and judged (not only background, lit pixels exist
 and vary, edge-coloured pixels exist, no lit faces in line modes, no GL errors), once complete for the PNG
-`viewport-<scenario>.png`. Finally an animated change to the top view must end exactly there and a click on the middle
-of the view cube must pick the facing side. Without a GL context the part prints `viewport: SKIPPED (<reason>)` and the run still passes. Prints one `ok`/`FAIL` line per check and exits 0 only when everything passed. It uses a memory settings
+`viewport-<scenario>.png`. Then an animated change to the top view must end exactly there and a click on the middle
+of the view cube must pick the facing side. Last the selection (`smoke_pick.rs`): the id pass is compared with the CPU
+picker at the face centres, edge middles and corners of the demo block (26 of 26 must agree, the plate is only reported) and
+finds the top face, an edge of it and a corner at the pixels computed from the geometry; clicks with replace, toggle and
+Alt, clear on empty space, the five pick filters, hover, orbit-only mode, select all, observers; then ten screenshots
+`viewport-select-{face-hover-edge,edge,vertex,body,multi}-{light,dark}.png`, each of which must differ from the plain frame. Without a GL context the part prints `viewport: SKIPPED (<reason>)` and the run still passes. Prints one `ok`/`FAIL` line per check and exits 0 only when everything passed. It uses a memory settings
 backend, so it never changes the real settings. `cargo test` runs it once (`tests/smoke.rs`, with a watchdog thread instead of `timeout`) when a display variable is set and
 the display opens (exit 77 = skipped); the screenshots are rendered by GTK itself (`WidgetPaintable` + renderer), no external tool needed.
 
@@ -178,7 +254,8 @@ and adjust `header.rs`, `panels.rs` and the CSS there.
 
 - T-33 notes: profile the per-call overhead of libepoxy's lazy function stubs (every GL call goes through `epoxy_glXxx`) and consider resolving the function pointers once.
 
-- Viewport: no picking, hover or selection highlight yet (T-31); the frame rate of AC-2.7 is not measured yet (T-33).
+- Viewport: the frame rate of AC-2.7 is not measured yet (T-33).
+- Picking: sketch elements (T-35) and the browser/properties panels (T-32) are not connected yet; the selection of a face does not survive a change that moves the face by more than 0.01 mm (see Selection and picking); the id pass allocates one image of the area size on the first pick and again on every size change; point sprites above the driver's maximum size are clamped by GL (8 and 12 px are far below it).
 - Viewport: planes, grid and bodies are not sorted for transparency; the translucent origin planes are drawn after the opaque bodies without depth writes, which is correct against bodies but not between planes.
 - Viewport: mesh bodies have no per-body colours or transforms beyond the identity (`SceneBody::transform` is in place for later); a body of more than 2^31 indices is refused.
 - Viewport: one MSAA target is allocated for the area size and recreated on every size change (no pooling).

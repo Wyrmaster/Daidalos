@@ -62,12 +62,20 @@ void main() {
 pub const LINE_VERTEX: &str = r"
 layout(location = 0) in vec3 a_a;
 layout(location = 1) in vec3 a_b;
+#ifdef PICK
+layout(location = 2) in uint a_id;
+uniform uint u_base;
+flat out uint v_id;
+#endif
 uniform mat4 u_view_proj;
 uniform mat4 u_model;
 uniform vec2 u_viewport;
 uniform float u_half_width;
 uniform float u_bias;
 void main() {
+#ifdef PICK
+  v_id = u_base | a_id;
+#endif
   int corner = gl_VertexID & 3;
   float at_end = float(corner >> 1);
   float side = float((corner & 1) * 2 - 1);
@@ -93,6 +101,70 @@ void main() {
   vec4 c = at_end < 0.5 ? ca : cb;
   vec2 offset = (nrm * side + dir * (at_end * 2.0 - 1.0)) * u_half_width;
   gl_Position = vec4(c.xy + offset * 2.0 / u_viewport * c.w, c.z - u_bias * c.w, c.w);
+}
+";
+
+/// The picking pass (id image): faces. Every vertex carries the index of its face, the body is the uniform.
+pub const PICK_FACE_VERTEX: &str = r"
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in uint a_id;
+uniform mat4 u_view_proj;
+uniform mat4 u_model;
+uniform uint u_base;
+flat out uint v_id;
+void main() {
+  v_id = u_base | a_id;
+  gl_Position = u_view_proj * (u_model * vec4(a_pos, 1.0));
+}
+";
+
+/// Vertices as square point sprites: the id is the index of the point in the body's list. With `PICK` it writes ids,
+/// without it a colour (selection and hover markers).
+pub const POINT_VERTEX: &str = r"
+layout(location = 0) in vec3 a_pos;
+uniform mat4 u_view_proj;
+uniform mat4 u_model;
+uniform float u_size;
+uniform float u_bias;
+#ifdef PICK
+uniform uint u_base;
+flat out uint v_id;
+#endif
+void main() {
+#ifdef PICK
+  v_id = u_base | min(uint(gl_VertexID), 1048574u);
+#endif
+  vec4 c = u_view_proj * (u_model * vec4(a_pos, 1.0));
+  gl_Position = vec4(c.xy, c.z - u_bias * c.w, c.w);
+  gl_PointSize = u_size;
+}
+";
+
+/// The id as colour: least significant byte in red, most significant in alpha, no blending, no multisampling.
+pub const PICK_FRAGMENT: &str = r"
+flat in uint v_id;
+out vec4 o_color;
+void main() {
+  o_color = vec4(
+    float(v_id & 255u),
+    float((v_id >> 8) & 255u),
+    float((v_id >> 16) & 255u),
+    float(v_id >> 24)
+  ) / 255.0;
+}
+";
+
+/// A round marker for a selected or hovered vertex, with a white ring so it shows on any background.
+pub const POINT_FRAGMENT: &str = r"
+uniform vec4 u_color;
+out vec4 o_color;
+void main() {
+  vec2 c = gl_PointCoord * 2.0 - 1.0;
+  float r = dot(c, c);
+  if (r > 1.0) {
+    discard;
+  }
+  o_color = r > 0.55 ? vec4(1.0, 1.0, 1.0, u_color.a) : u_color;
 }
 ";
 

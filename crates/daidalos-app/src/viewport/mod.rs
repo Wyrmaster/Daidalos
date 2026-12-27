@@ -9,6 +9,8 @@ pub mod demo;
 pub mod geometry;
 pub mod gl;
 pub mod job;
+pub mod picking;
 pub mod pose;
 pub mod scene;
+pub mod selection;
 pub mod widget;

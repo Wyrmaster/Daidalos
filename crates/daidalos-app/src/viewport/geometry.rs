@@ -2,8 +2,10 @@
 //! tessellation of a solid or from an imported mesh.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use daidalos_kernel::Mesh;
+use daidalos_model::document::{GeometryHint, GeometryKind};
 use daidalos_model::mesh::MeshData;
 use glam::Vec3;
 
@@ -29,6 +31,28 @@ pub struct Segment {
   pub b: [f32; 3],
 }
 
+/// Bits of an item index in a picking id, and the index that means "no item" (so a body can have up to
+/// `NO_INDEX` = 1 048 575 faces, edges or vertices that can be picked; further ones are drawn but not pickable).
+pub const INDEX_BITS: u32 = 20;
+pub const NO_INDEX: u32 = (1 << INDEX_BITS) - 1;
+
+/// A face or edge index as it goes into a picking id: indices that do not fit become `NO_INDEX`.
+pub fn pick_index(index: usize) -> u32 {
+  u32::try_from(index).map_or(NO_INDEX, |index| index.min(NO_INDEX))
+}
+
+/// Where a face or an edge is and how big: the centre (area weighted, or the mean of the polyline) and the area or
+/// length. Used to find the same face or edge again after a rebuild.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Mark {
+  pub center: [f32; 3],
+  pub size: f32,
+  /// The kind of surface or curve, when the kernel told (`with_signatures`).
+  pub kind: Option<GeometryKind>,
+  /// The unit normal of a flat face (the area weighted mean normal of its triangles, or the kernel's).
+  pub normal: Option<[f32; 3]>,
+}
+
 /// What kind of body the geometry belongs to; the renderer tints them differently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BodyKind {
@@ -46,11 +70,110 @@ pub struct BodyGeometry {
   pub indices: Vec<u32>,
   pub segments: Vec<Segment>,
   pub bounds: Aabb,
+  /// Per face of the kernel (its index): the range in `indices`. Empty for imported meshes, whose faces are not
+  /// topological.
+  pub face_ranges: Vec<Range<u32>>,
+  /// Per edge of the kernel (its index): the range in `segments`.
+  pub edge_ranges: Vec<Range<u32>>,
+  /// The corner points of the edges, each once: the vertices that can be picked. The kernel has no vertex list, so
+  /// a vertex index is the position in this list.
+  pub points: Vec<[f32; 3]>,
+  pub face_marks: Vec<Mark>,
+  pub edge_marks: Vec<Mark>,
+  /// Identity of the kernel shape the geometry was made from (the address of its `Arc`, which the tessellation cache
+  /// keeps alive); 0 when unknown. Two geometries with the same value have the same topology and indices, only the
+  /// tessellation differs; a tool compares it with the model's current shape to reject a stale index.
+  pub shape: u64,
 }
 
 impl BodyGeometry {
+  /// A geometry without anything in it.
+  pub fn blank(revision: u64, kind: BodyKind) -> Self {
+    Self {
+      revision,
+      kind,
+      vertices: Vec::new(),
+      indices: Vec::new(),
+      segments: Vec::new(),
+      bounds: Aabb::EMPTY,
+      face_ranges: Vec::new(),
+      edge_ranges: Vec::new(),
+      points: Vec::new(),
+      face_marks: Vec::new(),
+      edge_marks: Vec::new(),
+      shape: 0,
+    }
+  }
+
+  /// Takes the exact signatures of the kernel (centre, area or length, kind, normal) for the marks, when there is one per
+  /// face and per edge.
+  pub fn with_signatures(mut self, faces: &[GeometryHint], edges: &[GeometryHint]) -> Self {
+    if faces.len() == self.face_marks.len() && edges.len() == self.edge_marks.len() {
+      self.face_marks = faces.iter().map(mark_of).collect();
+      self.edge_marks = edges.iter().map(mark_of).collect();
+    }
+    self
+  }
+
+  /// Records which kernel shape this was made from.
+  pub fn with_shape(mut self, shape: u64) -> Self {
+    self.shape = shape;
+    self
+  }
+
   pub fn triangle_count(&self) -> usize {
     self.indices.len() / 3
+  }
+
+  /// The face index of every vertex, as the picking pass writes it (`NO_INDEX` where the vertex belongs to no face
+  /// of the kernel; an imported mesh is one face, index 0).
+  pub fn vertex_faces(&self) -> Vec<u32> {
+    if self.kind == BodyKind::Mesh {
+      return vec![0; self.vertices.len()];
+    }
+    let mut faces = vec![NO_INDEX; self.vertices.len()];
+    for (face, range) in self.face_ranges.iter().enumerate() {
+      for &vertex in &self.indices[range.start as usize..range.end as usize] {
+        faces[vertex as usize] = pick_index(face);
+      }
+    }
+    faces
+  }
+
+  /// The edge index of every segment, as the picking pass writes it (`NO_INDEX` for the feature edges of a mesh).
+  pub fn segment_edges(&self) -> Vec<u32> {
+    let mut edges = vec![NO_INDEX; self.segments.len()];
+    for (edge, range) in self.edge_ranges.iter().enumerate() {
+      edges[range.start as usize..range.end as usize].fill(pick_index(edge));
+    }
+    edges
+  }
+
+  /// The triangles (corner positions) of face `index`; none for a face that does not exist.
+  pub fn face_triangles(&self, index: u32) -> impl Iterator<Item = [Vec3; 3]> + '_ {
+    let range = self.face_ranges.get(index as usize).cloned().unwrap_or(0..0);
+    self.indices[range.start as usize..range.end as usize]
+      .as_chunks::<3>()
+      .0
+      .iter()
+      .map(|t| t.map(|i| Vec3::from_array(self.vertices[i as usize].position)))
+  }
+
+  /// The segments of edge `index`; none for an edge that does not exist.
+  pub fn edge_segments(&self, index: u32) -> &[Segment] {
+    let range = self.edge_ranges.get(index as usize).cloned().unwrap_or(0..0);
+    &self.segments[range.start as usize..range.end as usize]
+  }
+
+  /// The box around face `index` (empty when it has no triangles).
+  pub fn face_bounds(&self, index: u32) -> Aabb {
+    let corners = self.face_triangles(index).flatten().map(|corner| corner.to_array());
+    Aabb::from_points(corners)
+  }
+
+  /// The box around edge `index` (empty when it has no segments).
+  pub fn edge_bounds(&self, index: u32) -> Aabb {
+    Aabb::from_points(self.edge_segments(index).iter().flat_map(|s| [s.a, s.b]))
   }
 
   /// A solid from the kernel's tessellation. Triangles with an index out of range are dropped, as are non-finite
@@ -63,15 +186,20 @@ impl BodyGeometry {
         normal: mesh.normals[i],
       })
       .collect();
-    let indices = valid_triangles(&mesh.indices, count);
-    let segments = polyline_segments(&mesh.edge_polylines);
+    let (indices, face_ranges) = valid_face_triangles(&mesh.indices, count, &mesh.face_ranges);
+    let (segments, edge_ranges) = polyline_segments(&mesh.edge_polylines);
+    let face_marks = face_marks(&vertices, &indices, &face_ranges);
     Self {
-      revision,
-      kind: BodyKind::Solid,
       bounds: Aabb::from_points(vertices.iter().map(|v| v.position)),
+      points: corner_points(&mesh.edge_polylines),
+      edge_marks: edge_marks(&segments, &edge_ranges),
       vertices,
       indices,
       segments,
+      face_ranges,
+      edge_ranges,
+      face_marks,
+      ..Self::blank(revision, BodyKind::Solid)
     }
   }
 
@@ -81,14 +209,106 @@ impl BodyGeometry {
     let normals = TriangleNormals::new(data.positions(), &triangles);
     let (vertices, indices) = creased_vertices(data.positions(), &triangles, &normals, CREASE_COS);
     Self {
-      revision,
-      kind: BodyKind::Mesh,
       bounds: Aabb::from_points(data.positions().iter().copied()),
       segments: feature_edges(data.positions(), &triangles, &normals, CREASE_COS),
       vertices,
       indices,
+      ..Self::blank(revision, BodyKind::Mesh)
     }
   }
+}
+
+/// The index triples of the faces whose three indices are below `vertex_count`, face by face, with the new range of
+/// every face (so a dropped triangle shifts the ranges after it).
+fn valid_face_triangles(indices: &[u32], vertex_count: usize, faces: &[Range<u32>]) -> (Vec<u32>, Vec<Range<u32>>) {
+  let mut kept = Vec::with_capacity(indices.len());
+  let mut ranges = Vec::with_capacity(faces.len());
+  for face in faces {
+    let start = kept.len() as u32;
+    let end = (face.end as usize).min(indices.len());
+    let slice = indices.get(face.start as usize..end).unwrap_or(&[]);
+    kept.extend(valid_triangles(slice, vertex_count));
+    ranges.push(start..kept.len() as u32);
+  }
+  (kept, ranges)
+}
+
+fn quantized(point: [f32; 3]) -> [i64; 3] {
+  point.map(|c| (f64::from(c) * 1000.0).round() as i64)
+}
+
+/// The first and last point of every polyline, each position once (two points closer than 0.001 mm are one).
+fn corner_points(polylines: &[Vec<[f32; 3]>]) -> Vec<[f32; 3]> {
+  let mut seen: HashMap<[i64; 3], ()> = HashMap::new();
+  let mut points = Vec::new();
+  for line in polylines.iter().filter(|line| line.len() >= 2) {
+    for point in [line[0], line[line.len() - 1]] {
+      if seen.insert(quantized(point), ()).is_none() {
+        points.push(point);
+      }
+    }
+  }
+  points
+}
+
+fn mark_of(hint: &GeometryHint) -> Mark {
+  Mark {
+    center: hint.centroid.map(|c| c as f32),
+    size: hint.measure as f32,
+    kind: hint.kind,
+    normal: hint.normal.map(|n| n.map(|c| c as f32)),
+  }
+}
+
+/// Faces whose triangles' normals add up to at least this share of their area count as flat.
+const FLAT: f32 = 0.99;
+
+/// Area weighted centre, area and (for a flat face) normal of every face.
+fn face_marks(vertices: &[Vertex], indices: &[u32], faces: &[Range<u32>]) -> Vec<Mark> {
+  faces
+    .iter()
+    .map(|face| {
+      let (mut sum, mut area, mut normal) = (Vec3::ZERO, 0.0_f32, Vec3::ZERO);
+      for triangle in indices[face.start as usize..face.end as usize].as_chunks::<3>().0 {
+        let p = |i: u32| Vec3::from_array(vertices[i as usize].position);
+        let (a, b, c) = (p(triangle[0]), p(triangle[1]), p(triangle[2]));
+        let cross = (b - a).cross(c - a);
+        let size = cross.length() * 0.5;
+        sum += (a + b + c) / 3.0 * size;
+        area += size;
+        normal += cross * 0.5;
+      }
+      let center = if area > 0.0 { sum / area } else { Vec3::ZERO };
+      let flat = area > 0.0 && normal.length() >= FLAT * area;
+      Mark {
+        center: center.to_array(),
+        size: area,
+        kind: None,
+        normal: flat.then(|| normal.normalize().to_array()),
+      }
+    })
+    .collect()
+}
+
+/// Length weighted centre and length of every edge.
+fn edge_marks(segments: &[Segment], edges: &[Range<u32>]) -> Vec<Mark> {
+  edges
+    .iter()
+    .map(|edge| {
+      let (mut sum, mut length) = (Vec3::ZERO, 0.0_f32);
+      for segment in &segments[edge.start as usize..edge.end as usize] {
+        let (a, b) = (Vec3::from_array(segment.a), Vec3::from_array(segment.b));
+        sum += (a + b) * 0.5 * a.distance(b);
+        length += a.distance(b);
+      }
+      let center = if length > 0.0 { sum / length } else { Vec3::ZERO };
+      Mark {
+        center: center.to_array(),
+        size: length,
+        ..Mark::default()
+      }
+    })
+    .collect()
 }
 
 /// The index triples whose three indices are below `vertex_count`.
@@ -103,14 +323,21 @@ fn valid_triangles(indices: &[u32], vertex_count: usize) -> Vec<u32> {
     .collect()
 }
 
-/// Consecutive pairs of every polyline; a piece without length is dropped.
-pub fn polyline_segments(polylines: &[Vec<[f32; 3]>]) -> Vec<Segment> {
-  polylines
-    .iter()
-    .flat_map(|line| line.windows(2))
-    .filter(|pair| pair[0] != pair[1])
-    .map(|pair| Segment { a: pair[0], b: pair[1] })
-    .collect()
+/// Consecutive pairs of every polyline (a piece without length is dropped) and the range of segments of each polyline.
+pub fn polyline_segments(polylines: &[Vec<[f32; 3]>]) -> (Vec<Segment>, Vec<Range<u32>>) {
+  let mut segments = Vec::new();
+  let mut ranges = Vec::with_capacity(polylines.len());
+  for line in polylines {
+    let start = segments.len() as u32;
+    segments.extend(
+      line
+        .windows(2)
+        .filter(|pair| pair[0] != pair[1])
+        .map(|pair| Segment { a: pair[0], b: pair[1] }),
+    );
+    ranges.push(start..segments.len() as u32);
+  }
+  (segments, ranges)
 }
 
 /// Area weighted and unit normals per triangle.
@@ -315,12 +542,18 @@ mod tests {
       positions: positions_ok,
       normals: vec![[0.0, 0.0, 1.0]; 8],
       indices: indices_ok,
-      face_ranges: Vec::new(),
+      face_ranges: vec![0..36, 36..39],
       edge_polylines: vec![vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]],
     };
     let solid = BodyGeometry::from_solid(&kernel_like, 7);
     assert_eq!(solid.triangle_count(), 12);
+    assert_eq!(
+      solid.face_ranges,
+      vec![0..36, 36..36],
+      "the dropped triangle leaves an empty face"
+    );
     assert_eq!(solid.segments.len(), 2, "the repeated point makes no segment");
+    assert_eq!(solid.edge_ranges, vec![0..2]);
     assert_eq!(solid.bounds.max, Vec3::ONE);
     assert_eq!(solid.revision, 7);
     let data = MeshData::new(positions, indices[..36].to_vec()).unwrap();
@@ -329,6 +562,64 @@ mod tests {
       (mesh.kind, mesh.triangle_count(), mesh.segments.len()),
       (BodyKind::Mesh, 12, 12)
     );
+  }
+
+  /// A unit cube of two faces: the bottom (z = 0) and the rest, with one edge along x and a closed loop.
+  fn two_faces() -> BodyGeometry {
+    let (positions, indices) = cube();
+    let mesh = Mesh {
+      normals: vec![[0.0, 0.0, 1.0]; 8],
+      positions,
+      indices,
+      face_ranges: vec![0..6, 6..36],
+      edge_polylines: vec![
+        vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        vec![[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
+        Vec::new(),
+      ],
+    };
+    BodyGeometry::from_solid(&mesh, 1)
+  }
+
+  #[test]
+  fn ranges_marks_and_corner_points_describe_faces_edges_and_vertices() {
+    let g = two_faces();
+    assert_eq!(g.face_ranges, vec![0..6, 6..36]);
+    assert_eq!(
+      g.edge_ranges,
+      vec![0..1, 1..4, 4..4],
+      "an empty polyline keeps its index"
+    );
+    assert_eq!(g.points.len(), 2, "the shared end points count once");
+    assert!((g.face_marks[0].size - 1.0).abs() < 1e-5);
+    assert!((g.face_marks[0].center[0] - 0.5).abs() < 1e-5 && g.face_marks[0].center[2].abs() < 1e-5);
+    assert!((g.edge_marks[0].size - 1.0).abs() < 1e-5 && (g.edge_marks[1].size - 3.0).abs() < 1e-5);
+    assert_eq!(g.face_bounds(0).max, Vec3::new(1.0, 1.0, 0.0));
+    assert_eq!(g.edge_bounds(1).min, Vec3::ZERO);
+    assert!(g.face_bounds(9).is_empty() && g.edge_bounds(9).is_empty());
+  }
+
+  #[test]
+  fn picking_ids_per_vertex_and_segment_follow_the_ranges() {
+    let g = two_faces();
+    let faces = g.vertex_faces();
+    assert_eq!(faces.len(), 8);
+    assert!(faces.iter().all(|&f| f <= 1));
+    assert_eq!(g.segment_edges(), vec![0, 1, 1, 1]);
+    assert_eq!(g.face_triangles(0).count(), 2);
+    assert_eq!(g.face_triangles(5).count(), 0);
+    assert_eq!(pick_index(5), 5);
+    assert_eq!(pick_index(usize::MAX), NO_INDEX);
+    assert_eq!(pick_index(NO_INDEX as usize), NO_INDEX);
+  }
+
+  #[test]
+  fn a_mesh_body_is_one_face_and_has_no_pickable_edges() {
+    let (positions, indices) = cube();
+    let mesh = BodyGeometry::from_mesh(&MeshData::new(positions, indices).unwrap(), 2);
+    assert!(mesh.vertex_faces().iter().all(|&f| f == 0));
+    assert!(mesh.segment_edges().iter().all(|&e| e == NO_INDEX));
+    assert!(mesh.points.is_empty());
   }
 
   #[test]

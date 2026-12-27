@@ -40,7 +40,7 @@ pub fn outline(u: Vec3, v: Vec3, half: f32) -> [[f32; 6]; 4] {
 }
 
 impl Renderer {
-  fn set_blend(&self, on: bool) {
+  pub(super) fn set_blend(&self, on: bool) {
     // SAFETY: plain GL calls on the current context.
     unsafe {
       if on {
@@ -51,12 +51,12 @@ impl Renderer {
     }
   }
 
-  fn set_depth_write(&self, on: bool) {
+  pub(super) fn set_depth_write(&self, on: bool) {
     // SAFETY: plain GL call.
     unsafe { self.gl.depth_mask(on) };
   }
 
-  fn set_offset(&self, on: bool, factor: f32, units: f32) {
+  pub(super) fn set_offset(&self, on: bool, factor: f32, units: f32) {
     // SAFETY: plain GL calls.
     unsafe {
       if on {
@@ -155,7 +155,7 @@ impl Renderer {
     self.set_offset(false, 0.0, 0.0);
   }
 
-  fn line_uniforms(&self, ctx: &PassContext, width: f32, bias: f32, color: [f32; 4]) {
+  pub(super) fn line_uniforms(&self, ctx: &PassContext, width: f32, bias: f32, color: [f32; 4]) {
     let (gl, program) = (&self.gl, &self.programs.line);
     program.bind(gl);
     program.mat4(gl, "u_view_proj", &ctx.view_proj);

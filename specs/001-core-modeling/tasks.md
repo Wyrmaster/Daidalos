@@ -53,7 +53,7 @@ Status: In progress
 - [ ] <a id="t-28"></a>**T-28** Compare with Stencil side by side and adjust spacing, icons and styling ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.2](spec.md#ac-1-2))
 - [x] <a id="t-29"></a>**T-29** GL viewport: renderer, shaded mesh, edges, grid, origin planes, shading modes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.4](spec.md#ac-2-4), [AC-2.6](spec.md#ac-2-6))
 - [x] <a id="t-30"></a>**T-30** Camera: orbit/pan/zoom with mouse and touchpad, fit, perspective/ortho, view cube, standard views ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.1](spec.md#ac-2-1), [AC-2.2](spec.md#ac-2-2), [AC-2.3](spec.md#ac-2-3))
-- [ ] <a id="t-31"></a>**T-31** ID-pass picking, hover and selection of faces/edges/vertices/bodies, multi-select ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.5](spec.md#ac-2-5))
+- [x] <a id="t-31"></a>**T-31** ID-pass picking, hover and selection of faces/edges/vertices/bodies, multi-select ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.5](spec.md#ac-2-5))
 - [ ] <a id="t-32"></a>**T-32** Browser panel and properties panel; measure tool ([FR-8](spec.md#fr-8-browser-and-measuring), [AC-8.1](spec.md#ac-8-1), [AC-8.2](spec.md#ac-8-2), [AC-8.3](spec.md#ac-8-3))
 - [ ] <a id="t-33"></a>**T-33** Performance pass for 50 000 triangles and manual frame-rate test notes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.7](spec.md#ac-2-7))
   - Note (from T-29 review): profile the libepoxy lazy-stub per-call overhead and consider resolving the GL function pointers once.
