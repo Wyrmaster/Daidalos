@@ -22,6 +22,7 @@ mod smoke_pick;
 mod smoke_sketch;
 mod smoke_tools;
 mod style;
+mod toasts;
 mod tools;
 mod viewport;
 mod window;

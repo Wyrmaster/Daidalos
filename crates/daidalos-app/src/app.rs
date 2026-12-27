@@ -120,7 +120,11 @@ fn add_app_actions(app: &adw::Application) {
   shortcuts.connect_activate(glib::clone!(
     #[weak]
     app,
-    move |_, _| shortcuts::build().present(app.active_window().as_ref())
+    move |_, _| {
+      let window = shortcuts::build();
+      window.set_transient_for(app.active_window().as_ref());
+      window.present();
+    }
   ));
   app.add_action(&shortcuts);
   let preferences = gio::SimpleAction::new("preferences", None);

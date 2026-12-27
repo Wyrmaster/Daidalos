@@ -206,11 +206,14 @@ dependencies = [
  "daidalos-kernel",
  "daidalos-model",
  "daidalos-sketch",
+ "gio",
  "glam",
+ "glib",
  "glow",
  "gtk4",
  "libadwaita",
  "libloading",
+ "pango",
 ]
 
 [[package]]

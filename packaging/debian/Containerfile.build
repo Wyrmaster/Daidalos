@@ -1,0 +1,68 @@
+# Build image for the Debian package (T-50, T-51): Ubuntu 24.04 (oldest glibc/libstdc++ of the targets Ubuntu 24.04
+# and Debian 13) with a private OpenCascade 7.9 build, the GTK 4.14 / libadwaita 1.5 development packages and Rust.
+#
+#   podman build -f packaging/debian/Containerfile.build -t daidalos-build-ubuntu2404:occt79 packaging/debian
+#
+# The OCCT layer takes 15 to 40 minutes and is cached as an image layer: later builds only repeat what changed.
+FROM docker.io/library/ubuntu:24.04
+
+ARG OCCT_VERSION=7.9.3
+ARG OCCT_TAG=V7_9_3
+ARG OCCT_JOBS=4
+ARG RUST_VERSION=1.101.0
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Layer 1: OpenCascade, only the toolkits the kernel links (see crates/daidalos-kernel/build.rs) and what they need
+# (TKDESTEP needs TKXCAF, which needs TKService/TKV3d/TKHLR/TKMesh and the OCAF toolkits): `adm/MODULES` is cut down to
+# those, so there is no OpenGL, DRAW, Qt, VTK, other file formats, samples or documentation.
+# Installed into /opt/occt; the package later copies the libraries to /usr/lib/daidalos.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends build-essential cmake ninja-build curl ca-certificates pkg-config \
+    libfreetype-dev libfontconfig-dev \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir /tmp/occt && cd /tmp/occt \
+  && curl -fsSL "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/${OCCT_TAG}.tar.gz" -o occt.tar.gz \
+  && tar xf occt.tar.gz --strip-components=1 \
+  && rm occt.tar.gz \
+  && printf '%s\n' \
+    'FoundationClasses TKernel TKMath' \
+    'ModelingData TKG2d TKG3d TKGeomBase TKBRep' \
+    'ModelingAlgorithms TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKHLR TKFillet TKOffset TKMesh TKShHealing' \
+    'Visualization TKService TKV3d' \
+    'ApplicationFramework TKCDF TKLCAF TKCAF TKVCAF' \
+    'DataExchange TKDE TKXSBase TKDESTEP TKXCAF' \
+    > adm/MODULES \
+  && cmake -S . -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/opt/occt \
+    -DBUILD_LIBRARY_TYPE=Shared \
+    -DBUILD_MODULE_FoundationClasses=ON \
+    -DBUILD_MODULE_ModelingData=ON \
+    -DBUILD_MODULE_ModelingAlgorithms=ON \
+    -DBUILD_MODULE_DataExchange=ON \
+    -DBUILD_MODULE_ApplicationFramework=ON \
+    -DBUILD_MODULE_Visualization=ON \
+    -DBUILD_MODULE_Draw=OFF -DBUILD_MODULE_DETools=OFF \
+    -DBUILD_DOC_Overview=OFF \
+    -DBUILD_SAMPLES_QT=OFF \
+    -DUSE_TK=OFF -DUSE_FREETYPE=ON -DUSE_RAPIDJSON=OFF -DUSE_DRACO=OFF -DUSE_TBB=OFF -DUSE_VTK=OFF \
+    -DUSE_FFMPEG=OFF -DUSE_FREEIMAGE=OFF -DUSE_OPENVR=OFF -DUSE_XLIB=OFF -DUSE_GLES2=OFF \
+    -DINSTALL_DIR_LIB=lib \
+  && cmake --build build -j"${OCCT_JOBS}" \
+  && cmake --install build \
+  && cd / && rm -rf /tmp/occt
+
+# Layer 2: GTK 4.14 / libadwaita 1.5 development packages, Xvfb and software GL for the smoke test, Rust.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev libepoxy-dev xvfb xauth \
+    libgl1-mesa-dri libegl1 libgles2 mesa-utils-bin dbus-x11 git file dpkg-dev fakeroot adwaita-icon-theme \
+    fonts-dejavu-core librsvg2-common shared-mime-info \
+  && rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH OCCT_DIR=/opt/occt
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}" \
+  && rustup component add clippy rustfmt
+
+WORKDIR /src

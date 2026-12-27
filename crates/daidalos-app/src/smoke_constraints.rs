@@ -139,7 +139,7 @@ async fn wait_status(shell: &Shell, wanted: &str) -> bool {
 }
 
 async fn shots(shell: &Shell, report: &Report, what: &str) {
-  dismiss_toasts(shell);
+  dismiss_toasts();
   for (scheme, name) in [
     (adw::ColorScheme::ForceDark, "dark"),
     (adw::ColorScheme::ForceLight, "light"),

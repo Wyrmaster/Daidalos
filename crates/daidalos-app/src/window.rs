@@ -267,7 +267,9 @@ fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>)
     }
   );
   manager.connect_dark_notify(refresh.clone());
-  manager.connect_accent_color_rgba_notify(refresh);
+  if style::has_accent_colour() {
+    manager.connect_notify_local(Some(style::ACCENT_PROPERTY), move |manager, _| refresh(manager));
+  }
 }
 
 /// Builds the main window (not yet presented).

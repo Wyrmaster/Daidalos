@@ -14,7 +14,8 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `style.rs` | `Palette` and the pure function `palette(dark, accent)`; `current_palette` reads the `adw::StyleManager` |
 | `settings.rs` | `WindowLayout` (pure, clamped), `MeshPreset`, `LayoutStore` (GSettings with memory fallback) |
 | `about.rs` | `adw::AboutDialog`, shows the build-time `DAIDALOS_VERSION` (major.minor.patch) |
-| `shortcuts.rs` | Keyboard shortcuts dialog (`adw::ShortcutsDialog`), accelerators read from the actions |
+| `toasts.rs` | Toasts with a record of the live ones (`dismiss_all` for the smoke run) |
+| `shortcuts.rs` | Keyboard shortcuts window (`gtk::ShortcutsWindow`; `adw::ShortcutsDialog` needs libadwaita 1.8), accelerators read from the actions |
 | `smoke.rs` | Smoke mode: drives the window and prints a report (async sequence on the main loop) |
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
 | `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below); T-36: `constrain/` (constraint tools), `dimension/` (dimension tool, layout, flow), `glyphs.rs`, `status.rs` (colours, status line), `drag.rs`, `modes.rs` (the parts of `Work` for them), see Constraints below |
@@ -557,9 +558,45 @@ conventions), `libloading =0.8.9` (libepoxy). Face labels of the cube are drawn 
 
 ## Dependencies
 
-`gtk4 =0.11.5` (feature `v4_20`) and `libadwaita =0.9.2` (feature `v1_8`) are the newest published gtk4-rs crates; they
-pull `glib`/`gio`/`gdk4` 0.22.11. The installed GTK is 4.24 and libadwaita 1.10, the feature levels are kept lower on
-purpose so the Flatpak runtime (GNOME 50) fits too. `glib`, `gio` and `gdk` come through the `gtk` re-exports.
+`gtk4 =0.11.5` (feature `v4_14`) and `libadwaita =0.9.2` (feature `v1_5`) are the newest published gtk4-rs crates; they
+pull `gdk4`/`gsk4` 0.11.5 and `glib`/`gio`/`pango` 0.22. `glib`, `gio` and `pango` are also direct dependencies with the
+feature levels of Ubuntu 24.04 (`v2_80`, `v2_80`, `v1_52`), only to lower the levels of the lower layers; the code
+uses them through the `gtk` re-exports.
+
+**Baseline (T-50).** The application runs on GTK 4.14 and libadwaita 1.5 and looks right on newer systems:
+
+| System | GTK | libadwaita | GLib | Pango |
+|---|---|---|---|---|
+| Ubuntu 24.04 LTS (baseline) | 4.14.5 | 1.5.0 | 2.80.0 | 1.52 |
+| Debian 13 | 4.18.6 | 1.7.6 | 2.84 | 1.56 |
+| Development machine (Fedora) | 4.24 | 1.10 | newer | newer |
+
+**Rule: never use an API newer than GTK 4.14 / libadwaita 1.5 without a run-time guard.** The feature levels make the
+compiler reject newer Rust APIs. What it cannot see are properties and signals used by name, CSS classes, named colours
+and action names: check those against the baseline by hand, and guard them with `gtk::minor_version()` /
+`adw::minor_version()` (the library that runs, not the one that was built against). What had to change:
+
+- Shortcuts: `AdwShortcutsDialog` (1.8) became `GtkShortcutsWindow` (deprecated since GTK 4.18, but still there and
+  without a deprecation warning at the 4.14 level); the accelerators still come from the actions (`shortcuts.rs`).
+- Accent colour: `StyleManager::accent_color_rgba` (1.6) is read as the property `accent-color-rgba` when
+  `adw::minor_version() >= 6`; before that the viewport uses libadwaita's blue (`style.rs`).
+- Toasts: `ToastOverlay::dismiss_all` (1.8) became a record of the live toasts in `toasts.rs` (`show`, `dismiss_all`).
+
+### Testing on the baselines
+
+`packaging/debian/Containerfile.build` builds the image `daidalos-build-ubuntu2404:occt79` (Ubuntu 24.04, the private
+OpenCascade 7.9.3 build in `/opt/occt`, the GTK/libadwaita development packages, Xvfb, Mesa llvmpipe and Rust). The
+OpenCascade layer takes 15 to 40 minutes once and is cached.
+
+```
+podman build -f packaging/debian/Containerfile.build -t daidalos-build-ubuntu2404:occt79 packaging/debian
+packaging/debian/smoke-baseline.sh ubuntu:24.04     # builds in the image, runs `daidalos --smoke` under Xvfb
+packaging/debian/smoke-baseline.sh debian:trixie    # runs the same binary on Debian 13 (runtime packages only)
+```
+
+Both runs passed with 174 checks and no skipped part (Ubuntu 24.04: GTK 4.14.5, libadwaita 1.5.0; Debian 13: GTK 4.18.6, libadwaita 1.7.6; Xvfb with llvmpipe). The OCCT libraries carry no run path of their own, so the script sets `LD_LIBRARY_PATH=/opt/occt/lib` (the package of T-51 gives them one). The cargo target directory is a separate bind mount (`$DAIDALOS_CONTAINER_TARGET`, default
+`~/.cache/daidalos-container-target`), never the repository's `target/`. The GL part of the smoke run uses Mesa's
+software renderer (llvmpipe); a viewport part that reports SKIPPED is not a pass.
 
 ## Run
 

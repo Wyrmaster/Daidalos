@@ -318,7 +318,7 @@ impl ToolsUi {
       return;
     };
     if let Some(message) = self.watcher.check(&model) {
-      self.toasts.add_toast(adw::Toast::new(&message));
+      crate::toasts::show(&self.toasts, adw::Toast::new(&message));
     }
   }
 
@@ -333,9 +333,10 @@ impl ToolsUi {
     }
     if self.with(|controller, host| controller.cancel(host)).is_some() {
       self.refresh();
-      self
-        .toasts
-        .add_toast(adw::Toast::new("The document changed; the dialog was closed."));
+      crate::toasts::show(
+        &self.toasts,
+        adw::Toast::new("The document changed; the dialog was closed."),
+      );
     }
   }
 

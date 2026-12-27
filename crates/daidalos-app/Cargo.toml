@@ -17,10 +17,15 @@ daidalos-io.workspace = true
 daidalos-kernel.workspace = true
 daidalos-model.workspace = true
 daidalos-sketch.workspace = true
-# Pinned exactly. gtk4 0.11.5 / libadwaita 0.9.2 are the newest published gtk4-rs (GTK 4.24 / libadwaita 1.10 installed).
-# Feature levels stay below the installed versions so the Flatpak runtime (GNOME 50) also fits: GTK 4.20, libadwaita 1.8.
-gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_20"] }
-adw = { package = "libadwaita", version = "=0.9.2", features = ["v1_8"] }
+# Pinned exactly. Baseline (T-50): GTK 4.14 / libadwaita 1.5 (Ubuntu 24.04), so the compiler rejects every newer API.
+# Never use an API newer than GTK 4.14 / libadwaita 1.5 without a run-time guard (see README.md).
+gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "=0.9.2", features = ["v1_5"] }
+# Same versions as gtk4 pulls in; only here to lower the feature level of the lower layers to Ubuntu 24.04 (GLib 2.80,
+# Pango 1.52). The code reaches them through `gtk::glib`, `gtk::gio` and `gtk::pango`.
+glib = { version = "=0.22.11", features = ["v2_80"] }
+gio = { version = "=0.22.11", features = ["v2_80"] }
+pango = { version = "=0.22.9", features = ["v1_52"] }
 
 # Viewport (T-29, T-30). glow: thin, safe-ish GL 3.3 / ES 3.0 bindings that take any function loader (GTK's context
 # comes from libepoxy, which is loaded at run time with libloading, so no -devel package is needed). glam: vectors,

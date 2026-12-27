@@ -1,5 +1,5 @@
 //! Smoke mode (`--smoke`): drives the real window for about 30 seconds, checks the layout actions, light/dark switching, the
-//! about dialog and the breakpoints, then the viewport, panels, tools, sketch and constraint parts, prints a report and exits.
+//! about dialog, the shortcuts window and the breakpoints, then the viewport, panels, tools, sketch and constraint parts, prints a report and exits.
 //! Real pointer and key input is blocked meanwhile (`block_real_input`), and camera animations and frame read-backs do not
 //! wait for the compositor (`Viewport::settle_camera`, `Viewport::capture`), so the run does not depend on the window being
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
@@ -254,12 +254,28 @@ async fn tool_parts(shell: &Rc<Shell>, report: &Report) {
 }
 
 /// The whole smoke run: window checks, then the viewport checks, then the narrow window.
+/// The shortcuts window (`GtkShortcutsWindow`: libadwaita's dialog needs 1.8) opens and closes.
+async fn check_shortcuts(shell: &Shell, report: &Report) {
+  if let Some(app) = shell.window.application() {
+    ActionGroupExt::activate_action(&app, "shortcuts", None);
+  }
+  sleep(300).await;
+  let window = gtk::Window::list_toplevels()
+    .into_iter()
+    .find_map(|window| window.downcast::<gtk::ShortcutsWindow>().ok());
+  report.borrow_mut().check("shortcuts window opens", window.is_some());
+  if let Some(window) = window {
+    window.close();
+  }
+}
+
 async fn sequence(shell: &Rc<Shell>, report: &Report) {
   sleep(300).await;
   check_toggles(shell, report);
   open_about(shell);
   sleep(300).await;
   check_about(shell, report);
+  check_shortcuts(shell, report).await;
   force_scheme(adw::ColorScheme::ForceDark);
   sleep(300).await;
   check_scheme(shell, report, true);

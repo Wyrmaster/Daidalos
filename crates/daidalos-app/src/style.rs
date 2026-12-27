@@ -1,5 +1,7 @@
 //! Viewport colour palette derived from the light/dark setting and the accent colour.
 
+use adw::prelude::*;
+
 /// A colour as red, green, blue, alpha in 0..=1.
 pub type Rgba = [f32; 4];
 
@@ -45,13 +47,29 @@ pub fn palette(dark: bool, accent: Rgba) -> Palette {
   }
 }
 
+/// The GObject property with the system accent colour (libadwaita 1.6). The typed accessors are not compiled at the
+/// 1.5 baseline, so the property is read by name, and only when the running library has it.
+pub const ACCENT_PROPERTY: &str = "accent-color-rgba";
+
+/// libadwaita's default blue (`#3584e4`), the accent before libadwaita 1.6 knew system accent colours.
+const DEFAULT_ACCENT: Rgba = [0.208, 0.518, 0.894, 1.0];
+
+/// Whether the running libadwaita reports an accent colour (1.6 and newer).
+pub fn has_accent_colour() -> bool {
+  adw::minor_version() >= 6
+}
+
+fn accent_colour(manager: &adw::StyleManager) -> Rgba {
+  if !has_accent_colour() {
+    return DEFAULT_ACCENT;
+  }
+  let accent = manager.property::<gtk::gdk::RGBA>(ACCENT_PROPERTY);
+  [accent.red(), accent.green(), accent.blue(), accent.alpha()]
+}
+
 /// Palette for the current state of the style manager.
 pub fn current_palette(manager: &adw::StyleManager) -> Palette {
-  let accent = manager.accent_color_rgba();
-  palette(
-    manager.is_dark(),
-    [accent.red(), accent.green(), accent.blue(), accent.alpha()],
-  )
+  palette(manager.is_dark(), accent_colour(manager))
 }
 
 #[cfg(test)]

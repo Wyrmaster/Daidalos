@@ -66,7 +66,7 @@ impl AppHost {
   fn toast(&self, message: &str) {
     let toast = adw::Toast::new(message);
     toast.set_timeout(6);
-    self.toasts.add_toast(toast);
+    crate::toasts::show(&self.toasts, toast);
   }
 }
 

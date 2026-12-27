@@ -5,7 +5,6 @@
 
 use std::f64::consts::PI;
 
-use adw::prelude::*;
 use daidalos_kernel::Kernel;
 use daidalos_model::document::{OriginPlane, PlaneRef, ProfileRef};
 use gtk::gio::prelude::ActionGroupExt;
@@ -69,14 +68,12 @@ pub(crate) async fn wait_idle(shell: &Shell) {
 }
 
 /// Removes the toasts that earlier parts of the run left, so they are not in the screenshots.
-pub(crate) fn dismiss_toasts(shell: &Shell) {
-  if let Some(toasts) = shell.window.content().and_downcast::<adw::ToastOverlay>() {
-    toasts.dismiss_all();
-  }
+pub(crate) fn dismiss_toasts() {
+  crate::toasts::dismiss_all();
 }
 
 async fn shots(shell: &Shell, report: &Report) {
-  dismiss_toasts(shell);
+  dismiss_toasts();
   for (scheme, name) in [
     (adw::ColorScheme::ForceDark, "dark"),
     (adw::ColorScheme::ForceLight, "light"),

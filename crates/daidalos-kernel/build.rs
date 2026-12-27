@@ -132,6 +132,9 @@ fn main() {
   cxx_build::bridge("src/bridge.rs")
     .files(CPP_SOURCES.iter().map(|name| format!("src/{name}")))
     .std("c++17")
+    // Handles convert to base-class handles with converting constructors instead of cast operators; GCC 13 (Ubuntu
+    // 24.04) rejects `return derived_handle;` for a base-class handle with the cast operators of the default.
+    .define("OCCT_HANDLE_NOCAST", None)
     .flag("-isystem")
     .flag(include_dir.to_str().expect("OCCT include path is not valid UTF-8"))
     .flag_if_supported("-Wall")
