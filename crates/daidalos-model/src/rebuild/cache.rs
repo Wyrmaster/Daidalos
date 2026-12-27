@@ -20,7 +20,7 @@ pub enum Outcome {
 }
 
 /// What is remembered about one step.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CacheEntry {
   /// The step as it was built.
   pub step: Arc<Step>,
@@ -33,7 +33,7 @@ pub struct CacheEntry {
 }
 
 /// The entries and the outputs of the steps, side by side (so the outputs are a slice for the steps that follow).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Cache {
   /// One per step walked.
   pub entries: Vec<CacheEntry>,

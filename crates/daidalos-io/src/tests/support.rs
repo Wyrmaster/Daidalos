@@ -97,6 +97,7 @@ pub fn plate() -> (Document, BodyId) {
       distance: expr("depth"),
     },
     symmetric: false,
+    reverse: false,
     operation: Operation::NewBody,
   });
   let extrude_id = document.add_step(None, extrude).unwrap();

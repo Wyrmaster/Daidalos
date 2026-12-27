@@ -13,6 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
+use daidalos_model::document::StepId;
 use gtk::{gio, glib};
 
 use self::rename::{Editing, Outcome};
@@ -20,6 +21,9 @@ use self::row_widget::RowWidget;
 use self::rows::{Row, build_rows};
 use crate::session::{Change, Group, RowKey, Session, ViewState};
 use crate::viewport::selection::{SelectionEvent, SelectionItem, SelectionStore};
+
+/// Says whether a step has an edit dialog.
+type Editable = Box<dyn Fn(StepId) -> bool>;
 
 /// A row as the list holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +48,8 @@ pub struct Browser {
   popover: gtk::PopoverMenu,
   target: RefCell<Option<RowKey>>,
   last_view: RefCell<ViewState>,
+  /// Whether a step has a dialog that edits it (the tools decide); the context menu then offers "Edit".
+  editable: RefCell<Option<Editable>>,
   me: Weak<Browser>,
 }
 
@@ -96,9 +102,15 @@ impl Browser {
       popover: gtk::PopoverMenu::from_model(None::<&gio::MenuModel>),
       target: RefCell::default(),
       last_view: RefCell::new(session.view()),
+      editable: RefCell::default(),
     });
     browser.build();
     browser
+  }
+
+  /// Tells the browser which steps have an edit dialog.
+  pub fn set_editable(&self, editable: impl Fn(StepId) -> bool + 'static) {
+    *self.editable.borrow_mut() = Some(Box::new(editable));
   }
 
   pub(crate) fn self_ref(&self) -> Weak<Browser> {

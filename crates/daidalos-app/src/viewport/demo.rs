@@ -18,7 +18,7 @@ use daidalos_model::rebuild::{Engine, Model};
 use daidalos_sketch::{Dimension, Orientation, Position, ProfileOptions, Sketch};
 
 /// Names `--demo` accepts.
-pub const DEMOS: [&str; 3] = ["bracket", "block", "heavy"];
+pub const DEMOS: [&str; 4] = ["bracket", "block", "heavy", "sketch"];
 
 pub(super) type DemoResult<T> = Result<T, String>;
 
@@ -109,6 +109,7 @@ pub(super) fn extrude(sketch: StepId, profile: u64, distance: &str, operation: O
       distance: expr(distance)?,
     },
     symmetric: false,
+    reverse: false,
     operation,
   }))
 }
@@ -278,6 +279,18 @@ fn block() -> DemoResult<(Arc<Model>, Engine)> {
   Ok((model, engine))
 }
 
+/// One sketch with a closed 40 x 20 mm rectangle and a parameter `height` (5 mm), no body yet: the starting point of the
+/// Extrude dialog (`--demo sketch`).
+fn sketch() -> DemoResult<(Arc<Model>, Engine)> {
+  let mut builder = Document::builder();
+  builder.parameter(parameter("height", "5 mm"));
+  rectangle_step(&mut builder, (-20.0, -10.0), (40.0, 20.0), "Profile sketch")?;
+  let engine = Engine::new();
+  let model = rebuild(&engine, &builder.snapshot().context("document")?);
+  built(&model)?;
+  Ok((model, engine))
+}
+
 /// Builds and rebuilds the named demo document with the engine that built it (takes a moment; call it off the UI
 /// thread).
 pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
@@ -285,6 +298,7 @@ pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
     "bracket" => bracket(),
     "block" => block(),
     "heavy" => super::demo_heavy::heavy(),
+    "sketch" => sketch(),
     other => Err(format!("unknown demo '{other}' (available: {})", DEMOS.join(", "))),
   }
 }

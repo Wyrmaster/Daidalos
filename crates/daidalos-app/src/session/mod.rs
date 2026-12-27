@@ -179,6 +179,12 @@ impl Session {
     }
   }
 
+  /// An engine for scratch rebuilds (previews): it starts with this engine's cache entries (shared, not copied), so
+  /// a preview runs only the steps from the edited one on. It never changes this engine.
+  pub fn fork_engine(&self) -> Engine {
+    self.inner.borrow().engine.fork()
+  }
+
   pub fn assets(&self) -> AssetStore {
     self.inner.borrow().assets.clone()
   }

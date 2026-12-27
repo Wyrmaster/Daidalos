@@ -90,6 +90,10 @@ pub struct Viewport {
   pub(super) probe: RefCell<Option<Vec<super::probe::FrameCost>>>,
   /// Called after the scene got new geometry (panels that describe faces and edges read it again).
   scene_observers: RefCell<Vec<Rc<dyn Fn()>>>,
+  /// The filters that were active before each `push_pick_filter` (the top is the newest).
+  filter_stack: RefCell<Vec<PickFilter>>,
+  /// A preview model is shown: references made now would resolve against the wrong model (see `reference_for`).
+  previewing: Cell<bool>,
 }
 
 /// The reference a tool stores in a step for a selected face or edge.
@@ -146,6 +150,8 @@ impl Viewport {
       rendered: Cell::new(0),
       probe: RefCell::new(None),
       scene_observers: RefCell::default(),
+      filter_stack: RefCell::default(),
+      previewing: Cell::new(false),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
@@ -607,6 +613,27 @@ impl Viewport {
     self.selection.set_hover(None);
   }
 
+  /// Makes `filter` the pick filter and remembers the one that was active; `pop_pick_filter` gives it back. Tools and
+  /// dialogs nest (a dialog's select mode inside a tool's filter), so they push and pop instead of saving it themselves.
+  pub fn push_pick_filter(&self, filter: PickFilter) {
+    let previous = self.pick_filter();
+    self.filter_stack.borrow_mut().push(previous);
+    self.set_pick_filter(filter);
+  }
+
+  /// Restores the filter that was active before the last push.
+  pub fn pop_pick_filter(&self) {
+    let previous = self.filter_stack.borrow_mut().pop();
+    if let Some(previous) = previous {
+      self.set_pick_filter(previous);
+    }
+  }
+
+  /// Tells the viewport that a preview model is shown (set by the tool host).
+  pub fn set_previewing(&self, on: bool) {
+    self.previewing.set(on);
+  }
+
   pub fn mode(&self) -> ViewportMode {
     self.state.borrow().mode
   }
@@ -691,6 +718,9 @@ impl Viewport {
   /// referenced by its id, and there is no vertex reference yet: a tool derives a vertex from the edges that end in it
   /// or uses `BodyGeometry::points[index]`.
   pub fn reference_for(&self, item: &SelectionItem) -> Result<ItemReference, String> {
+    if self.previewing.get() {
+      return Err("a preview is shown: a reference now would point into the preview, not the real model".to_string());
+    }
     let (body, index, face) = match *item {
       SelectionItem::Face { body, index } => (body, index as usize, true),
       SelectionItem::Edge { body, index } => (body, index as usize, false),

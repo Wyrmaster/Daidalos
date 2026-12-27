@@ -70,6 +70,7 @@ pub fn extrude_kind(sketch: StepId) -> StepKind {
       distance: expression("height"),
     },
     symmetric: false,
+    reverse: false,
     operation: Operation::NewBody,
   })
 }
@@ -157,6 +158,7 @@ pub fn every_kind_document() -> Document {
       profiles: vec![profile],
       extent: Extent::ToObject { target },
       symmetric: true,
+      reverse: false,
       operation: Operation::Cut { target: body },
     })
   };
@@ -175,6 +177,7 @@ pub fn every_kind_document() -> Document {
       profiles: vec![profile],
       extent: Extent::ThroughAll,
       symmetric: false,
+      reverse: false,
       operation: Operation::Join { target: body },
     }),
   )

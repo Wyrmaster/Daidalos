@@ -18,7 +18,7 @@ use crate::window::Shell;
 const PATIENCE: Duration = Duration::from_secs(15);
 
 /// Waits until `done` holds; false after `PATIENCE`.
-async fn wait_for(done: impl Fn() -> bool) -> bool {
+pub async fn wait_for(done: impl Fn() -> bool) -> bool {
   let steps = PATIENCE.as_millis() / 50;
   for _ in 0..steps {
     if done() {

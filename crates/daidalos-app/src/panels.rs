@@ -21,7 +21,8 @@ pub fn viewport_css(palette: &Palette) -> String {
   let [r, g, b, _] = palette.background.map(|channel| (channel * 255.0).round() as u8);
   format!(
     ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }} \
-     .daidalos-measure {{ background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }}"
+     .daidalos-measure {{ background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }} \
+     .daidalos-hint {{ background-color: @popover_bg_color; color: @popover_fg_color; padding: 5px 14px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }}"
   )
 }
 

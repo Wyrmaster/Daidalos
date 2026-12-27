@@ -181,6 +181,8 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
 // or on the calling thread: engine.rebuild_blocking(document, &cancel_flag, &mut |progress| ..)
 ```
 
+- `Engine::fork()` gives a new engine that starts with this engine's cache entries (shared, not copied; empty when a rebuild holds the cache right now), for scratch rebuilds such as the UI's preview: the first rebuild of an edited copy runs only the steps from the edit on, and the parent is never changed.
+- `ExtrudeStep::reverse` (default false, written only when true; format 1 unchanged) flips the sign of a distance extent.
 - A `Model` is an immutable snapshot: one `StepReport` per step (`Built`, `Suppressed`, `Failed(message)`, `Stale`,
   `RolledBack`, plus warnings), the bodies after the last good step (`BodySet` = `BodyId -> Arc<Shape>`), `RebuildStats`
   (which steps were executed, how many came from the cache), `is_cancelled()`. `document_states()` gives the states to

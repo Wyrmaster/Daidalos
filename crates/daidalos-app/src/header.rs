@@ -65,8 +65,17 @@ fn view_menu_button() -> gtk::MenuButton {
   button
 }
 
+fn create_menu_button(menu: &gio::Menu) -> gtk::MenuButton {
+  let button = gtk::MenuButton::new();
+  button.set_icon_name("list-add-symbolic");
+  button.set_tooltip_text(Some("Create"));
+  button.update_property(&[gtk::accessible::Property::Label("Create")]);
+  button.set_menu_model(Some(menu));
+  button
+}
+
 /// Builds the header bar. Buttons only reference actions (`win.*`, `app.*`), the window defines them.
-pub fn build(app: &adw::Application) -> adw::HeaderBar {
+pub fn build(app: &adw::Application, create: &gio::Menu) -> adw::HeaderBar {
   let header = adw::HeaderBar::new();
   header.set_title_widget(Some(&adw::WindowTitle::new(crate::about::APP_NAME, "")));
 
@@ -96,6 +105,7 @@ pub fn build(app: &adw::Application) -> adw::HeaderBar {
     "win.toggle-properties",
   ));
   header.pack_end(&view_menu_button());
+  header.pack_end(&create_menu_button(create));
   header.pack_end(&panel_toggle(
     app,
     "daidalos-measure-symbolic",

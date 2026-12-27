@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/io/github/Wyrmaster/Daidalos">
+    <file>icons/scalable/actions/daidalos-extrude-symbolic.svg</file>
     <file>icons/scalable/actions/daidalos-measure-symbolic.svg</file>
   </gresource>
 </gresources>

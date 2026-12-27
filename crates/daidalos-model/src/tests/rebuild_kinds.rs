@@ -194,6 +194,7 @@ fn extrude_to_a_plane_a_face_and_a_body() {
       profiles: vec![ProfileRef { sketch, profile }],
       extent: Extent::ToObject { target },
       symmetric: false,
+      reverse: false,
       operation: Operation::NewBody,
     })
   };

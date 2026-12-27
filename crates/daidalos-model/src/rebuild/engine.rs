@@ -75,6 +75,22 @@ impl Engine {
     }
   }
 
+  /// An engine of its own that starts with this engine's cache (the entries are shared, not copied): the first rebuild
+  /// of a scratch document (a preview) runs only the steps from the one that differs. It never changes this engine.
+  /// When a rebuild holds the cache right now the fork starts empty instead of making the caller wait.
+  pub fn fork(&self) -> Self {
+    let cache = match self.inner.cache.try_lock() {
+      Ok(cache) => cache.clone(),
+      Err(_) => Cache::default(),
+    };
+    Self {
+      inner: Arc::new(Inner {
+        cache: Mutex::new(cache),
+        assets: self.inner.assets.clone(),
+      }),
+    }
+  }
+
   /// Forgets the cache: the next rebuild builds every step. Needed when something the steps read changed that the
   /// document does not show (the embedded files).
   pub fn invalidate(&self) {

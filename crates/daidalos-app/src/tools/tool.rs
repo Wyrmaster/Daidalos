@@ -1,0 +1,593 @@
+//! The tool framework (pure, no GTK): the `Tool` trait with a state machine per tool, the `ToolHost` a tool talks to,
+//! and the `ToolController` that keeps exactly one tool active, routes events to it, makes Escape cancel and Enter
+//! confirm, and cleans up when a tool ends.
+//!
+//! A tool never touches the session directly: it asks the host for the document, shows its UI through the host, and
+//! changes the document by handing the host a `Command`.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use daidalos_model::document::{Document, StepId};
+use daidalos_model::rebuild::Model;
+
+use super::command::Command;
+use super::event::{ToolEvent, ToolKey};
+use super::overlay::{OverlayItem, SketchFrame};
+use crate::forms::preview::PreviewBackend;
+use crate::forms::session::FormSession;
+use crate::viewport::controls::ViewportMode;
+use crate::viewport::selection::PickFilter;
+
+/// Where a tool is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolState {
+  /// Made, not started.
+  Idle,
+  /// Started and waiting for input.
+  Active,
+  /// Showing a result that is not committed yet.
+  Previewing,
+  /// Its command was executed: the tool is over.
+  Committed,
+  /// Cancelled without a change: the tool is over.
+  Cancelled,
+}
+
+impl ToolState {
+  /// Whether the tool is over.
+  pub fn is_over(self) -> bool {
+    matches!(self, Self::Committed | Self::Cancelled)
+  }
+}
+
+/// A point the pointer snaps to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SnapPoint {
+  pub world: glam::Vec3,
+  /// What it is (`vertex`), for the marker's tooltip and the hint.
+  pub kind: &'static str,
+}
+
+/// What a tool can ask of the application.
+pub trait ToolHost {
+  /// The document as it is now.
+  fn document(&self) -> Arc<Document>;
+  /// Executes a command on the session (one undo step). The error is the message for the user.
+  fn execute(&mut self, command: Command) -> Result<Option<StepId>, String>;
+  /// Tells the user something went wrong (a toast).
+  fn report_error(&mut self, message: &str);
+  /// The hint line at the bottom of the viewport; empty hides it.
+  fn set_hint(&mut self, text: &str);
+  fn set_viewport_mode(&mut self, mode: ViewportMode);
+  /// Restricts what a click picks; `None` gives back the filter the user had.
+  fn set_pick_filter(&mut self, filter: Option<PickFilter>);
+  /// Shows a form in the properties panel.
+  fn present_form(&mut self, form: Rc<FormSession>);
+  fn close_form(&mut self);
+  /// Shows a preview model instead of the real one; `None` shows the real model again.
+  fn show_preview(&mut self, model: Option<Arc<Model>>);
+  /// How preview rebuilds are made.
+  fn preview_backend(&self) -> Rc<dyn PreviewBackend>;
+  /// The point near the pointer (viewport pixels) that a drawing tool should snap to, if there is one.
+  fn snap(&self, at: glam::Vec2) -> Option<SnapPoint>;
+}
+
+/// A tool: a state machine that reacts to events and the clock and changes the document through commands.
+pub trait Tool {
+  fn id(&self) -> &'static str;
+  fn state(&self) -> ToolState;
+  /// What to do next, for the hint line.
+  fn hint(&self) -> String;
+  /// What the left button does while the tool is active.
+  fn mode(&self) -> ViewportMode {
+    ViewportMode::Tool
+  }
+  /// The selection filter the tool wants.
+  fn pick_filter(&self) -> Option<PickFilter> {
+    None
+  }
+  /// The pointer shape, a CSS cursor name.
+  fn cursor(&self) -> &'static str {
+    "default"
+  }
+  /// What the tool draws over the viewport.
+  fn overlay(&self) -> Vec<OverlayItem> {
+    Vec::new()
+  }
+  /// The sketch plane pointer events are also given in.
+  fn sketch_frame(&self) -> Option<SketchFrame> {
+    None
+  }
+  fn activate(&mut self, host: &mut dyn ToolHost);
+  /// Handles an event; false when the tool has no use for it (the controller then applies Escape and Enter).
+  fn event(&mut self, event: &ToolEvent, host: &mut dyn ToolHost) -> bool;
+  /// The clock: `now` in milliseconds (debounce of previews).
+  fn tick(&mut self, now: u64, host: &mut dyn ToolHost);
+  /// Enter: commit what the tool has.
+  fn confirm(&mut self, host: &mut dyn ToolHost);
+  /// Ends the tool without a change and cleans up (also when another tool is chosen).
+  fn cancel(&mut self, host: &mut dyn ToolHost);
+}
+
+/// What the controller has set on the host for the tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Applied {
+  mode: ViewportMode,
+  filter: Option<PickFilter>,
+}
+
+/// Keeps one tool active.
+#[derive(Default)]
+pub struct ToolController {
+  tool: Option<Box<dyn Tool>>,
+  applied: Option<Applied>,
+  hint: String,
+  last_end: Option<(&'static str, ToolState)>,
+}
+
+impl ToolController {
+  pub fn new() -> Self {
+    Self::default()
+  }
+
+  pub fn active_id(&self) -> Option<&'static str> {
+    self.tool.as_ref().map(|tool| tool.id())
+  }
+
+  #[cfg(test)]
+  pub fn state(&self) -> Option<ToolState> {
+    self.tool.as_ref().map(|tool| tool.state())
+  }
+
+  /// How the last tool ended.
+  pub fn last_end(&self) -> Option<(&'static str, ToolState)> {
+    self.last_end
+  }
+
+  pub fn overlay(&self) -> Vec<OverlayItem> {
+    self.tool.as_ref().map(|tool| tool.overlay()).unwrap_or_default()
+  }
+
+  pub fn cursor(&self) -> &'static str {
+    self.tool.as_ref().map_or("default", |tool| tool.cursor())
+  }
+
+  pub fn sketch_frame(&self) -> Option<SketchFrame> {
+    self.tool.as_ref().and_then(|tool| tool.sketch_frame())
+  }
+
+  /// Starts `tool`; a tool that is active is asked to cancel first.
+  pub fn start(&mut self, mut tool: Box<dyn Tool>, host: &mut dyn ToolHost) {
+    self.cancel(host);
+    tool.activate(host);
+    self.tool = Some(tool);
+    self.last_end = None;
+    self.sync(host);
+  }
+
+  /// Cancels the active tool, if any.
+  pub fn cancel(&mut self, host: &mut dyn ToolHost) {
+    if let Some(tool) = self.tool.as_mut() {
+      tool.cancel(host);
+    }
+    self.sync(host);
+  }
+
+  /// Routes an event: to the tool first, then Escape cancels and Enter confirms what it did not take.
+  pub fn event(&mut self, event: &ToolEvent, host: &mut dyn ToolHost) {
+    let Some(tool) = self.tool.as_mut() else {
+      return;
+    };
+    if !tool.event(event, host) {
+      match event {
+        ToolEvent::Key {
+          key: ToolKey::Escape, ..
+        } => tool.cancel(host),
+        ToolEvent::Key {
+          key: ToolKey::Enter, ..
+        } => tool.confirm(host),
+        _ => {}
+      }
+    }
+    self.sync(host);
+  }
+
+  pub fn tick(&mut self, now: u64, host: &mut dyn ToolHost) {
+    if let Some(tool) = self.tool.as_mut() {
+      tool.tick(now, host);
+    }
+    self.sync(host);
+  }
+
+  /// Brings the host in line with the tool: viewport mode, filter, hint; ends a tool that is over.
+  fn sync(&mut self, host: &mut dyn ToolHost) {
+    if self.tool.as_ref().is_some_and(|tool| tool.state().is_over()) {
+      self.finish(host);
+      return;
+    }
+    let Some(tool) = self.tool.as_ref() else {
+      return;
+    };
+    let wanted = Applied {
+      mode: tool.mode(),
+      filter: tool.pick_filter(),
+    };
+    if self.applied != Some(wanted) {
+      host.set_viewport_mode(wanted.mode);
+      if self.applied.map(|applied| applied.filter) != Some(wanted.filter) {
+        host.set_pick_filter(wanted.filter);
+      }
+      self.applied = Some(wanted);
+    }
+    let hint = tool.hint();
+    if hint != self.hint {
+      host.set_hint(&hint);
+      self.hint = hint;
+    }
+  }
+
+  fn finish(&mut self, host: &mut dyn ToolHost) {
+    if let Some(tool) = self.tool.take() {
+      self.last_end = Some((tool.id(), tool.state()));
+    }
+    host.set_viewport_mode(ViewportMode::Select);
+    host.set_pick_filter(None);
+    host.set_hint("");
+    self.applied = None;
+    self.hint.clear();
+  }
+}
+
+#[cfg(test)]
+pub mod fake {
+  //! A host that records what the tools ask for, for the tests of the tools and the controller.
+
+  use super::*;
+  use crate::forms::preview::{PreviewJob, PreviewResult};
+
+  /// A backend whose jobs finish when the test says so.
+  #[derive(Default)]
+  pub struct FakeBackend {
+    pub started: std::cell::RefCell<Vec<Rc<std::cell::Cell<FakeJobState>>>>,
+  }
+
+  #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+  pub enum FakeJobState {
+    #[default]
+    Running,
+    Finished,
+    Cancelled,
+  }
+
+  struct FakeJob(Rc<std::cell::Cell<FakeJobState>>);
+
+  impl PreviewJob for FakeJob {
+    fn poll(&mut self) -> Option<PreviewResult> {
+      (self.0.get() == FakeJobState::Finished).then_some(PreviewResult {
+        model: None,
+        error: None,
+      })
+    }
+
+    fn cancel(&mut self) {
+      self.0.set(FakeJobState::Cancelled);
+    }
+  }
+
+  impl PreviewBackend for FakeBackend {
+    fn start(&self, _: Arc<Document>, _: StepId) -> Box<dyn PreviewJob> {
+      let state = Rc::new(std::cell::Cell::new(FakeJobState::Running));
+      self.started.borrow_mut().push(Rc::clone(&state));
+      Box::new(FakeJob(state))
+    }
+  }
+
+  pub struct FakeHost {
+    pub document: Arc<Document>,
+    /// When set, commands run on this session and `document()` reads from it.
+    pub session: Option<Rc<crate::session::Session>>,
+    pub backend: Rc<FakeBackend>,
+    /// A real backend for the tests that need a preview model.
+    pub backend_override: Option<Rc<dyn PreviewBackend>>,
+    pub commands: Vec<String>,
+    pub errors: Vec<String>,
+    pub hints: Vec<String>,
+    pub modes: Vec<ViewportMode>,
+    pub filters: Vec<Option<PickFilter>>,
+    pub form: Option<Rc<FormSession>>,
+    pub shown: Vec<bool>,
+    pub fail_commands: bool,
+  }
+
+  impl FakeHost {
+    pub fn new(document: Document) -> Self {
+      Self {
+        document: Arc::new(document),
+        session: None,
+        backend: Rc::default(),
+        backend_override: None,
+        commands: Vec::new(),
+        errors: Vec::new(),
+        hints: Vec::new(),
+        modes: Vec::new(),
+        filters: Vec::new(),
+        form: None,
+        shown: Vec::new(),
+        fail_commands: false,
+      }
+    }
+  }
+
+  impl ToolHost for FakeHost {
+    fn document(&self) -> Arc<Document> {
+      self
+        .session
+        .as_ref()
+        .map_or_else(|| Arc::clone(&self.document), |session| session.document())
+    }
+
+    fn execute(&mut self, command: Command) -> Result<Option<StepId>, String> {
+      self.commands.push(command.label().to_string());
+      if self.fail_commands {
+        return Err("refused".into());
+      }
+      if let Some(session) = &self.session {
+        return command.execute(session).map_err(|error| error.0);
+      }
+      let mut document = Document::clone(&self.document);
+      let id = command.run_on(&mut document).map_err(|error| error.0)?;
+      self.document = Arc::new(document);
+      Ok(id)
+    }
+
+    fn report_error(&mut self, message: &str) {
+      self.errors.push(message.to_string());
+    }
+
+    fn set_hint(&mut self, text: &str) {
+      self.hints.push(text.to_string());
+    }
+
+    fn set_viewport_mode(&mut self, mode: ViewportMode) {
+      self.modes.push(mode);
+    }
+
+    fn set_pick_filter(&mut self, filter: Option<PickFilter>) {
+      self.filters.push(filter);
+    }
+
+    fn present_form(&mut self, form: Rc<FormSession>) {
+      self.form = Some(form);
+    }
+
+    fn close_form(&mut self) {
+      self.form = None;
+    }
+
+    fn show_preview(&mut self, model: Option<Arc<Model>>) {
+      self.shown.push(model.is_some());
+    }
+
+    fn snap(&self, _: glam::Vec2) -> Option<SnapPoint> {
+      None
+    }
+
+    fn preview_backend(&self) -> Rc<dyn PreviewBackend> {
+      self
+        .backend_override
+        .clone()
+        .unwrap_or_else(|| Rc::clone(&self.backend) as Rc<dyn PreviewBackend>)
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::fake::FakeHost;
+  use super::*;
+  use crate::tools::event::{Modifiers, PointerPhase};
+  use glam::Vec2;
+
+  /// A tool with two clicks: the first starts, the second commits. Escape in the middle steps back before it cancels.
+  struct TwoClicks {
+    state: ToolState,
+    first: Option<Vec2>,
+    log: Rc<std::cell::RefCell<Vec<&'static str>>>,
+  }
+
+  impl TwoClicks {
+    fn new(log: &Rc<std::cell::RefCell<Vec<&'static str>>>) -> Box<Self> {
+      Box::new(Self {
+        state: ToolState::Idle,
+        first: None,
+        log: Rc::clone(log),
+      })
+    }
+  }
+
+  impl Tool for TwoClicks {
+    fn id(&self) -> &'static str {
+      "two-clicks"
+    }
+
+    fn state(&self) -> ToolState {
+      self.state
+    }
+
+    fn hint(&self) -> String {
+      if self.first.is_some() {
+        "Pick the end".into()
+      } else {
+        "Pick the start".into()
+      }
+    }
+
+    fn pick_filter(&self) -> Option<PickFilter> {
+      Some(PickFilter::Faces)
+    }
+
+    fn activate(&mut self, _: &mut dyn ToolHost) {
+      self.state = ToolState::Active;
+      self.log.borrow_mut().push("activate");
+    }
+
+    fn event(&mut self, event: &ToolEvent, host: &mut dyn ToolHost) -> bool {
+      match event {
+        ToolEvent::Pointer {
+          phase: PointerPhase::Press,
+          at,
+          ..
+        } => {
+          self.click(*at, host);
+          true
+        }
+        ToolEvent::Key {
+          key: ToolKey::Escape, ..
+        } if self.first.take().is_some() => {
+          self.state = ToolState::Active;
+          true
+        }
+        _ => false,
+      }
+    }
+
+    fn tick(&mut self, _: u64, _: &mut dyn ToolHost) {}
+
+    fn confirm(&mut self, _: &mut dyn ToolHost) {
+      self.log.borrow_mut().push("confirm");
+    }
+
+    fn cancel(&mut self, _: &mut dyn ToolHost) {
+      self.state = ToolState::Cancelled;
+      self.log.borrow_mut().push("cancel");
+    }
+  }
+
+  impl TwoClicks {
+    fn click(&mut self, at: Vec2, host: &mut dyn ToolHost) {
+      match self.first {
+        None => {
+          self.first = Some(at);
+          self.state = ToolState::Previewing;
+        }
+        Some(_) => {
+          let result = host.execute(Command::new("Two clicks", |_| Ok(None)));
+          match result {
+            Ok(_) => self.state = ToolState::Committed,
+            Err(message) => host.report_error(&message),
+          }
+        }
+      }
+    }
+  }
+
+  fn press(x: f32) -> ToolEvent {
+    ToolEvent::Pointer {
+      phase: PointerPhase::Press,
+      button: 1,
+      clicks: 1,
+      at: Vec2::new(x, 0.0),
+      sketch: None,
+      dragged: false,
+      modifiers: Modifiers::default(),
+    }
+  }
+
+  fn key(key: ToolKey) -> ToolEvent {
+    ToolEvent::Key {
+      key,
+      modifiers: Modifiers::default(),
+    }
+  }
+
+  fn setup() -> (ToolController, FakeHost, Rc<std::cell::RefCell<Vec<&'static str>>>) {
+    let log = Rc::default();
+    (ToolController::new(), FakeHost::new(Document::new()), log)
+  }
+
+  #[test]
+  fn starting_a_tool_takes_the_left_button_sets_the_filter_and_shows_the_hint() {
+    let (mut controller, mut host, log) = setup();
+    controller.start(TwoClicks::new(&log), &mut host);
+    assert_eq!(controller.active_id(), Some("two-clicks"));
+    assert_eq!(controller.state(), Some(ToolState::Active));
+    assert_eq!(host.modes, vec![ViewportMode::Tool]);
+    assert_eq!(host.filters, vec![Some(PickFilter::Faces)]);
+    assert_eq!(host.hints, vec!["Pick the start"]);
+    assert_eq!(controller.cursor(), "default");
+  }
+
+  #[test]
+  fn the_state_machine_follows_the_clicks_and_ends_with_a_commit() {
+    let (mut controller, mut host, log) = setup();
+    controller.start(TwoClicks::new(&log), &mut host);
+    controller.event(&press(1.0), &mut host);
+    assert_eq!(controller.state(), Some(ToolState::Previewing));
+    assert_eq!(host.hints.last().map(String::as_str), Some("Pick the end"));
+    controller.event(&press(2.0), &mut host);
+    assert_eq!(controller.active_id(), None);
+    assert_eq!(controller.last_end(), Some(("two-clicks", ToolState::Committed)));
+    assert_eq!(host.commands, vec!["Two clicks"]);
+    assert_eq!(host.modes.last(), Some(&ViewportMode::Select));
+    assert_eq!(host.filters.last(), Some(&None));
+    assert_eq!(host.hints.last().map(String::as_str), Some(""));
+  }
+
+  #[test]
+  fn escape_goes_to_the_tool_first_and_cancels_when_it_has_no_use_for_it() {
+    let (mut controller, mut host, log) = setup();
+    controller.start(TwoClicks::new(&log), &mut host);
+    controller.event(&press(1.0), &mut host);
+    controller.event(&key(ToolKey::Escape), &mut host);
+    assert_eq!(
+      controller.state(),
+      Some(ToolState::Active),
+      "the first Escape steps back"
+    );
+    controller.event(&key(ToolKey::Escape), &mut host);
+    assert_eq!(controller.last_end(), Some(("two-clicks", ToolState::Cancelled)));
+    assert!(host.commands.is_empty());
+  }
+
+  #[test]
+  fn enter_confirms_what_the_tool_did_not_take() {
+    let (mut controller, mut host, log) = setup();
+    controller.start(TwoClicks::new(&log), &mut host);
+    controller.event(&key(ToolKey::Enter), &mut host);
+    assert_eq!(log.borrow().as_slice(), ["activate", "confirm"]);
+  }
+
+  #[test]
+  fn only_one_tool_is_active_and_switching_cancels_the_old_one_cleanly() {
+    let (mut controller, mut host, log) = setup();
+    controller.start(TwoClicks::new(&log), &mut host);
+    controller.event(&press(1.0), &mut host);
+    controller.start(TwoClicks::new(&log), &mut host);
+    assert_eq!(log.borrow().as_slice(), ["activate", "cancel", "activate"]);
+    assert_eq!(controller.state(), Some(ToolState::Active));
+    assert_eq!(host.hints.last().map(String::as_str), Some("Pick the start"));
+    assert!(host.commands.is_empty());
+  }
+
+  #[test]
+  fn a_failing_command_reports_the_error_and_the_tool_stays_active() {
+    let (mut controller, mut host, log) = setup();
+    host.fail_commands = true;
+    controller.start(TwoClicks::new(&log), &mut host);
+    controller.event(&press(1.0), &mut host);
+    controller.event(&press(2.0), &mut host);
+    assert_eq!(host.errors, vec!["refused"]);
+    assert_eq!(controller.state(), Some(ToolState::Previewing));
+  }
+
+  #[test]
+  fn events_without_a_tool_are_ignored() {
+    let (mut controller, mut host, _) = setup();
+    controller.event(&key(ToolKey::Escape), &mut host);
+    controller.tick(10, &mut host);
+    controller.cancel(&mut host);
+    assert_eq!(controller.active_id(), None);
+    assert!(host.modes.is_empty());
+  }
+}

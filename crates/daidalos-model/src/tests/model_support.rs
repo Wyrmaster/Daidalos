@@ -69,6 +69,7 @@ pub fn extrude_of(sketch: StepId, profile: u64, distance: &str, operation: Opera
       distance: expr(distance),
     },
     symmetric: false,
+    reverse: false,
     operation,
   })
 }

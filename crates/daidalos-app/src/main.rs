@@ -5,6 +5,7 @@ mod app;
 mod bench;
 mod bench_report;
 mod browser;
+mod forms;
 mod header;
 mod measure;
 mod panels;
@@ -16,7 +17,9 @@ mod smoke;
 mod smoke_gl;
 mod smoke_panels;
 mod smoke_pick;
+mod smoke_tools;
 mod style;
+mod tools;
 mod viewport;
 mod window;
 

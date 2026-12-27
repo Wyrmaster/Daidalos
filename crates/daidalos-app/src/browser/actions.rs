@@ -88,6 +88,7 @@ impl Browser {
     let edit = gio::Menu::new();
     menu_item(&edit, "_Rename", "rename");
     menu.append_section(None, &edit);
+    self.append_edit_feature(&menu, key);
     if key.has_eye() {
       let show = gio::Menu::new();
       menu_item(&show, "Show _Only", "show-only");
@@ -107,6 +108,21 @@ impl Browser {
     menu_item(&delete, "_Delete\u{2026}", "delete");
     menu.append_section(None, &delete);
     menu
+  }
+
+  /// "Edit Feature" for a row whose step has a dialog (the body of an extrusion, for now).
+  fn append_edit_feature(&self, menu: &gio::Menu, key: &RowKey) {
+    let Some(step) = self.session.suppress_target(key) else {
+      return;
+    };
+    if !self.editable.borrow().as_ref().is_some_and(|editable| editable(step)) {
+      return;
+    }
+    let section = gio::Menu::new();
+    let item = gio::MenuItem::new(Some("_Edit Feature\u{2026}"), None);
+    item.set_action_and_target_value(Some("win.edit-step"), Some(&step.0.to_variant()));
+    section.append_item(&item);
+    menu.append_section(None, &section);
   }
 
   /// Opens the context menu of `key` at (`x`, `y`) in `row`.

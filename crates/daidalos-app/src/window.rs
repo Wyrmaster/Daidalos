@@ -5,6 +5,8 @@ use crate::measure::tool::MeasureTool;
 use crate::properties::PropertiesPanel;
 use crate::session::{Session, drive};
 use crate::settings::{LayoutStore, MeshPreset, WindowLayout};
+use crate::tools::builtin;
+use crate::tools::ui::{Parts, ToolsUi, create_menu};
 use crate::viewport::actions;
 use crate::viewport::widget::Viewport;
 use crate::{header, panels, style};
@@ -93,6 +95,8 @@ pub struct Shell {
   pub browser_panel: Rc<Browser>,
   pub properties_panel: Rc<PropertiesPanel>,
   pub measure: Rc<MeasureTool>,
+  /// The tools (feature dialogs now; sketch tools later) and their UI.
+  pub tools: Rc<ToolsUi>,
   /// Keeps the panel colour provider alive (the style manager callbacks only hold it weakly).
   pub _panel_style: Rc<panels::PanelStyle>,
   pub keeper: Rc<LayoutKeeper>,
@@ -306,12 +310,15 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   browser.set_sidebar(Some(&browser_panel.widget));
   browser.set_content(Some(&properties));
 
-  let header = header::build(app);
+  let registry = builtin::registry();
+  let header = header::build(app, &create_menu(&registry));
   show_unsaved_changes(&header, &session);
   let toolbar = adw::ToolbarView::new();
   toolbar.add_top_bar(&header);
   toolbar.add_bottom_bar(&panels::timeline_bar(&session));
   toolbar.set_content(Some(&browser));
+  let toasts = adw::ToastOverlay::new();
+  toasts.set_child(Some(&toolbar));
 
   let window = adw::ApplicationWindow::builder()
     .application(app)
@@ -319,12 +326,26 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     .default_width(layout.width)
     .default_height(layout.height)
     .maximized(layout.maximized)
-    .content(&toolbar)
+    .content(&toasts)
     .build();
   collapse_below(&window, COLLAPSE_PROPERTIES_BELOW, &[&properties]);
   collapse_below(&window, COLLAPSE_BROWSER_BELOW, &[&browser, &properties]);
   add_file_actions(&window, &session);
   add_measure_action(&window, &measure);
+  let tools = ToolsUi::install(
+    app,
+    registry,
+    &Parts {
+      window: &window,
+      session: &session,
+      viewport: &viewport,
+      properties: &properties_panel,
+      properties_split: &properties,
+      toasts: &toasts,
+    },
+  );
+  let editor = Rc::downgrade(&tools);
+  browser_panel.set_editable(move |step| editor.upgrade().is_some_and(|tools| tools.can_edit(step)));
   actions::install(&window, &viewport);
   add_panel_action(&window, &browser, &keeper, BROWSER);
   add_panel_action(&window, &properties, &keeper, PROPERTIES);
@@ -345,6 +366,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     browser_panel,
     properties_panel,
     measure,
+    tools,
     _panel_style: panel_style,
     keeper,
   }

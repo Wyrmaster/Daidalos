@@ -78,7 +78,7 @@ pub fn extrude(cx: &mut Exec, step: &ExtrudeStep) -> StepResult<()> {
     let face = profile_face(cx, profile)?;
     let plane = profile_plane(cx, profile)?;
     let params = ExtrudeParams {
-      extent: extent(cx, &step.extent, &plane, &face)?,
+      extent: reversed(extent(cx, &step.extent, &plane, &face)?, step.reverse),
       symmetric: step.symmetric,
     };
     tools.push(cx.kernel.extrude(&face, &params, BodyOperation::NewBody, None)?);
@@ -88,6 +88,14 @@ pub fn extrude(cx: &mut Exec, step: &ExtrudeStep) -> StepResult<()> {
   }
   let tool = fuse(cx, tools)?;
   finish(cx, tool, &step.operation)
+}
+
+/// A distance goes against the profile normal when the step is reversed.
+fn reversed(extent: KernelExtent, reverse: bool) -> KernelExtent {
+  match extent {
+    KernelExtent::Distance(distance) if reverse => KernelExtent::Distance(-distance),
+    other => other,
+  }
 }
 
 fn extent(cx: &Exec, extent: &Extent, plane: &Plane, face: &Shape) -> StepResult<KernelExtent> {

@@ -1,7 +1,7 @@
 //! Smoke mode (`--smoke`): drives the real window for about two seconds, checks the layout
 //! actions, light/dark switching, the about dialog and the breakpoints, prints a report and exits.
 
-use crate::{about, smoke_gl, smoke_panels, style, window::Shell};
+use crate::{about, smoke_gl, smoke_panels, smoke_tools, style, window::Shell};
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
 use gtk::glib;
@@ -236,6 +236,7 @@ async fn sequence(shell: &Rc<Shell>, report: &Report) {
   force_scheme(adw::ColorScheme::Default);
   smoke_gl::run(shell, report).await;
   smoke_panels::run(shell, report).await;
+  smoke_tools::run(shell, report).await;
   shell.window.unmaximize();
   shell.window.set_default_size(640, 500);
   sleep(500).await;

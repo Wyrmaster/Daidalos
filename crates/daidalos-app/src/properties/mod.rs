@@ -5,7 +5,7 @@
 pub mod data;
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,6 +22,8 @@ use crate::session::Session;
 use crate::viewport::selection::SelectionStore;
 use crate::viewport::widget::Viewport;
 
+/// The name of the stack page of a form.
+const FORM_PAGE: &str = "form";
 /// The most calculated bodies kept.
 const CACHE_LIMIT: usize = 64;
 
@@ -39,6 +41,8 @@ pub struct PropertiesPanel {
   viewport: Rc<Viewport>,
   cache: RefCell<HashMap<(BodyId, usize), Cached>>,
   shown: RefCell<Option<Properties>>,
+  /// A form (a feature dialog) is shown instead of the details.
+  form_open: Cell<bool>,
 }
 
 fn empty_page() -> gtk::Widget {
@@ -159,6 +163,7 @@ impl PropertiesPanel {
       viewport: Rc::clone(viewport),
       cache: RefCell::default(),
       shown: RefCell::default(),
+      form_open: Cell::new(false),
     });
     panel.connect();
     panel.refresh();
@@ -226,11 +231,51 @@ impl PropertiesPanel {
         for section in &properties.sections {
           self.content.append(&section_widget(section));
         }
-        self.widget.set_visible_child_name("details");
+        self.show_page("details");
       }
-      None => self.widget.set_visible_child_name("empty"),
+      None => self.show_page("empty"),
     }
     *self.shown.borrow_mut() = properties;
+  }
+
+  /// Switches the page unless a form is open (the form keeps the panel until it is closed).
+  fn show_page(&self, name: &str) {
+    if !self.form_open.get() {
+      self.widget.set_visible_child_name(name);
+    }
+  }
+
+  /// Shows a form (a feature dialog) in the panel instead of the details of the selection.
+  pub fn show_form(&self, form: &impl IsA<gtk::Widget>) {
+    self.close_form();
+    let scrolled = gtk::ScrolledWindow::builder()
+      .hscrollbar_policy(gtk::PolicyType::Never)
+      .child(form)
+      .build();
+    scrolled.add_css_class("daidalos-sidebar");
+    self.widget.add_named(&scrolled, Some(FORM_PAGE));
+    self.form_open.set(true);
+    self.widget.set_visible_child_name(FORM_PAGE);
+  }
+
+  /// Removes the form and shows the details again.
+  pub fn close_form(&self) {
+    if let Some(page) = self.widget.child_by_name(FORM_PAGE) {
+      self.widget.remove(&page);
+    }
+    if self.form_open.replace(false) {
+      let name = if self.shown.borrow().is_some() {
+        "details"
+      } else {
+        "empty"
+      };
+      self.widget.set_visible_child_name(name);
+    }
+  }
+
+  /// Whether a form is shown (for the smoke run).
+  pub fn has_form(&self) -> bool {
+    self.form_open.get()
   }
 
   // ----- the numbers of bodies -----

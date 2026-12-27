@@ -22,6 +22,9 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `properties/` | The properties panel (T-32): `data.rs` (pure descriptions), `mod.rs` (widgets, kernel numbers off the UI thread, cache per shape) |
 | `measure/` | The measure tool (T-32): pure `geom.rs`, `shape.rs`, `report.rs`, `format.rs`; `extract.rs` (selection to shapes, kernel distance of two bodies); `tool.rs` (card and overlay line) |
 | `smoke_panels.rs` | The panels part of the smoke run (T-32): browser, properties, measure, session checks and screenshots of the whole window |
+| `tools/` | The tool framework (T-34): `Tool`, `ToolHost`, `ToolController` (`tool.rs`), events, overlay primitives, `Command`, registry and the built-in tools, `FeatureTool`; GTK side `ui.rs`, `host.rs`, `paint.rs` |
+| `forms/` | Feature dialogs (T-34): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows), `extrude.rs` (the first dialog) |
+| `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema |
 
@@ -42,7 +45,7 @@ dirty) when they differ (`Change::States`), then `Change::Model` tells everyone.
 run after the change with no borrow held, so they may read the session and edit again. `Change`: `Document` (edit, undo,
 redo, load), `States`, `Model`, `View`, `Rebuild` (started, progress, ended). The progress and a Cancel button are in the
 bottom bar; the window subtitle says "Unsaved changes" while the history is dirty. `drive::feed_viewport` shows each model
-in the viewport; `--demo bracket|block` loads a built demo (with its engine, so the first edit rebuilds from where
+in the viewport; `--demo bracket|block|heavy|sketch` loads a built demo (with its engine, so the first edit rebuilds from where
 something changed). `Session::load_document` (opening a project, T-42) exists for tests until then. The GTK-free core has
 unit tests (`session/tests.rs`) that run rebuilds with `poll`.
 
@@ -122,6 +125,103 @@ line between the closest points is drawn by a `GtkDrawingArea` over the viewport
 only when the closest points moved on screen) with the distance on a pill next to it. A newer selection stops a running
 comparison (`measure_selection` asks a cancel callback between pieces). The pure parts (`geom`, `shape`, `report`, `format`) have unit
 tests against analytic values; `extract` tests run on the kernel's demo bodies.
+
+## Tools and feature dialogs (T-34)
+
+**Tool framework** (`tools/`, the core has no GTK and is unit tested). A `Tool` is a state machine (`ToolState`: Idle, Active,
+Previewing, Committed, Cancelled) that gets events (`ToolEvent`: pointer press/move/release in viewport pixels and, when the
+tool has a `SketchFrame`, in sketch coordinates; keys; selection changes) and the clock (`tick(now_ms)`), and answers with
+a hint text, a cursor name (a CSS cursor name), a `ViewportMode` (a sketch tool returns `Tool`, which takes the left button
+from the camera; the default of a feature dialog is `Select`), a pick filter, a sketch plane and overlay items. It talks to
+the application only through `ToolHost` (document, `execute(Command)`, `report_error`, hint, viewport mode and filter,
+`present_form`, `show_preview`, the preview backend). `ToolController` keeps one tool active: `start` cancels the old one
+first, `event` gives the tool the event first and applies Escape (cancel) and Enter (confirm) to what it did not take, a tool
+that is over (Committed or Cancelled) is dropped and the viewport mode, filter and hint are restored. `tools/tool.rs::fake`
+has a `FakeHost` for tests.
+
+**Commands** (`command.rs`). A tool changes the document with `Command::new(label, |document| ..)` (the closure may change
+as much as it likes and returns the step it made). `execute` runs it through `Session::edit`: one undo entry, atomic (the
+history edits a copy), a rebuild follows. This is the "group" of a multi-edit command: several changes in one closure are
+one undo step, so no separate history group is needed. A failing command shows an error toast (`adw::ToastOverlay`,
+`AppHost::report_error`) and leaves the document and history unchanged. After a command the rebuild runs; AC-4.10:
+`FailureWatcher` (`failure.rs`) waits for the first model that includes the step and, when the kernel refused it, shows a
+toast with the step's name and the kernel's message; the step stays in the timeline with its error and the model before it
+stays usable.
+
+**Overlay** (`overlay.rs`, `paint.rs`). `OverlayItem`: `Polyline`, `Point`, `Label`, anchored by `Anchor::World`,
+`Anchor::Sketch { frame, u, v }` or `Anchor::Screen`; painted with cairo on a `GtkDrawingArea` over the viewport, projected
+with `Viewport::project`, redrawn every frame while there is something to draw. The Extrude dialog draws an arrow along the
+sketch normal with the distance on a label.
+
+**Registry** (`registry.rs`, `builtin.rs`). A `ToolDef` has an id, label, symbolic icon, an accelerator (every one carries a
+modifier because plain keys belong to text fields; Extrude is Ctrl+Shift+E), a menu section, an `enabled(&Snapshot)`
+predicate (Extrude needs a sketch with a closed profile), `create` and an optional `edit(kind, step)` for tools that own
+steps. `ToolsUi::install` makes one `win.tool-<id>` action per def (enabled as the predicate says, refreshed on every
+document change), the accelerators, the **Create** menu in the header (a `list-add` button with one section per
+`section`) and `win.edit-step` (u64 step id; the browser's context menu offers "Edit Feature..." on a body made by a step
+that has a dialog). The hint line is a label at the bottom of the viewport; pointer, key and selection controllers feed the
+active tool (Escape and Enter are captured before the viewport's own handling).
+
+**Adding a tool**: implement `Tool`, add a `ToolDef` in `builtin::registry()`, add a symbolic icon to `data/icons` and
+`data/daidalos.gresource.xml`. **Adding a feature dialog**: implement `StepEditor` (`forms/editor.rs`: the field list,
+`defaults`, `load` for editing, `build` to a `StepKind`, `add`/`replace` when the default `add_step`/`edit_step` is not
+enough, optional `candidates` and `overlay`), then register `FeatureTool::create(id, Rc::new(MyEditor))` and
+`FeatureTool::edit(..)`. `forms/extrude.rs` is the template.
+
+**Forms** (`forms/`). A form shows in the properties panel (`PropertiesPanel::show_form`) as an `AdwPreferencesGroup`
+(`widgets.rs`): `FieldKind::Expression` (an `AdwEntryRow` that shows the evaluated value with its unit at the end and an
+inline error under it; `expr.rs::check_expression` uses the model's parser and evaluator, so `10 mm`, `width / 2` and
+parameter names work and a syntax error, an unknown name or a dimension error is shown with its position), `Bool`
+(`AdwSwitchRow`), `Choice` (`AdwComboRow`) and `Reference` (an `AdwActionRow` with a list button for candidates, a "Select"
+toggle that takes face, edge or body picks from the viewport selection through `Viewport::reference_for` and sets the pick
+filter meanwhile, and removable chips). A profile can only be chosen from the list until sketches are drawn in the viewport
+(T-35). Escape and Enter work in the fields. `FormSession` is the pure state: values, per-field status, `can_confirm`,
+dirty state, observers, `confirm()` (the `Command`: "Extrude", or "Edit Extrude").
+
+**Live preview** (`forms/preview.rs`). After every edit a rebuild of a scratch copy of the document (the step added or
+replaced exactly as the command would) is scheduled 150 ms later (`DEBOUNCE_MS`); a newer edit cancels the running rebuild
+and moves the due time, so a burst of edits makes one rebuild. The rebuild runs on an `Engine` of its own (a new one per
+dialog, with the session's asset store), never on the session's engine, so the committed model's cache, the history and the
+document are untouched until OK; cancel leaves no trace. The engine is `Session::fork_engine()` (`Engine::fork`): it starts with the session engine's cache entries
+(shared `Arc`s, not copied; the asset store is an `Arc` share too), so the first preview runs only the steps from the edited
+one on (tested). If a rebuild holds the cache at that moment the fork starts empty instead of making the UI wait. The result is shown by `Viewport::show_model(preview)` in place of the real model (not translucent);
+a kernel error (self-intersection, zero distance, an earlier failing step) is shown in the dialog and disables OK; closing
+shows the real model again (after OK the viewport keeps the preview until the committed model arrives).
+
+**Extrude dialog** (`forms/extrude.rs`, minimal): profiles (list), distance (expression), flip direction (`ExtrudeStep::reverse`, a
+field of the step, written to the file only when set), symmetric, operation (new body, join, cut, intersect) with a target body. Editing an existing step loads
+its values; the Operation combo is disabled with an explanation while editing (the body record would have to change;
+`StepEditor::locked`), and an extent other than a distance ("through all", "to object") is T-38.
+
+**Guards.** A dialog is made from one document: when the document changes under it (undo, a rename, another edit;
+`FormSession::is_based_on`) the tool is cancelled and a toast says "The document changed; the dialog was closed." The
+dialog's own commit is exempt (the host is borrowed then). Starting another tool or "Edit Feature" over a dialog with
+changes asks "Discard changes?" (`adw::AlertDialog`); starting a tool switches the measure tool off and switching measure on
+cancels the tool. Re-entrancy: `ToolsUi::with` drops an event that arrives while a tool is being driven; Escape and Enter go
+through `EventGate` and run right after the current event, the buttons only set a request on the form that the next
+clock tick takes, so Cancel and Confirm are not lost; observers toast through the overlay kept in `ToolsUi`, never
+through the borrowed host. Escape in a popover (combo list, candidate list) is left to the popover (`focus_in_popover`).
+
+**Decisions.** OK stays disabled while the preview shows a kernel error: a step that fails in the kernel can only be made
+through a race (OK pressed before the preview finished; `FailureWatcher` then toasts, and the step keeps its error). Editing
+an existing step keeps its error visible the same way. "Create anyway" is not offered. The pick filter is a stack in the
+viewport (`push_pick_filter` / `pop_pick_filter`) used by the host and the dialogs' select mode.
+
+**Rule for references picked while a preview is shown (T-38/T-39).** `Viewport::reference_for` refuses while a preview
+model is on screen (`set_previewing`), because a face reference made now would point into the preview model. A dialog that
+needs faces or edges (fillet, hole, shell) must either resolve picks against the *base* document's model (keep the real
+model pickable and draw the preview as an extra overlay body) or not show a preview model while its select mode is on.
+
+**Framework hooks for the next tasks.** Already there: `StepEditor::candidates(kind, values, document)` (lists that depend
+on other fields), `locked`, `validate` (cross-field checks), `FieldDesc::range`, `ToolHost::snap(at)` (hovered vertex now;
+the snap marker is an `OverlayItem::Circle`), pointer events with the click count and `dragged` (`DRAG_THRESHOLD`).
+Requirements recorded in `tasks.md` for T-35, T-36, T-38 and T-39: arc and glyph overlay primitives, `RefKind` and
+`RefValue` for planes, axes, paths and sketches, an ordered list field with add, remove and reorder (sweep, loft), more snap sources.
+
+**Demo and smoke.** `--demo sketch` is one sketch with a 40 x 20 mm rectangle and the parameter `height`, no body: start the
+Extrude dialog with the Create menu or Ctrl+Shift+E. `smoke_tools.rs` runs the dialog through the window's actions on that
+demo (open, edit with a burst of edits, preview body in the scene with the session untouched, inline expression error,
+OK with the analytic volume, undo, Escape, a step the kernel refuses) and writes `tools-extrude-{preview,error}-{dark,light}.png`.
 
 ## Viewport (`src/viewport/`, T-29 and T-30)
 

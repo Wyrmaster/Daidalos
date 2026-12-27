@@ -259,6 +259,9 @@ pub struct ExtrudeStep {
   /// Half to each side.
   #[serde(default)]
   pub symmetric: bool,
+  /// Against the profile normal (the sign of a distance is flipped); written only when set.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub reverse: bool,
   /// What to do with the result.
   pub operation: Operation,
 }

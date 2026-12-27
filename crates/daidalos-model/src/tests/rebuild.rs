@@ -336,3 +336,32 @@ fn hostile_pattern_counts_fail_the_step_without_a_crash() {
     );
   }
 }
+
+#[test]
+fn a_fork_starts_with_the_cache_of_its_parent_and_leaves_the_parent_alone() {
+  let (mut plate, _, hole, _) = finished_plate();
+  let parent = Engine::new();
+  rebuild(&parent, &plate.document);
+  let fork = parent.fork();
+  plate
+    .document
+    .edit_step(hole, |step| {
+      if let crate::document::StepKind::Hole(hole) = &mut step.kind {
+        hole.diameter = expr("5 mm");
+      }
+    })
+    .unwrap();
+  let scratch = rebuild(&fork, &plate.document);
+  assert_eq!(
+    scratch.stats().executed,
+    vec![hole],
+    "the steps before the edit come from the parent's cache"
+  );
+  assert_eq!(scratch.stats().reused, 3);
+  let untouched = rebuild(&parent, &plate.document);
+  assert_eq!(
+    untouched.stats().executed,
+    vec![hole],
+    "the fork's work did not reach the parent"
+  );
+}
