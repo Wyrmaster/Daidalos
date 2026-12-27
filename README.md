@@ -5,19 +5,52 @@ OpenCascade with a GTK4/libadwaita user interface, written in Rust.
 
 Author: Stefan Pichler. License: MIT.
 
+## Install on Fedora
+
+Fedora has no ready-made package yet (an RPM or the Flatpak, T-45, would remove the need for the build tools below).
+Until then Daidalos is built from source and run from the build directory.
+
+1. Build dependencies:
+
+   ```
+   sudo dnf install opencascade-devel cmake gcc-c++ gtk4-devel libadwaita-devel
+   ```
+
+   plus a Rust toolchain of version 1.85 or newer (edition 2024; developed with 1.101), for example from
+   <https://rustup.rs>. GTK 4, libadwaita and libepoxy are normally installed on a Fedora desktop already.
+
+2. Build everything. The workspace has two programs, the application and the STEP worker that reads untrusted STEP
+   files in a separate process, and both must be built:
+
+   ```
+   cargo build --release --workspace
+   ```
+
+3. Start it:
+
+   ```
+   target/release/daidalos
+   ```
+
+   Keep `daidalos-stepworker` in the same directory as `daidalos`; without it STEP import reports an error.
+
+`opencascade-devel` is only needed to build. Fedora's package depends on `opencascade-draw`, which in turn pulls in the
+OpenCASCADE DRAWEXE, Qt6 Designer, Qt6 Linguist and CGNS launchers. They are build-time dependencies of Fedora's own
+package and cannot be removed without removing `opencascade-devel` too (do not use `dnf autoremove` afterwards).
+The built `target/release/daidalos` links OpenCascade's shared libraries (`libTK*.so.7.9`, from the `opencascade-*`
+runtime packages such as `opencascade-foundation`), so keep those installed.
+
 ## Development build
 
-System packages (Fedora):
+System packages (Fedora): see "Install on Fedora" above. Build and run:
 
 ```
-sudo dnf install opencascade-devel cmake gcc-c++ gtk4-devel libadwaita-devel
+cargo build --workspace
+cargo run -p daidalos-app
 ```
 
-Build and run:
-
-```
-cargo run
-```
+(`cargo run` without `-p` does not work, because the workspace has two programs. The STEP worker must have been
+built, which `cargo build --workspace` does.)
 
 Checks (all must be clean):
 
@@ -61,4 +94,4 @@ packaging/debian/build-deb.sh        # writes dist/daidalos_<version>_amd64.deb
 packaging/debian/test-install.sh     # optional: install test in clean debian:trixie and ubuntu:24.04 containers
 ```
 
-Details: `packaging/debian/README.md`. Fedora users build with `cargo` (see above) or use the Flatpak (T-45, later).
+Details: `packaging/debian/README.md`. Fedora users: see "Install on Fedora" above; the Flatpak (T-45) is planned for every distribution.
