@@ -1,5 +1,5 @@
 //! Demo documents for `daidalos --demo <name>`: a document built in code and rebuilt, so the viewport can be used
-//! before file open exists (T-42). Today there is one: `bracket`.
+//! before file open exists (T-42): `bracket`, `block` and `heavy` (the benchmark scene of T-33).
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -18,11 +18,11 @@ use daidalos_model::rebuild::{Engine, Model};
 use daidalos_sketch::{Dimension, Orientation, Position, ProfileOptions, Sketch};
 
 /// Names `--demo` accepts.
-pub const DEMOS: [&str; 2] = ["bracket", "block"];
+pub const DEMOS: [&str; 3] = ["bracket", "block", "heavy"];
 
-type DemoResult<T> = Result<T, String>;
+pub(super) type DemoResult<T> = Result<T, String>;
 
-trait Context<T> {
+pub(super) trait Context<T> {
   fn context(self, what: &str) -> DemoResult<T>;
 }
 
@@ -32,11 +32,11 @@ impl<T, E: Display> Context<T> for Result<T, E> {
   }
 }
 
-fn expr(text: &str) -> DemoResult<Expression> {
+pub(super) fn expr(text: &str) -> DemoResult<Expression> {
   Expression::new(text).ok_or_else(|| format!("demo: bad expression '{text}'"))
 }
 
-fn parameter(name: &str, expression: &str) -> Parameter {
+pub(super) fn parameter(name: &str, expression: &str) -> Parameter {
   Parameter {
     name: name.into(),
     expression: expression.into(),
@@ -77,7 +77,7 @@ fn rectangle(x: f64, y: f64, width: f64, height: f64) -> DemoResult<Sketch> {
 }
 
 /// Adds a rectangle sketch on XY and returns the step and its only profile.
-fn rectangle_step(
+pub(super) fn rectangle_step(
   builder: &mut DocumentBuilder,
   at: (f64, f64),
   size: (f64, f64),
@@ -102,7 +102,7 @@ fn rectangle_step(
   Ok((id, profile))
 }
 
-fn extrude(sketch: StepId, profile: u64, distance: &str, operation: Operation) -> DemoResult<StepKind> {
+pub(super) fn extrude(sketch: StepId, profile: u64, distance: &str, operation: Operation) -> DemoResult<StepKind> {
   Ok(StepKind::Extrude(ExtrudeStep {
     profiles: vec![ProfileRef { sketch, profile }],
     extent: Extent::Distance {
@@ -113,11 +113,11 @@ fn extrude(sketch: StepId, profile: u64, distance: &str, operation: Operation) -
   }))
 }
 
-fn rebuild(engine: &Engine, document: &Document) -> Arc<Model> {
+pub(super) fn rebuild(engine: &Engine, document: &Document) -> Arc<Model> {
   engine.rebuild_blocking(Arc::new(document.clone()), &AtomicBool::new(false), &mut |_| {})
 }
 
-fn built(model: &Model) -> DemoResult<()> {
+pub(super) fn built(model: &Model) -> DemoResult<()> {
   if model.is_complete() {
     Ok(())
   } else {
@@ -141,7 +141,7 @@ fn vertical_edges(model: &Model, body: BodyId, step: StepId) -> DemoResult<Vec<E
 }
 
 /// A reference to the planar face that looks up.
-fn top_face(model: &Model, body: BodyId, step: StepId) -> DemoResult<FaceRef> {
+pub(super) fn top_face(model: &Model, body: BodyId, step: StepId) -> DemoResult<FaceRef> {
   let kernel = Kernel::lock();
   let shape = model.body(body).ok_or("demo: the base body is missing")?;
   let topology = BodyTopology::new(&kernel, shape);
@@ -284,6 +284,7 @@ pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
   match name {
     "bracket" => bracket(),
     "block" => block(),
+    "heavy" => super::demo_heavy::heavy(),
     other => Err(format!("unknown demo '{other}' (available: {})", DEMOS.join(", "))),
   }
 }

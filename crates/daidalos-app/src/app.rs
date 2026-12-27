@@ -1,5 +1,6 @@
 //! Application object: command line, application actions, accelerators and activation.
 
+use crate::bench::{self, BenchOptions};
 use crate::settings::LayoutStore;
 use crate::viewport::actions;
 use crate::{about, shortcuts, smoke, window};
@@ -17,15 +18,45 @@ pub struct Options {
   pub smoke: bool,
   /// `--demo <name>`: show a demo document built in code (see `viewport::demo`).
   pub demo: Option<String>,
+  /// `--bench [--bench-frames <n>] [--bench-json <file>]`: the performance benchmark on the `heavy` demo (T-33).
+  pub bench: Option<BenchOptions>,
   pub rest: Vec<String>,
 }
 
-/// Splits `--smoke` and `--demo <name>` (or `--demo=<name>`) from the arguments. There is deliberately no
+/// Applies one of the `--bench*` options (the value of `--bench-frames` and `--bench-json` is the next argument).
+fn take_bench_option(options: &mut Options, name: &str, args: &mut impl Iterator<Item = String>) {
+  let bench = options.bench.get_or_insert_with(BenchOptions::default);
+  match name {
+    "--bench-frames" => {
+      let frames = args
+        .next()
+        .and_then(|text| text.parse().ok())
+        .filter(|frames| *frames > 0);
+      if frames.is_none() {
+        eprintln!(
+          "daidalos: --bench-frames needs a positive number; using {}",
+          bench::DEFAULT_FRAMES
+        );
+      }
+      bench.frames = frames.unwrap_or(bench::DEFAULT_FRAMES);
+    }
+    "--bench-json" => {
+      bench.json = args.next().map(Into::into);
+      if bench.json.is_none() {
+        eprintln!("daidalos: --bench-json needs a file name; no JSON is written");
+      }
+    }
+    _ => {}
+  }
+}
+
+/// Splits `--smoke`, `--bench` and `--demo <name>` (or `--demo=<name>`) from the arguments. There is deliberately no
 /// environment variable for them.
 pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   let mut options = Options {
     smoke: false,
     demo: None,
+    bench: None,
     rest: Vec::new(),
   };
   let mut args = args.into_iter();
@@ -33,6 +64,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
     match arg.as_str() {
       "--smoke" => options.smoke = true,
       "--demo" => options.demo = args.next(),
+      "--bench" | "--bench-frames" | "--bench-json" => take_bench_option(&mut options, &arg, &mut args),
       _ => match arg.strip_prefix("--demo=") {
         Some(name) => options.demo = Some(name.to_string()),
         None => options.rest.push(arg),
@@ -102,18 +134,28 @@ fn add_app_actions(app: &adw::Application) {
   actions::set_accelerators(app);
 }
 
-fn activate(app: &adw::Application, smoke_run: bool, demo: Option<&str>) {
+/// What this run is for, besides showing a window.
+struct Launch {
+  smoke: bool,
+  bench: Option<BenchOptions>,
+  demo: Option<String>,
+}
+
+fn activate(app: &adw::Application, launch: &Launch) {
   if let Some(window) = app.active_window() {
     window.present();
     return;
   }
-  let store = Rc::new(LayoutStore::open(smoke_run));
+  let store = Rc::new(LayoutStore::open(launch.smoke || launch.bench.is_some()));
   let shell = window::build(app, store);
   shell.window.present();
+  let demo = launch.demo.as_deref().or(launch.bench.as_ref().map(|_| "heavy"));
   if let Some(name) = demo {
     crate::session::drive::load_demo(&shell.session, name);
   }
-  if smoke_run {
+  if let Some(options) = &launch.bench {
+    bench::start(app, shell, options.clone());
+  } else if launch.smoke {
     smoke::start(app, shell);
   }
 }
@@ -124,12 +166,16 @@ pub const EXIT_NO_DISPLAY: u8 = 77;
 /// Runs the application and returns the process exit code.
 pub fn run() -> ExitCode {
   let options = parse_options(std::env::args());
-  if options.smoke && adw::init().is_err() {
-    println!("smoke: SKIPPED (no display)");
+  let scripted = options.smoke || options.bench.is_some();
+  if scripted && adw::init().is_err() {
+    println!(
+      "{}: SKIPPED (no display)",
+      if options.smoke { "smoke" } else { "bench" }
+    );
     return ExitCode::from(EXIT_NO_DISPLAY);
   }
-  // A smoke run must neither forward to a running Daidalos nor be swallowed by one.
-  let flags = if options.smoke {
+  // A smoke or bench run must neither forward to a running Daidalos nor be swallowed by one.
+  let flags = if scripted {
     gio::ApplicationFlags::NON_UNIQUE
   } else {
     gio::ApplicationFlags::default()
@@ -137,11 +183,14 @@ pub fn run() -> ExitCode {
   let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
   glib::set_application_name(about::APP_NAME);
   app.connect_startup(add_app_actions);
-  let smoke_run = options.smoke;
-  let demo = options.demo;
-  app.connect_activate(move |app| activate(app, smoke_run, demo.as_deref()));
+  let launch = Launch {
+    smoke: options.smoke,
+    bench: options.bench,
+    demo: options.demo,
+  };
+  app.connect_activate(move |app| activate(app, &launch));
   let code = app.run_with_args(&options.rest);
-  if smoke_run {
+  if scripted {
     smoke::exit_code(code)
   } else {
     ExitCode::from(code.get())
@@ -173,6 +222,27 @@ mod tests {
       Some("bracket")
     );
     assert_eq!(parse_options(args(&["daidalos", "--demo"])).demo, None);
+  }
+
+  #[test]
+  fn bench_takes_frames_and_a_json_file_and_is_removed() {
+    let options = parse_options(args(&[
+      "daidalos",
+      "--bench",
+      "--bench-frames",
+      "50",
+      "--bench-json",
+      "out.json",
+      "-x",
+    ]));
+    let bench = options.bench.unwrap();
+    assert_eq!((bench.frames, bench.json), (50, Some("out.json".into())));
+    assert_eq!(options.rest, args(&["daidalos", "-x"]));
+    assert_eq!(
+      parse_options(args(&["daidalos", "--bench"])).bench.unwrap().frames,
+      bench::DEFAULT_FRAMES
+    );
+    assert!(parse_options(args(&["daidalos"])).bench.is_none());
   }
 
   #[test]

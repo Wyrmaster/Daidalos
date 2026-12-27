@@ -2,6 +2,8 @@
 
 mod about;
 mod app;
+mod bench;
+mod bench_report;
 mod browser;
 mod header;
 mod measure;

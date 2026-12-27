@@ -56,6 +56,11 @@ impl SmokeReport {
   }
 }
 
+/// Makes the process exit with code 1 (a benchmark found a problem).
+pub fn mark_failed() {
+  FAILED.store(true, Ordering::SeqCst);
+}
+
 /// Exit code of the process: non-zero when a smoke check failed.
 pub fn exit_code(code: glib::ExitCode) -> ExitCode {
   if FAILED.load(Ordering::SeqCst) {

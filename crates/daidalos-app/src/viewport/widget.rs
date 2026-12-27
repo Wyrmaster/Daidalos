@@ -54,12 +54,12 @@ pub(super) struct State {
   pub camera: Camera,
   pub scene: Scene,
   pub colors: ViewportColors,
-  renderer: Option<Renderer>,
+  pub(super) renderer: Option<Renderer>,
   pub status: GlStatus,
   pub cube_hover: Option<CubeRegion>,
   pub show_cube: bool,
   pub pointer: Option<Vec2>,
-  quality: MeshQuality,
+  pub(super) quality: MeshQuality,
   model: Option<Arc<Model>>,
   generation: u64,
   pending: usize,
@@ -86,6 +86,8 @@ pub struct Viewport {
   hover_timer: Cell<Option<glib::SourceId>>,
   weak_self: RefCell<std::rc::Weak<Viewport>>,
   rendered: Cell<u64>,
+  /// Frame costs in milliseconds while the benchmark measures them (`probe.rs`); `None` otherwise.
+  pub(super) probe: RefCell<Option<Vec<super::probe::FrameCost>>>,
   /// Called after the scene got new geometry (panels that describe faces and edges read it again).
   scene_observers: RefCell<Vec<Rc<dyn Fn()>>>,
 }
@@ -142,6 +144,7 @@ impl Viewport {
       hover_timer: Cell::new(None),
       weak_self: RefCell::default(),
       rendered: Cell::new(0),
+      probe: RefCell::new(None),
       scene_observers: RefCell::default(),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
@@ -264,6 +267,7 @@ impl Viewport {
     };
     let size = (width * scale, height * scale);
     let (selected, hover) = (self.selection.items(), self.selection.hover());
+    let started = self.probe.borrow().is_some().then(std::time::Instant::now);
     let redraw = renderer.render(&Frame {
       scene: &state.scene,
       camera: &state.camera,
@@ -275,6 +279,7 @@ impl Viewport {
       selection: &selected,
       hover,
     });
+    self.record_cost(renderer, started);
     if redraw {
       self.area.queue_render();
     }

@@ -56,8 +56,9 @@ Status: In progress
 - [x] <a id="t-31"></a>**T-31** ID-pass picking, hover and selection of faces/edges/vertices/bodies, multi-select ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.5](spec.md#ac-2-5))
 - [x] <a id="t-32"></a>**T-32** Browser panel and properties panel; measure tool ([FR-8](spec.md#fr-8-browser-and-measuring), [AC-8.1](spec.md#ac-8-1), [AC-8.2](spec.md#ac-8-2), [AC-8.3](spec.md#ac-8-3))
   - Note (T-32): the browser, properties panel and measure tool are in `daidalos-app` (`browser/`, `properties/`, `measure/`, `session/`). The eye of a body is the document's `visible` flag (`Document::set_body_visible`, undoable, no rebuild, exports follow it); sketches and construction geometry keep their visibility as session view state until T-35 draws them. Rename of a parameter that a step uses is refused until references can be updated.
-- [ ] <a id="t-33"></a>**T-33** Performance pass for 50 000 triangles and manual frame-rate test notes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.7](spec.md#ac-2-7))
+- [x] <a id="t-33"></a>**T-33** Performance pass for 50 000 triangles and manual frame-rate test notes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.7](spec.md#ac-2-7))
   - Note (from T-29 review): profile the libepoxy lazy-stub per-call overhead and consider resolving the GL function pointers once.
+  - Note (T-33): `daidalos --bench` (release build) orbits the deterministic `heavy` demo (50 296 triangles) and prints frame cost, frame clock rate, tessellation, upload, pick, model update and memory; `docs/performance.md` has the numbers (0.34 ms per frame on the development machine), the manual procedure with the GTK inspector and what was optimised (705 of 708 GL pointers were libepoxy lazy stubs, now resolved once: about 5 % less CPU per frame). AC-2.7 is not ticked: the owner verifies it by hand.
 
 ## Step 7: Tools in the UI
 

@@ -303,6 +303,33 @@ impl Renderer {
     }
   }
 
+  /// Waits until the GPU has finished everything issued so far (frame cost measurements of the benchmark).
+  pub fn finish(&self) {
+    // SAFETY: plain GL call.
+    unsafe { self.gl.finish() };
+  }
+
+  /// How many function pointers were lazy libepoxy stubs and how many of them were replaced by the real functions.
+  pub fn load_stats(&self) -> super::loader::LoadStats {
+    self._epoxy.stats()
+  }
+
+  /// The GPU as the driver names it.
+  pub fn gpu_name(&self) -> String {
+    // SAFETY: plain GL query.
+    unsafe { self.gl.get_parameter_string(glow::RENDERER) }
+  }
+
+  /// Uploads the geometry into throw-away buffers, waits for the GPU and returns the time in milliseconds.
+  pub fn time_upload(&self, geometry: &crate::viewport::geometry::BodyGeometry) -> Result<f64, String> {
+    let started = std::time::Instant::now();
+    let body = GpuBody::upload(&self.gl, geometry)?;
+    self.finish();
+    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+    body.delete(&self.gl);
+    Ok(elapsed)
+  }
+
   pub fn body_buffers(&self) -> usize {
     self.bodies.len()
   }

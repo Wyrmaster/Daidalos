@@ -332,6 +332,22 @@ Alt, clear on empty space, the five pick filters, hover, orbit-only mode, select
 backend, so it never changes the real settings. `cargo test` runs it once (`tests/smoke.rs`, with a watchdog thread instead of `timeout`) when a display variable is set and
 the display opens (exit 77 = skipped); the screenshots are rendered by GTK itself (`WidgetPaintable` + renderer), no external tool needed.
 
+## Benchmark (`--bench`, T-33)
+
+```
+cargo build --release -p daidalos-app
+timeout 200 target/release/daidalos --bench [--bench-frames 300] [--bench-json numbers.json]
+cargo run --release -p daidalos-app -- --demo heavy      # the benchmark scene to orbit by hand
+```
+
+`bench.rs` (driver) and `bench_report.rs` (numbers, table, JSON) run the `heavy` demo (`viewport/demo_heavy.rs`: a plate
+with 133 holes and a bumpy torus as an imported mesh, 50 296 triangles) and orbit the camera in three display modes.
+`viewport/probe.rs` holds the hooks: `glFinish` timing inside the render callback (`start_probe`), a frame clock driven
+orbit (`start_orbit`), timed uploads and a body replace. Like the smoke run it uses the memory settings backend and does
+not forward to a running instance; without a display it prints `bench: SKIPPED` / exits 77. It checks only that frames
+were drawn without GL errors (`cargo test` runs it with 30 frames); fps are printed, never asserted. Numbers, the
+procedure to measure by hand with the GTK inspector and what was optimised: `docs/performance.md`.
+
 ## Settings
 
 Schema: `data/io.github.Wyrmaster.Daidalos.gschema.xml` (window size and maximized state, panel visibility and widths,

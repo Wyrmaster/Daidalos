@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 31 / 49
+Status: In progress. Progress: 32 / 49
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -47,7 +47,7 @@ Status: In progress. Progress: 31 / 49
 - [x] [T-26](tasks.md#t-26) Crash recovery and fuzz tests
   - Note (T-26b): damaged STEP files that crash the reader are now read in a separate worker process and refused with an error.
 
-## Step 6: Application shell and viewport  (5 / 7)
+## Step 6: Application shell and viewport  (6 / 7)
 
 - [x] [T-27](tasks.md#t-27) The libadwaita window
 - [ ] [T-28](tasks.md#t-28) Make it look like Stencil
@@ -55,8 +55,8 @@ Status: In progress. Progress: 31 / 49
 - [x] [T-30](tasks.md#t-30) Move around the model
 - [x] [T-31](tasks.md#t-31) Select things in 3D
 - [x] [T-32](tasks.md#t-32) List of bodies and measuring
-- [ ] [T-33](tasks.md#t-33) Keep the view smooth
-  - Note: also measure how much the GL function lookup costs per call.
+- [x] [T-33](tasks.md#t-33) Keep the view smooth
+  - Note: measured with `daidalos --bench`: a frame with 50 000 triangles costs about 0.3 ms here, far below the 33 ms budget; the GL function lookup cost about 5 % of the CPU time and is fixed. How to check by hand: `docs/performance.md`.
 
 ## Step 7: Tools in the UI  (0 / 8)
 

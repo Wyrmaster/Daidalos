@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 /// Exit code of the binary when no display could be opened.
 const EXIT_NO_DISPLAY: i32 = 77;
 const LIMIT: Duration = Duration::from_secs(60);
+/// The benchmark builds a plate with 133 holes first.
+const BENCH_LIMIT: Duration = Duration::from_secs(120);
 
 fn has_display() -> bool {
   ["WAYLAND_DISPLAY", "DISPLAY"]
@@ -24,7 +26,7 @@ fn schema_compiler_exists() -> bool {
 }
 
 /// Waits for the child; kills it when it runs longer than `LIMIT`. Returns the exit code (`None` when killed).
-fn wait_with_watchdog(child: Child) -> (Option<i32>, String) {
+fn wait_with_watchdog(child: Child, limit: Duration) -> (Option<i32>, String) {
   let child = Arc::new(Mutex::new(child));
   let mut stdout = child.lock().unwrap().stdout.take().expect("stdout is piped");
   let reader = std::thread::spawn(move || {
@@ -37,7 +39,7 @@ fn wait_with_watchdog(child: Child) -> (Option<i32>, String) {
     if let Some(status) = child.lock().unwrap().try_wait().expect("child can be polled") {
       break status.code();
     }
-    if started.elapsed() > LIMIT {
+    if started.elapsed() > limit {
       let _ = child.lock().unwrap().kill();
       let _ = child.lock().unwrap().wait();
       break None;
@@ -84,7 +86,7 @@ fn smoke_run_passes() {
     .stdout(Stdio::piped())
     .spawn()
     .expect("the binary can be started");
-  let (code, stdout) = wait_with_watchdog(child);
+  let (code, stdout) = wait_with_watchdog(child, LIMIT);
   if code == Some(EXIT_NO_DISPLAY) {
     eprintln!("skipped: the display could not be opened");
     return;
@@ -98,4 +100,36 @@ fn smoke_run_passes() {
       "the schema was not found:\n{stdout}"
     );
   }
+}
+
+/// The benchmark prints its numbers and passes without looking at them: machines differ, so nothing here depends on a
+/// frame rate. It checks that frames were drawn without GL errors and that every part of the report is there.
+#[test]
+fn bench_run_reports_numbers() {
+  if !has_display() {
+    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+    return;
+  }
+  let child = Command::new(env!("CARGO_BIN_EXE_daidalos"))
+    .args(["--bench", "--bench-frames", "30"])
+    .stdout(Stdio::piped())
+    .spawn()
+    .expect("the binary can be started");
+  let (code, stdout) = wait_with_watchdog(child, BENCH_LIMIT);
+  if code == Some(EXIT_NO_DISPLAY) || stdout.contains("bench: SKIPPED") {
+    eprintln!("skipped: the display or the GL context is not available");
+    return;
+  }
+  assert_eq!(code, Some(0), "bench run failed or timed out:\n{stdout}");
+  for needed in [
+    "bench: DONE",
+    "orbit phase",
+    "wireframe, grid/planes/axes, selection+hover",
+    "pick (id pass + readbacks)",
+    "model update (one body replaced)",
+    "memory (RSS)",
+  ] {
+    assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
+  }
+  assert!(!stdout.contains("FAIL"), "{stdout}");
 }
