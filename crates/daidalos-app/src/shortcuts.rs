@@ -30,5 +30,23 @@ pub fn build() -> adw::ShortcutsDialog {
       ("Properties", "win.toggle-properties"),
     ],
   ));
+  dialog.add(section(
+    "View",
+    &[
+      ("Zoom to Fit", "win.view-fit"),
+      ("Zoom to Selection", "win.view-fit-selection"),
+      ("Front", "win.view-front"),
+      ("Back", "win.view-back"),
+      ("Left", "win.view-left"),
+      ("Right", "win.view-right"),
+      ("Top", "win.view-top"),
+      ("Bottom", "win.view-bottom"),
+      ("Isometric", "win.view-isometric"),
+      ("Perspective / Orthographic", "win.view-ortho"),
+      ("Trackball Orbit", "win.view-trackball"),
+      ("Grid", "win.show-grid"),
+      ("Origin Axes", "win.show-axes"),
+    ],
+  ));
   dialog
 }

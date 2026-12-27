@@ -1,6 +1,8 @@
 //! Main window: toolbar view, header bar, two overlay split views, timeline bar, actions and layout memory.
 
-use crate::settings::{LayoutStore, WindowLayout};
+use crate::settings::{LayoutStore, MeshPreset, WindowLayout};
+use crate::viewport::actions;
+use crate::viewport::widget::Viewport;
 use crate::{header, panels, style};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -53,13 +55,26 @@ impl LayoutKeeper {
     self.store.load()
   }
 
+  /// Follows the mesh preset setting: the layout in memory is updated (so a later save keeps it) and `on_change` runs.
+  pub fn follow_mesh_preset(self: &Rc<Self>, on_change: impl Fn(MeshPreset) + 'static) {
+    let keeper = Rc::downgrade(self);
+    self.store.connect_mesh_preset(move |preset| {
+      if let Some(keeper) = keeper.upgrade().filter(|keeper| keeper.current().mesh_preset != preset) {
+        keeper.update(|layout| layout.mesh_preset = preset);
+      }
+      on_change(preset);
+    });
+  }
+
   pub fn is_persistent(&self) -> bool {
     self.store.is_persistent()
   }
 
   /// Writes the layout now.
   pub fn flush(&self) {
-    self.store.save(&self.layout.borrow());
+    // Saving can emit settings signals whose handlers touch the layout, so no borrow is held meanwhile.
+    let layout = self.layout.borrow().clone();
+    self.store.save(&layout);
   }
 }
 
@@ -68,7 +83,9 @@ pub struct Shell {
   pub window: adw::ApplicationWindow,
   pub browser: adw::OverlaySplitView,
   pub properties: adw::OverlaySplitView,
-  pub viewport: Rc<panels::ViewportPlaceholder>,
+  pub viewport: Rc<Viewport>,
+  /// Keeps the panel colour provider alive (the style manager callbacks only hold it weakly).
+  pub _panel_style: Rc<panels::PanelStyle>,
   pub keeper: Rc<LayoutKeeper>,
 }
 
@@ -171,12 +188,18 @@ fn save_window_state(window: &adw::ApplicationWindow, keeper: &Rc<LayoutKeeper>)
   keeper.flush();
 }
 
-fn set_palette_updates(viewport: &Rc<panels::ViewportPlaceholder>) {
+fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>) {
   let manager = adw::StyleManager::default();
   let refresh = glib::clone!(
     #[weak]
+    panels,
+    #[weak]
     viewport,
-    move |manager: &adw::StyleManager| viewport.apply(&style::current_palette(manager))
+    move |manager: &adw::StyleManager| {
+      let palette = style::current_palette(manager);
+      panels.apply(&palette);
+      viewport.set_palette(&palette);
+    }
   );
   manager.connect_dark_notify(refresh.clone());
   manager.connect_accent_color_rgba_notify(refresh);
@@ -187,9 +210,16 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   let keeper = LayoutKeeper::new(store);
   let layout = keeper.current();
 
-  let viewport = Rc::new(panels::ViewportPlaceholder::new());
-  viewport.install();
-  set_palette_updates(&viewport);
+  let panel_style = Rc::new(panels::PanelStyle::new());
+  panel_style.install();
+  let palette = style::current_palette(&adw::StyleManager::default());
+  let viewport = Viewport::new(&palette, layout.mesh_preset.quality());
+  set_palette_updates(&panel_style, &viewport);
+  keeper.follow_mesh_preset(glib::clone!(
+    #[weak]
+    viewport,
+    move |preset| viewport.set_quality(preset.quality())
+  ));
 
   let properties = panel_split(layout.properties_width, layout.properties_visible, gtk::PackType::End);
   properties.set_sidebar(Some(&panels::properties_placeholder()));
@@ -214,6 +244,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   collapse_below(&window, COLLAPSE_PROPERTIES_BELOW, &[&properties]);
   collapse_below(&window, COLLAPSE_BROWSER_BELOW, &[&browser, &properties]);
   add_placeholder_actions(&window);
+  actions::install(&window, &viewport);
   add_panel_action(&window, &browser, &keeper, BROWSER);
   add_panel_action(&window, &properties, &keeper, PROPERTIES);
   window.connect_close_request(glib::clone!(
@@ -229,6 +260,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     browser,
     properties,
     viewport,
+    _panel_style: panel_style,
     keeper,
   }
 }

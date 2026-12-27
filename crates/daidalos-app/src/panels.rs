@@ -1,19 +1,18 @@
-//! Panel contents: viewport placeholder, browser and properties placeholders, timeline bar.
+//! Panel contents: panel colours, browser and properties placeholders, timeline bar.
 
 use crate::style::{self, Palette};
 use adw::prelude::*;
 
-const VIEWPORT_CLASS: &str = "daidalos-viewport";
+use crate::viewport::widget::VIEWPORT_CLASS;
 /// Both side panels use the same libadwaita sidebar tone.
 const SIDEBAR_CLASS: &str = "daidalos-sidebar";
 
-/// Stand-in for the GL viewport (T-29): shows the palette background and an empty state.
-pub struct ViewportPlaceholder {
-  pub widget: gtk::Widget,
+/// Colours of the viewport area before its first frame and of the side panels, from the palette.
+pub struct PanelStyle {
   provider: gtk::CssProvider,
 }
 
-/// CSS that paints the placeholder with the palette background.
+/// CSS that paints the viewport area with the palette background and the panels with the sidebar tone.
 pub fn viewport_css(palette: &Palette) -> String {
   let [r, g, b, _] = palette.background.map(|channel| (channel * 255.0).round() as u8);
   format!(
@@ -21,25 +20,13 @@ pub fn viewport_css(palette: &Palette) -> String {
   )
 }
 
-impl ViewportPlaceholder {
+impl PanelStyle {
   pub fn new() -> Self {
-    let page = adw::StatusPage::builder()
-      .icon_name("view-fullscreen-symbolic")
-      .title("3D Viewport")
-      .description("The model will be shown here.")
-      .build();
-    page.add_css_class(VIEWPORT_CLASS);
-    page.add_css_class("compact");
-    page.set_size_request(240, 160);
-    page.set_hexpand(true);
-    page.set_vexpand(true);
-    let provider = gtk::CssProvider::new();
-    let placeholder = Self {
-      widget: page.upcast(),
-      provider,
+    let style = Self {
+      provider: gtk::CssProvider::new(),
     };
-    placeholder.apply(&style::current_palette(&adw::StyleManager::default()));
-    placeholder
+    style.apply(&style::current_palette(&adw::StyleManager::default()));
+    style
   }
 
   /// Registers the colour provider for the display; called once the display exists.
@@ -54,7 +41,7 @@ impl ViewportPlaceholder {
   }
 }
 
-impl Default for ViewportPlaceholder {
+impl Default for PanelStyle {
   fn default() -> Self {
     Self::new()
   }

@@ -17,7 +17,7 @@ parts. Rust workspace; OpenCascade 7.9.3 as geometry kernel through an own `cxx`
 |---|---|
 | Build | `cargo build --workspace` (needs `opencascade-devel cmake gcc-c++`) |
 | Test | `cargo test --workspace` |
-| Run (dev) | `cargo run -p daidalos-app`; smoke test: `timeout 20 target/debug/daidalos --smoke` |
+| Run (dev) | `cargo run -p daidalos-app`; smoke test: `timeout 60 target/debug/daidalos --smoke` |
 | Lint / format | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` |
 | Complexity | `./check-complexity.sh` (cyclomatic <= 11; Clippy enforces cognitive <= 10) |
 | Symbol index | `python3 ~/.claude/skills/code-map/scripts/codemap.py build` |
@@ -34,7 +34,7 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalo
 | `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); stable face/edge references (T-15, `src/naming/`); rebuild engine with per-step cache, worker thread, progress and cancel (T-14, `src/rebuild/`); timeline operations (T-16, `src/document/timeline.rs`); undo/redo (T-17, `src/history.rs`); mesh bodies: `MeshData`, measuring, transforms, export grouping (T-18, `src/mesh/`, `src/rebuild/{meshes,bodies}.rs`); bulk `DocumentBuilder` (`src/document/builder.rs`); benchmark and bracket tests (T-19, `src/tests/{bench,bracket}.rs`); import operations on the document (T-25, `src/document/imports.rs`) | `README.md`, `src/document/`, `src/history.rs`, `src/expr/`, `src/parameters/`, `src/naming/`, `src/rebuild/`, `src/mesh/` |
 | `crates/daidalos-io/` | Project file `.daidalos`: zip writer (atomic, deterministic) and limited reader with migrations (T-20, T-21, `src/project/`); STL reader/writer with welding (T-22, `src/stl/`); 3MF reader/writer with zip survey, safe XML, components and units (T-23, `src/threemf/`); export pipeline: presets, watertight check, skip-and-warn, units, atomic write (T-24, `src/export/`); import pipeline: STEP bodies, STL/3MF mesh bodies, `AssetStore`, `read_mesh` (T-25, `src/import/`); autosave and crash recovery: `Autosaver`, `find_recoverable`, `recover` (T-26, `src/recovery/`); fuzz-lite tests (`src/tests/fuzzlite.rs`) | `README.md`, `src/project/reader.rs`, `src/project/survey.rs`, `src/stl/mod.rs`, `src/threemf/mod.rs`, `src/export/mod.rs`, `src/import/mod.rs`, `src/recovery/mod.rs` |
 | `fuzz/` | cargo-fuzz targets (own workspace, nightly): STL, 3MF, project, project migration, STEP, mesh measure (T-26) | `README.md`, `fuzz_targets/` |
-| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag; T-27: window, header, split views, palette, about, GSettings layout memory (`data/*.gschema.xml`), smoke mode (`--smoke`) | `README.md`, `src/app.rs`, `src/window.rs`, `src/settings.rs`, `src/style.rs`, `src/smoke.rs`, `build.rs` |
+| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag; T-27: window, header, split views, palette, about, GSettings layout memory (`data/*.gschema.xml`), smoke mode (`--smoke`, viewport part in `smoke_gl.rs`), `--demo bracket`; T-29/T-30: 3D viewport in `src/viewport/` (GtkGLArea + glow ES 3.0 renderer in `gl/`, pure `camera.rs`, `scene.rs`, `geometry.rs`, `cube.rs`, `cache.rs`, tessellation `job.rs`, `controls.rs`, `actions.rs`) | `README.md` (viewport section), `src/app.rs`, `src/window.rs`, `src/viewport/widget.rs`, `src/viewport/camera.rs`, `src/viewport/gl/renderer.rs`, `src/smoke_gl.rs`, `build.rs` |
 | `packaging/` | Icon options (chosen: `5-compass.svg`); Flatpak files come later | `packaging/icon-options/` |
 | `specs/` | Product spec and per-feature spec/plan/tasks | `specs/001-core-modeling/tasks.md` |
 
@@ -76,6 +76,8 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalo
 - Rust edition 2024; versions of crates are pinned exactly.
 
 ## Gotchas
+
+- The viewport asks for an OpenGL ES 3.0 context: NVIDIA's EGL on Wayland refuses a desktop GL 3.3 one (GTK itself runs on GLES). GL function pointers come from libepoxy by `dlopen` (`viewport/gl/loader.rs`).
 
 - OCCT ships no pkg-config file; `build.rs` uses `OCCT_DIR` / `OCCT_INCLUDE_DIR` / `OCCT_LIB_DIR` and Fedora defaults.
   Custom OCCT locations need an rpath or `LD_LIBRARY_PATH` at run time.

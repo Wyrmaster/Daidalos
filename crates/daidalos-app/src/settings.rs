@@ -18,7 +18,7 @@ pub const MAX_WINDOW_HEIGHT: i32 = 16384;
 pub const MIN_PANEL_WIDTH: i32 = 180;
 pub const MAX_PANEL_WIDTH: i32 = 640;
 
-/// Tessellation quality chosen by the user; mapped to the kernel presets in a later task.
+/// Tessellation quality chosen by the user; mapped to the kernel presets by `quality`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MeshPreset {
   Coarse,
@@ -32,6 +32,15 @@ impl MeshPreset {
       Self::Coarse => "coarse",
       Self::Normal => "normal",
       Self::Fine => "fine",
+    }
+  }
+
+  /// The kernel tessellation preset this setting stands for.
+  pub const fn quality(self) -> daidalos_kernel::MeshQuality {
+    match self {
+      Self::Coarse => daidalos_kernel::MeshQuality::Coarse,
+      Self::Normal => daidalos_kernel::MeshQuality::Normal,
+      Self::Fine => daidalos_kernel::MeshQuality::Fine,
     }
   }
 
@@ -118,6 +127,19 @@ fn find_schema() -> Option<gio::SettingsSchema> {
 }
 
 impl LayoutStore {
+  /// Calls `on_change` with the new mesh preset whenever it changes in the settings (for example from the preferences
+  /// or `gsettings set`). A memory-only store never changes it.
+  pub fn connect_mesh_preset(&self, on_change: impl Fn(MeshPreset) + 'static) {
+    let Some(settings) = &self.settings else {
+      return;
+    };
+    settings.connect_changed(Some("mesh-preset"), move |settings, key| {
+      if let Some(preset) = MeshPreset::parse(settings.string(key).as_str()) {
+        on_change(preset);
+      }
+    });
+  }
+
   /// A store that never touches disk.
   pub fn in_memory() -> Self {
     Self {
@@ -218,6 +240,14 @@ mod tests {
     assert_eq!(hostile.height, MIN_WINDOW_HEIGHT);
     assert_eq!(hostile.browser_width, MIN_PANEL_WIDTH);
     assert_eq!(hostile.properties_width, MAX_PANEL_WIDTH);
+  }
+
+  #[test]
+  fn presets_map_to_the_kernel_presets_in_order() {
+    use daidalos_kernel::MeshQuality;
+    assert_eq!(MeshPreset::Coarse.quality(), MeshQuality::Coarse);
+    assert_eq!(MeshPreset::Normal.quality(), MeshQuality::Normal);
+    assert_eq!(MeshPreset::Fine.quality(), MeshQuality::Fine);
   }
 
   #[test]

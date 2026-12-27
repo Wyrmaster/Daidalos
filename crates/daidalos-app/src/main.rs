@@ -7,7 +7,9 @@ mod panels;
 mod settings;
 mod shortcuts;
 mod smoke;
+mod smoke_gl;
 mod style;
+mod viewport;
 mod window;
 
 use daidalos_io as _;

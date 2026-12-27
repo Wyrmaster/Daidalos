@@ -1,4 +1,4 @@
-//! Starts the real binary in smoke mode. Skipped without a display; killed by a watchdog after 20 seconds.
+//! Starts the real binary in smoke mode. Skipped without a display; killed by a watchdog after 60 seconds.
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 /// Exit code of the binary when no display could be opened.
 const EXIT_NO_DISPLAY: i32 = 77;
-const LIMIT: Duration = Duration::from_secs(20);
+const LIMIT: Duration = Duration::from_secs(60);
 
 fn has_display() -> bool {
   ["WAYLAND_DISPLAY", "DISPLAY"]
@@ -47,6 +47,24 @@ fn wait_with_watchdog(child: Child) -> (Option<i32>, String) {
   (code, reader.join().unwrap_or_default())
 }
 
+/// The viewport part either ran completely (demo drawn, frames read back, no GL errors) or said why it was skipped
+/// (no GL context); in both cases nothing failed.
+fn assert_viewport(stdout: &str) {
+  if let Some(line) = stdout.lines().find(|line| line.starts_with("viewport: SKIPPED")) {
+    eprintln!("{line}");
+    return;
+  }
+  for needed in [
+    "ok   viewport: the demo model arrives within 15 s",
+    "ok   viewport-shaded-edges-dark: shaded pixels exist and vary",
+    "ok   viewport-wireframe-light: edge pixels exist",
+    "ok   viewport: a click on the view cube picks a view",
+  ] {
+    assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
+  }
+  assert!(!stdout.contains("FAIL"), "{stdout}");
+}
+
 #[test]
 fn smoke_run_passes() {
   if !has_display() {
@@ -65,6 +83,7 @@ fn smoke_run_passes() {
   }
   assert_eq!(code, Some(0), "smoke run failed or timed out:\n{stdout}");
   assert!(stdout.contains("smoke: PASSED"), "{stdout}");
+  assert_viewport(&stdout);
   if schema_compiler_exists() {
     assert!(
       stdout.contains("settings: gsettings"),

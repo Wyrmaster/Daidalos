@@ -1,6 +1,7 @@
 //! Application object: command line, application actions, accelerators and activation.
 
 use crate::settings::LayoutStore;
+use crate::viewport::actions;
 use crate::{about, shortcuts, smoke, window};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -14,16 +15,31 @@ pub const APP_ID: &str = crate::settings::SCHEMA_ID;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
   pub smoke: bool,
+  /// `--demo <name>`: show a demo document built in code (see `viewport::demo`).
+  pub demo: Option<String>,
   pub rest: Vec<String>,
 }
 
-/// Splits `--smoke` from the arguments. There is deliberately no environment variable for it.
+/// Splits `--smoke` and `--demo <name>` (or `--demo=<name>`) from the arguments. There is deliberately no
+/// environment variable for them.
 pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
-  let (flags, rest): (Vec<String>, Vec<String>) = args.into_iter().partition(|arg| arg == "--smoke");
-  Options {
-    smoke: !flags.is_empty(),
-    rest,
+  let mut options = Options {
+    smoke: false,
+    demo: None,
+    rest: Vec::new(),
+  };
+  let mut args = args.into_iter();
+  while let Some(arg) = args.next() {
+    match arg.as_str() {
+      "--smoke" => options.smoke = true,
+      "--demo" => options.demo = args.next(),
+      _ => match arg.strip_prefix("--demo=") {
+        Some(name) => options.demo = Some(name.to_string()),
+        None => options.rest.push(arg),
+      },
+    }
   }
+  options
 }
 
 const ACCELERATORS: [(&str, &[&str]); 10] = [
@@ -67,9 +83,10 @@ fn add_app_actions(app: &adw::Application) {
   for (action, keys) in ACCELERATORS {
     app.set_accels_for_action(action, keys);
   }
+  actions::set_accelerators(app);
 }
 
-fn activate(app: &adw::Application, smoke_run: bool) {
+fn activate(app: &adw::Application, smoke_run: bool, demo: Option<&str>) {
   if let Some(window) = app.active_window() {
     window.present();
     return;
@@ -77,6 +94,9 @@ fn activate(app: &adw::Application, smoke_run: bool) {
   let store = Rc::new(LayoutStore::open(smoke_run));
   let shell = window::build(app, store);
   shell.window.present();
+  if let Some(name) = demo {
+    shell.viewport.load_demo(name);
+  }
   if smoke_run {
     smoke::start(app, shell);
   }
@@ -102,7 +122,8 @@ pub fn run() -> ExitCode {
   glib::set_application_name(about::APP_NAME);
   app.connect_startup(add_app_actions);
   let smoke_run = options.smoke;
-  app.connect_activate(move |app| activate(app, smoke_run));
+  let demo = options.demo;
+  app.connect_activate(move |app| activate(app, smoke_run, demo.as_deref()));
   let code = app.run_with_args(&options.rest);
   if smoke_run {
     smoke::exit_code(code)
@@ -124,6 +145,18 @@ mod tests {
     let options = parse_options(args(&["daidalos", "--smoke", "--gapplication-service"]));
     assert!(options.smoke);
     assert_eq!(options.rest, args(&["daidalos", "--gapplication-service"]));
+  }
+
+  #[test]
+  fn demo_takes_a_name_in_both_spellings_and_is_removed() {
+    let options = parse_options(args(&["daidalos", "--demo", "bracket", "--foo"]));
+    assert_eq!(options.demo.as_deref(), Some("bracket"));
+    assert_eq!(options.rest, args(&["daidalos", "--foo"]));
+    assert_eq!(
+      parse_options(args(&["daidalos", "--demo=bracket"])).demo.as_deref(),
+      Some("bracket")
+    );
+    assert_eq!(parse_options(args(&["daidalos", "--demo"])).demo, None);
   }
 
   #[test]

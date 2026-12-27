@@ -56,6 +56,15 @@ fn main_menu() -> gio::Menu {
   menu
 }
 
+fn view_menu_button() -> gtk::MenuButton {
+  let button = gtk::MenuButton::new();
+  button.set_icon_name("view-reveal-symbolic");
+  button.set_tooltip_text(Some("View"));
+  button.update_property(&[gtk::accessible::Property::Label("View")]);
+  button.set_menu_model(Some(&crate::viewport::actions::view_menu()));
+  button
+}
+
 /// Builds the header bar. Buttons only reference actions (`win.*`, `app.*`), the window defines them.
 pub fn build(app: &adw::Application) -> adw::HeaderBar {
   let header = adw::HeaderBar::new();
@@ -86,5 +95,6 @@ pub fn build(app: &adw::Application) -> adw::HeaderBar {
     "Properties",
     "win.toggle-properties",
   ));
+  header.pack_end(&view_menu_button());
   header
 }

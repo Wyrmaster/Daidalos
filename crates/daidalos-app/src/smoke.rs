@@ -1,7 +1,7 @@
 //! Smoke mode (`--smoke`): drives the real window for about two seconds, checks the layout
 //! actions, light/dark switching, the about dialog and the breakpoints, prints a report and exits.
 
-use crate::{about, style, window::Shell};
+use crate::{about, smoke_gl, style, window::Shell};
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
 use gtk::glib;
@@ -13,6 +13,8 @@ use std::time::Duration;
 
 /// Window width in pixels below which both panels must be collapsed.
 const NARROW_LIMIT: i32 = 700;
+/// The run is killed with exit code 2 after this long (the integration test has its own, longer limit).
+const WATCHDOG: Duration = Duration::from_secs(45);
 
 static FAILED: AtomicBool = AtomicBool::new(false);
 
@@ -20,9 +22,15 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 #[derive(Default)]
 pub struct SmokeReport {
   checks: Vec<(String, bool)>,
+  notes: Vec<String>,
 }
 
 impl SmokeReport {
+  /// A line that is printed but is neither a pass nor a failure (a skipped part of the run).
+  pub fn note(&mut self, text: &str) {
+    self.notes.push(text.to_string());
+  }
+
   pub fn check(&mut self, name: &str, passed: bool) {
     self.checks.push((name.to_string(), passed));
   }
@@ -35,6 +43,9 @@ impl SmokeReport {
     let mut text = String::new();
     for (name, ok) in &self.checks {
       text.push_str(&format!("{} {name}\n", if *ok { "ok  " } else { "FAIL" }));
+    }
+    for note in &self.notes {
+      text.push_str(&format!("{note}\n"));
     }
     text.push_str(if self.passed() {
       "smoke: PASSED\n"
@@ -54,7 +65,7 @@ pub fn exit_code(code: glib::ExitCode) -> ExitCode {
   }
 }
 
-type Report = Rc<RefCell<SmokeReport>>;
+pub type Report = Rc<RefCell<SmokeReport>>;
 
 fn panel_state(shell: &Shell, action: &str) -> Option<bool> {
   shell.window.action_state(action).and_then(|state| state.get::<bool>())
@@ -63,7 +74,7 @@ fn panel_state(shell: &Shell, action: &str) -> Option<bool> {
 fn check_toggles(shell: &Shell, report: &Report) {
   let mut report = report.borrow_mut();
   report.check("window is visible", shell.window.is_visible());
-  report.check("viewport placeholder is mapped", shell.viewport.widget.is_mapped());
+  report.check("viewport is mapped", shell.viewport.widget.is_mapped());
   report.check(
     "both panels visible at start",
     shell.browser.shows_sidebar() && shell.properties.shows_sidebar(),
@@ -144,12 +155,16 @@ fn render_png(window: &adw::ApplicationWindow, path: &std::path::Path) -> Result
     .map_err(|error| error.to_string())
 }
 
+/// The directory of `DAIDALOS_SCREENSHOT_DIR`, when set.
+pub fn screenshot_dir() -> Option<std::path::PathBuf> {
+  std::env::var_os("DAIDALOS_SCREENSHOT_DIR").map(std::path::PathBuf::from)
+}
+
 /// Writes `<DAIDALOS_SCREENSHOT_DIR>/<name>.png` when that variable is set; a failure makes the run fail.
 fn screenshot(shell: &Shell, report: &Report, name: &str) {
-  let Some(dir) = std::env::var_os("DAIDALOS_SCREENSHOT_DIR") else {
+  let Some(dir) = screenshot_dir() else {
     return;
   };
-  let dir = std::path::PathBuf::from(dir);
   let result = std::fs::create_dir_all(&dir)
     .map_err(|error| error.to_string())
     .and_then(|()| render_png(&shell.window, &dir.join(format!("{name}.png"))));
@@ -193,8 +208,32 @@ fn finish(app: &adw::Application, shell: &Shell, report: &Report) {
   app.quit();
 }
 
-fn after(ms: u64, task: impl FnOnce() + 'static) {
-  glib::timeout_add_local_once(Duration::from_millis(ms), task);
+/// Waits on the main loop (other tasks and the GL area keep running).
+pub async fn sleep(ms: u64) {
+  glib::timeout_future(Duration::from_millis(ms)).await;
+}
+
+/// The whole smoke run: window checks, then the viewport checks, then the narrow window.
+async fn sequence(shell: &Rc<Shell>, report: &Report) {
+  sleep(300).await;
+  check_toggles(shell, report);
+  open_about(shell);
+  sleep(300).await;
+  check_about(shell, report);
+  force_scheme(adw::ColorScheme::ForceDark);
+  sleep(300).await;
+  check_scheme(shell, report, true);
+  screenshot(shell, report, "shell-dark");
+  force_scheme(adw::ColorScheme::ForceLight);
+  sleep(300).await;
+  check_scheme(shell, report, false);
+  screenshot(shell, report, "shell-light");
+  force_scheme(adw::ColorScheme::Default);
+  smoke_gl::run(shell, report).await;
+  shell.window.unmaximize();
+  shell.window.set_default_size(640, 500);
+  sleep(500).await;
+  check_narrow(shell, report);
 }
 
 /// Schedules the whole smoke run on the main loop.
@@ -202,32 +241,11 @@ pub fn start(app: &adw::Application, shell: Shell) {
   let report: Report = Rc::default();
   let shell = Rc::new(shell);
   let app = app.clone();
-  let step = |ms: u64, shell: &Rc<Shell>, report: &Report, task: fn(&Shell, &Report)| {
-    let (shell, report) = (Rc::clone(shell), Rc::clone(report));
-    after(ms, move || task(&shell, &report));
-  };
-  step(300, &shell, &report, |shell, report| {
-    check_toggles(shell, report);
-    open_about(shell);
+  glib::spawn_future_local(async move {
+    sequence(&shell, &report).await;
+    finish(&app, &shell, &report);
   });
-  step(600, &shell, &report, check_about);
-  step(700, &shell, &report, |_, _| force_scheme(adw::ColorScheme::ForceDark));
-  step(1000, &shell, &report, |shell, report| {
-    check_scheme(shell, report, true);
-    screenshot(shell, report, "shell-dark");
-    force_scheme(adw::ColorScheme::ForceLight);
-  });
-  step(1300, &shell, &report, |shell, report| {
-    check_scheme(shell, report, false);
-    screenshot(shell, report, "shell-light");
-    force_scheme(adw::ColorScheme::Default);
-    shell.window.unmaximize();
-    shell.window.set_default_size(640, 500);
-  });
-  step(1800, &shell, &report, check_narrow);
-  let (end_shell, end_report) = (Rc::clone(&shell), Rc::clone(&report));
-  after(1900, move || finish(&app, &end_shell, &end_report));
-  after(10_000, || std::process::exit(2));
+  glib::timeout_add_local_once(WATCHDOG, || std::process::exit(2));
 }
 
 #[cfg(test)]
@@ -248,5 +266,15 @@ mod tests {
     assert!(!report.passed());
     let text = report.render();
     assert!(text.contains("ok   a") && text.contains("FAIL b") && text.ends_with("smoke: FAILED\n"));
+  }
+
+  #[test]
+  fn notes_are_printed_before_the_verdict_and_do_not_fail_the_run() {
+    let mut report = SmokeReport::default();
+    report.check("a", true);
+    report.note("viewport: SKIPPED (no GL)");
+    let text = report.render();
+    assert!(report.passed());
+    assert!(text.contains("viewport: SKIPPED (no GL)\nsmoke: PASSED"));
   }
 }
