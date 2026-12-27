@@ -16,6 +16,7 @@ use crate::project::{
 };
 
 fn rebuild(engine: &Engine, document: &Document) -> Arc<Model> {
+  daidalos_kernel::ensure_test_worker().unwrap();
   engine.rebuild_blocking(Arc::new(document.clone()), &AtomicBool::new(false), &mut |_| {})
 }
 
@@ -104,7 +105,9 @@ fn a_saved_plate_rebuilds_to_the_same_volume_and_carries_its_step() {
   assert!((volume(&fresh, body) - 8000.0).abs() < 1e-6);
 
   let kernel = Kernel::lock();
-  let solids = kernel.read_step_bytes(loaded.model_step.as_ref().unwrap()).unwrap();
+  let solids = kernel
+    .read_step_bytes_unsandboxed(loaded.model_step.as_ref().unwrap())
+    .unwrap();
   assert_eq!(solids.len(), 1);
   assert!((kernel.volume(&solids[0]).unwrap() - 8000.0).abs() < 1e-3);
 }

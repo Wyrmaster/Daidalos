@@ -45,6 +45,7 @@ Status: In progress. Progress: 26 / 49
 - [x] [T-24](tasks.md#t-24) Export that is correct for the slicer
 - [x] [T-25](tasks.md#t-25) Bring existing models in safely
 - [x] [T-26](tasks.md#t-26) Crash recovery and fuzz tests
+  - Note (T-26b): damaged STEP files that crash the reader are now read in a separate worker process and refused with an error.
 
 ## Step 6: Application shell and viewport  (0 / 7)
 

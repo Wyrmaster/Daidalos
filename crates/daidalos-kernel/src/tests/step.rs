@@ -38,7 +38,7 @@ fn step_round_trip_through_bytes_keeps_volume_and_bounds() {
   let bytes = kernel.write_step_bytes(&[&shape]).unwrap();
   assert!(bytes.starts_with(b"ISO-10303-21"));
   assert!(String::from_utf8_lossy(&bytes).contains("MILLI"));
-  let read = kernel.read_step_bytes(&bytes).unwrap();
+  let read = kernel.read_step_bytes_unsandboxed(&bytes).unwrap();
   assert_eq!(read.len(), 1);
   assert_same_solid(&kernel, &shape, &read[0]);
 }
@@ -52,7 +52,7 @@ fn step_round_trip_through_a_file_splits_the_solids() {
     .unwrap();
   let file = TempPath::new("two-solids.step");
   kernel.write_step(&[&first, &second], &file.0).unwrap();
-  let read = kernel.read_step(&file.0).unwrap();
+  let read = kernel.read_step_unsandboxed(&file.0).unwrap();
   assert_eq!(read.len(), 2);
   let mut volumes: Vec<f64> = read.iter().map(|shape| kernel.volume(shape).unwrap()).collect();
   volumes.sort_by(f64::total_cmp);
@@ -73,18 +73,21 @@ fn writing_needs_shapes_and_a_writable_path() {
 #[test]
 fn garbage_empty_and_truncated_files_are_errors() {
   let kernel = Kernel::lock();
-  assert!(failure(kernel.read_step_bytes(b"")).contains("empty"));
-  assert!(failure(kernel.read_step_bytes(b"hello world, this is not a model")).contains("not a STEP file"));
-  assert!(failure(kernel.read_step_bytes(&[0xFF; 4096])).contains("not a STEP file"));
+  assert!(failure(kernel.read_step_bytes_unsandboxed(b"")).contains("empty"));
+  assert!(failure(kernel.read_step_bytes_unsandboxed(b"hello world, this is not a model")).contains("not a STEP file"));
+  assert!(failure(kernel.read_step_bytes_unsandboxed(&[0xFF; 4096])).contains("not a STEP file"));
   assert!(
     kernel
-      .read_step_bytes(b"ISO-10303-21;\nHEADER;\nthis is not valid\n")
+      .read_step_bytes_unsandboxed(b"ISO-10303-21;\nHEADER;\nthis is not valid\n")
       .is_err()
   );
   let shape = cuboid(&kernel, 2.0, 3.0, 4.0);
   let bytes = kernel.write_step_bytes(&[&shape]).unwrap();
   for cut in [bytes.len() / 4, bytes.len() / 2, bytes.len() - 40] {
-    assert!(kernel.read_step_bytes(&bytes[..cut]).is_err(), "cut at {cut}");
+    assert!(
+      kernel.read_step_bytes_unsandboxed(&bytes[..cut]).is_err(),
+      "cut at {cut}"
+    );
   }
 }
 
@@ -92,17 +95,17 @@ fn garbage_empty_and_truncated_files_are_errors() {
 fn files_are_checked_before_reading() {
   let kernel = Kernel::lock();
   let missing = TempPath::new("missing.step");
-  assert!(failure(kernel.read_step(&missing.0)).contains("cannot read"));
-  assert!(failure(kernel.read_step(&std::env::temp_dir())).contains("not a file"));
+  assert!(failure(kernel.read_step_unsandboxed(&missing.0)).contains("cannot read"));
+  assert!(failure(kernel.read_step_unsandboxed(&std::env::temp_dir())).contains("not a file"));
   let empty = TempPath::new("empty.step");
   fs::write(&empty.0, b"").unwrap();
-  assert!(failure(kernel.read_step(&empty.0)).contains("empty"));
+  assert!(failure(kernel.read_step_unsandboxed(&empty.0)).contains("empty"));
   let huge = TempPath::new("huge.step");
   fs::File::create(&huge.0)
     .unwrap()
     .set_len(MAX_STEP_FILE_BYTES + 1)
     .unwrap();
-  assert!(failure(kernel.read_step(&huge.0)).contains("larger than the limit"));
+  assert!(failure(kernel.read_step_unsandboxed(&huge.0)).contains("larger than the limit"));
 }
 
 #[test]
@@ -112,7 +115,7 @@ fn a_step_file_without_solids_is_an_error() {
     .build_profile(&crate::Plane::XY, &super::profile::rectangle(0.0, 0.0, 2.0, 2.0), &[])
     .unwrap();
   let bytes = kernel.write_step_bytes(&[&sheet]).unwrap();
-  assert!(failure(kernel.read_step_bytes(&bytes)).contains("no solids"));
+  assert!(failure(kernel.read_step_bytes_unsandboxed(&bytes)).contains("no solids"));
 }
 
 #[test]
@@ -121,5 +124,5 @@ fn paths_with_a_nul_character_are_rejected() {
   let shape = cuboid(&kernel, 1.0, 1.0, 1.0);
   let path = std::path::Path::new("model\0.step");
   assert!(failure(kernel.write_step(&[&shape], path)).contains("NUL"));
-  assert!(kernel.read_step(path).is_err());
+  assert!(kernel.read_step_unsandboxed(path).is_err());
 }

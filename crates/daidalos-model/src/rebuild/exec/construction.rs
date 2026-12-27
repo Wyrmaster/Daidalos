@@ -52,15 +52,15 @@ pub fn axis(cx: &mut Exec, step: &ConstructionAxisStep) -> StepResult<()> {
   Ok(())
 }
 
-/// The solid in an embedded STEP file (several solids are fused).
-fn read_solid(cx: &Exec, asset: &str) -> StepResult<Shape> {
-  let source = cx
-    .assets
-    .ok_or_else(|| StepError::failed("this project has no embedded files to import from"))?;
-  let bytes = source
-    .read(asset)
-    .map_err(|message| StepError::failed(format!("cannot read '{asset}': {message}")))?;
-  let mut solids = cx.kernel.read_step_bytes(&bytes)?;
+/// The solid in an embedded STEP file (several solids are fused). The file comes from the project, which may be
+/// hostile, so the engine has read it in the STEP worker process before taking the kernel lock
+/// (`rebuild/imports.rs`); only the worker's clean reply is converted here.
+fn read_solid(cx: &mut Exec, asset: &str) -> StepResult<Shape> {
+  let reply = cx
+    .prefetched
+    .take()
+    .ok_or_else(|| StepError::failed(format!("'{asset}' was not read")))??;
+  let mut solids = cx.kernel.shapes_from_reply(&reply)?;
   match solids.len() {
     0 => Err(StepError::failed(format!("'{asset}' holds no solid"))),
     1 => Ok(solids.remove(0)),

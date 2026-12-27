@@ -8,6 +8,7 @@ mod dressup;
 mod features;
 mod mesh;
 mod profile;
+mod sandbox;
 mod step;
 mod support;
 mod sweep;

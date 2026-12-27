@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use daidalos_kernel::{Kernel, Shape};
+use daidalos_kernel::{Kernel, Shape, StepReply};
 
 use super::assets::AssetSource;
 use super::error::{StepError, StepResult};
@@ -40,6 +40,8 @@ pub struct Exec<'a> {
   pub tool: Option<ToolRecord>,
   /// Warnings for the user.
   pub warnings: Vec<String>,
+  /// The worker's reply for an imported step, read before the lock was taken.
+  pub prefetched: Option<StepResult<StepReply>>,
 }
 
 /// What an [`Exec`] is made from.
@@ -62,6 +64,8 @@ pub struct ExecInputs<'a> {
   pub produced: &'a [BodyId],
   /// The mesh bodies that could not be loaded.
   pub mesh_problems: &'a [MeshProblem],
+  /// The worker's reply for an imported step.
+  pub prefetched: Option<StepResult<StepReply>>,
 }
 
 impl<'a> Exec<'a> {
@@ -83,6 +87,7 @@ impl<'a> Exec<'a> {
       datum: Datum::None,
       tool: None,
       warnings: Vec::new(),
+      prefetched: inputs.prefetched,
     }
   }
 

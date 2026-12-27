@@ -186,6 +186,7 @@ version = "0.0.0"
 dependencies = [
  "cxx",
  "cxx-build",
+ "libc",
  "thiserror",
 ]
 
@@ -207,6 +208,14 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "daidalos-stepworker"
+version = "0.0.0"
+dependencies = [
+ "daidalos-kernel",
+ "libc",
 ]
 
 [[package]]

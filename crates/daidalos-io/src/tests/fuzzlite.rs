@@ -9,7 +9,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
-use daidalos_kernel::Kernel;
+use daidalos_kernel::{Kernel, ensure_test_worker};
 use daidalos_model::mesh::MeshData;
 use serde_json::Value;
 
@@ -320,6 +320,7 @@ fn step_sample() -> Vec<u8> {
 }
 
 fn analyze_step(bytes: &[u8]) {
+  ensure_test_worker().unwrap();
   drop(analyze_import(bytes, Some("part.step"), &ImportOptions::default()));
 }
 
@@ -338,12 +339,10 @@ fn fuzz_step_truncated() {
   run_with("step-cut", &[step_sample()], 150, cut_and_append, analyze_step);
 }
 
-/// KNOWN FINDING (OpenCascade 7.9.3, `StepToGeom::MakeDirection`): a damaged `DIRECTION` entity (for example a quote
-/// replaced by a non-ASCII byte) is read as a null handle and the kernel's STEP reader crashes with SIGSEGV instead of
-/// reporting an error, so a hostile STEP file can kill the application (AC-10.6). A C++ `catch` cannot stop it. Run
-/// with `cargo test -p daidalos-io fuzz_step -- --ignored` (a crash ends the test process); see the README.
+/// Regression of the OpenCascade 7.9.3 crash (`StepToGeom::MakeDirection` on a damaged `DIRECTION` entity, SIGSEGV):
+/// every mutated file now goes through the STEP worker process, so a crash is an error and the test survives
+/// (AC-10.6).
 #[test]
-#[ignore = "known OpenCascade crash on damaged STEP entities; see the doc comment"]
 fn fuzz_step() {
   run("step", &[step_sample()], 60, analyze_step);
 }

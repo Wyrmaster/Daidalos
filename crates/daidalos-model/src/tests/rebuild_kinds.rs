@@ -423,6 +423,7 @@ fn chamfer_shell_and_draft() {
 
 #[test]
 fn an_imported_solid_comes_from_the_asset_source() {
+  daidalos_kernel::ensure_test_worker().unwrap();
   struct Assets(BTreeMap<String, Vec<u8>>);
   impl AssetSource for Assets {
     fn read(&self, name: &str) -> Result<Vec<u8>, String> {

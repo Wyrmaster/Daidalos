@@ -250,7 +250,7 @@ let report = history.edit("Import part.stl", |document| preview.apply(document, 
   detection accepts is STL; the file extension is only a hint: a disagreement is a warning, and a garbage file with an
   unfitting extension is `UnknownFormat`, not a misleading STL error. Empty, over `max_file_bytes` (512 MiB, checked from
   the file's metadata before it is read) and unreadable files are errors.
-- **STEP** (AC-10.1): the kernel reads the file (units converted to mm as the file declares, solids checked); every
+- **STEP** (AC-10.1, AC-10.6): the kernel reads the file in the STEP worker process, so a hostile file cannot crash the app (units converted to mm as the file declares, solids checked); every
   solid becomes its own body with its own `Imported` step `Import <name>` (several solids: `<name> 1`, `<name> 2`, at most
   `max_bodies` = 256). The embedded file is the original bytes when the file has one solid and the unit is mm, otherwise one
   STEP per solid written by the kernel (scaled when a unit correction is chosen). The unit option reads the numbers as
@@ -335,26 +335,28 @@ let project = recover(&file.path)?;  delete_recovery(&file.path)?;
 `src/tests/`: `recovery.rs` and `recovery_hostile.rs` (T-26: throttle with an injected clock, pruning, discard, crash
 simulation and identical recovery, reused process ids, permissions, write failures, links, foreign names, garbage
 copies and notes, thousands of files), `fuzzlite.rs` (T-26: a seeded mutation harness over the STL, 3MF, project,
-project JSON with migration, truncated STEP and mesh measure entry points; bounded to a few seconds each, scaled with
+project JSON with migration, STEP (mutated and truncated, through the worker process) and mesh measure entry points; bounded to a few seconds each, scaled with
 `DAIDALOS_FUZZ_SCALE=<n>`, other seed with `DAIDALOS_FUZZ_SEED=<n>`; the cargo-fuzz targets are in `/fuzz`), `round_trip.rs` (all parts, determinism, order, bracket-like plate rebuilds to the same volume, STEP of
 the model, an imported step rebuilt from the embedded file), `atomic.rs` (injected failure, read-only folder, target
 that is a folder, missing folder), `hostile.rs` (cut at every length, flipped bytes, garbage, zip bomb, limits, 5000
 entries, claimed entry count, zip64, unsafe and duplicate names, links, encrypted, lying sizes, deep JSON),
-`migrate.rs` (chain, gap, failing step, version refusal), `stl.rs` and `threemf.rs` (round trips, detection, cut at every length, hostile text, XML and zip, determinism), `export.rs` (T-24: sizes against the measure tool, round trips of STL, 3MF and STEP, watertight bracket, units, skipping, cancel, progress, atomic write), `import.rs` (T-25: STEP, STL, 3MF, units, hostile files, undo and redo, remove body, saved project rebuilds identically). `export_support.rs` builds the filleted and holed bracket (as a STEP asset), open and flipped meshes. `support.rs` has `cube_mesh` and `sphere_mesh`.
+`migrate.rs` (chain, gap, failing step, version refusal), `stl.rs` and `threemf.rs` (round trips, detection, cut at every length, hostile text, XML and zip, determinism), `export.rs` (T-24: sizes against the measure tool, round trips of STL, 3MF and STEP, watertight bracket, units, skipping, cancel, progress, atomic write), `import.rs` (T-25: STEP, STL, 3MF, units, hostile files, undo and redo, remove body, saved project rebuilds identically; T-26b: the crashing STEP file is refused by the dialog and a project embedding it loads and rebuilds to a failed step). `export_support.rs` builds the filleted and holed bracket (as a STEP asset), open and flipped meshes. `support.rs` has `cube_mesh` and `sphere_mesh`.
 
 ## Known limits
 
-- **STEP reader crash (AC-10.6 open)**: fuzzing found that OpenCascade 7.9.3 crashes with SIGSEGV on some damaged STEP
-  files (null `DIRECTION` entity in `StepToGeom::MakeDirection`); a C++ `catch` cannot stop it, so a hostile STEP file
-  can still kill the process. `fuzz_step` (ignored test) and `fuzz/` reproduce it; a fix (child process or entity
-  validation) needs a plan decision.
+- **STEP reader crash (AC-10.6, covered by T-26b)**: OpenCascade 7.9.3 crashes with SIGSEGV on some damaged STEP files
+  (null `DIRECTION` entity in `StepToGeom::MakeDirection`). STEP bytes are therefore read in the `daidalos-stepworker`
+  child process (kernel README, "Reading untrusted STEP"); a crash, timeout or memory blow-up is an `ImportError::Step`.
+  `analyze_import` needs the worker binary (beside the application, or `DAIDALOS_STEP_WORKER`; tests call
+  `ensure_test_worker`). Residual risk is accepted and described in the kernel README: the parent parses the worker's
+  reply in-process.
 - Recovery liveness relies on `flock`; on a file system without working locks (some network shares) every session
   counts as alive and nothing is offered. The pruning of the session's own copies looks at every name in the folder.
 - The recovery copy holds the document and its assets only (no thumbnail, no STEP of the model).
 - The whole project is read into memory (up to 512 MiB of entries); the importers should not hold a second copy.
 - Meshes imported from STL and 3MF are stored as binary STL (the original text or zip is not kept, so slicer metadata such as colours is lost); a 3MF object is a separate asset.
 - The `AssetStore` never frees a file while the app runs, and a store holding many large undone imports grows; `for_document` is the place to drop them (a save and reload starts clean).
-- STEP import and export go through the kernel's temporary file under the kernel lock; the lock is held for the whole OpenCascade read of the file, which can take long for a big file (`analyze_import` should run on a worker thread).
+- STEP export goes through the kernel's temporary file under the kernel lock. STEP import reads in the worker process without the lock (it is taken to convert the worker's reply), but `analyze_import` still blocks its caller for the read (up to the 60 s timeout): run it on a worker thread.
 - A cancel of the export is checked between bodies; the tessellation of one body is not interruptible.
 - 3MF import warnings are the reader's; there is no import progress or cancel yet.
 - STL and 3MF are read from a byte slice, so the caller holds the file (up to 256 MiB for a model part) plus the mesh; 3MF additionally holds the parsed objects while it builds the parts (about two copies of the mesh at most). `read_3mf` does not stream.

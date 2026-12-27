@@ -1,0 +1,20 @@
+[package]
+name = "daidalos-stepworker"
+description = "Worker process that reads STEP files for Daidalos so that a damaged file cannot crash the application."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "daidalos-stepworker"
+path = "src/main.rs"
+
+[dependencies]
+daidalos-kernel = { workspace = true, features = ["unsandboxed-step"] }
+libc = "=0.2.192"
+
+[lints]
+workspace = true

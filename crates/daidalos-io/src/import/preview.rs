@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use daidalos_kernel::{BoundingBox, Kernel, Shape};
+use daidalos_kernel::{BoundingBox, Kernel, Shape, WorkerConfig, sandboxed_step_reply};
 use daidalos_model::expr::Unit;
 use daidalos_model::mesh::{ExportSource, MeshData};
 
@@ -209,11 +209,13 @@ fn step_error(error: impl std::fmt::Display) -> ImportError {
   ImportError::Step(error.to_string())
 }
 
-/// Reads the solids of a STEP file. The kernel lock is held while OpenCascade reads (it goes through a temporary
-/// file); every solid is checked by the kernel and measured.
+/// Reads the solids of a STEP file. OpenCascade reads in the STEP worker process (a damaged file cannot crash the
+/// application, AC-10.6) without the kernel lock; the lock is taken only to convert the worker's reply. Every solid is
+/// checked by the kernel and measured.
 fn step_preview(bytes: &[u8], label: &str, limits: &ImportLimits) -> Result<(Vec<Item>, Payload), ImportError> {
+  let reply = sandboxed_step_reply(bytes, &WorkerConfig::default()).map_err(step_error)?;
   let kernel = Kernel::lock();
-  let solids = kernel.read_step_bytes(bytes).map_err(step_error)?;
+  let solids = kernel.shapes_from_reply(&reply).map_err(step_error)?;
   if solids.len() > limits.max_bodies {
     return Err(ImportError::TooManyBodies {
       count: solids.len(),

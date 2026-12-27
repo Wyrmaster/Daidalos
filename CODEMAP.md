@@ -25,11 +25,12 @@ started yet). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-mod
 
 ## Areas
 
-Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
+Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalos-stepworker -> kernel` (separate binary started by the kernel's sandbox).
 
 | Folder | Responsibility | Start here |
 |---|---|---|
 | `crates/daidalos-kernel/` | OCCT bridge: safe Rust API over C++ shim, global kernel lock | `README.md`, `src/lib.rs`, `src/lock.rs` (`Kernel`) |
+| `crates/daidalos-stepworker/` | T-26b: binary `daidalos-stepworker`, reads one STEP file from stdin in a child process and writes a clean re-export (the parent: `crates/daidalos-kernel/src/sandbox/`); sandbox tests in `tests/` | `src/main.rs`, `src/hooks.rs`, `tests/sandbox.rs` |
 | `crates/daidalos-sketch/` | 2D sketch entities, constraints with Jacobians, LM solver with clusters and drag (T-7, T-8), DOF analysis (T-9), sketch operations and snapping (T-10), profile finder (T-11), `SketchData` for files (`src/data.rs`) | `README.md`, `src/sketch.rs`, `src/solve.rs`, `src/analysis/`, `src/edit/`, `src/profile/` |
 | `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); stable face/edge references (T-15, `src/naming/`); rebuild engine with per-step cache, worker thread, progress and cancel (T-14, `src/rebuild/`); timeline operations (T-16, `src/document/timeline.rs`); undo/redo (T-17, `src/history.rs`); mesh bodies: `MeshData`, measuring, transforms, export grouping (T-18, `src/mesh/`, `src/rebuild/{meshes,bodies}.rs`); bulk `DocumentBuilder` (`src/document/builder.rs`); benchmark and bracket tests (T-19, `src/tests/{bench,bracket}.rs`); import operations on the document (T-25, `src/document/imports.rs`) | `README.md`, `src/document/`, `src/history.rs`, `src/expr/`, `src/parameters/`, `src/naming/`, `src/rebuild/`, `src/mesh/` |
 | `crates/daidalos-io/` | Project file `.daidalos`: zip writer (atomic, deterministic) and limited reader with migrations (T-20, T-21, `src/project/`); STL reader/writer with welding (T-22, `src/stl/`); 3MF reader/writer with zip survey, safe XML, components and units (T-23, `src/threemf/`); export pipeline: presets, watertight check, skip-and-warn, units, atomic write (T-24, `src/export/`); import pipeline: STEP bodies, STL/3MF mesh bodies, `AssetStore`, `read_mesh` (T-25, `src/import/`); autosave and crash recovery: `Autosaver`, `find_recoverable`, `recover` (T-26, `src/recovery/`); fuzz-lite tests (`src/tests/fuzzlite.rs`) | `README.md`, `src/project/reader.rs`, `src/project/survey.rs`, `src/stl/mod.rs`, `src/threemf/mod.rs`, `src/export/mod.rs`, `src/import/mod.rs`, `src/recovery/mod.rs` |
@@ -54,7 +55,8 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`.
 | `topology.rs` | `topology.cpp` | face/edge counts and info, bulk queries, edge-face map (for T-15 references) |
 | `datum.rs` | | construction planes and axes (pure Rust) |
 | `mesh.rs` | `mesh.cpp` | tessellation presets, per-face ranges, edge polylines |
-| `step.rs` | `step.cpp` | STEP read/write with size limits |
+| `step.rs` | `step.cpp` | STEP read/write with size limits; readers named `*_unsandboxed` only for own files |
+| `sandbox/` | | `read_step_sandboxed`, `sandboxed_step_reply`, `WorkerConfig`: untrusted STEP in the worker process (limits, timeout, kill, locate) |
 | `lock.rs`, `shape.rs`, `error.rs` | | `Kernel` guard, `Shape` handle, `KernelError` |
 | `tests.rs`, `tests/` | `test_hook.cpp` | unit tests with analytic golden values |
 

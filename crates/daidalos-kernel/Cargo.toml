@@ -9,7 +9,16 @@ publish.workspace = true
 
 [dependencies]
 cxx = "=1.0.206"
+libc = "=0.2.192"
 thiserror = "=2.0.24"
+
+[features]
+# The in-process STEP readers (`read_step_unsandboxed`, `read_step_bytes_unsandboxed`): a damaged file can crash the
+# process. Enabled by the worker crate and by the dev-dependencies of crates whose tests read their own STEP output.
+# Cargo unifies features across a build, so this gate is a guard rail for reviews, not a security boundary.
+unsandboxed-step = []
+# `ensure_test_worker`, for tests of crates that read STEP through the sandbox.
+test-support = []
 
 [lints]
 workspace = true

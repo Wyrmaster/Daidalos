@@ -1,4 +1,7 @@
 //! STEP import and export (millimetres).
+//!
+//! Reading untrusted bytes goes through the worker process ([`Kernel::read_step_sandboxed`]); the in-process readers
+//! carry `unsandboxed` in their name and are for files the application wrote itself and for the worker.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -8,11 +11,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::bridge::ffi;
 use crate::error::{KernelError, KernelResult};
 use crate::lock::Kernel;
+use crate::sandbox::{StepReply, WorkerConfig, sandboxed_step_reply};
 use crate::shape::Shape;
 
 /// Largest STEP file (or byte buffer) the reader accepts, in bytes.
 pub const MAX_STEP_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
+/// A worker reply starts exactly like this (our own writer's output, no leading white space or byte order mark).
+const REPLY_HEADER: &[u8] = b"ISO-10303-21;";
 /// Every STEP file starts with this marker (after optional white space).
 const STEP_MARKER: &[u8] = b"ISO-10303-21";
 /// How many bytes at the start of a file are searched for the marker.
@@ -75,6 +81,12 @@ fn check_header(start: &[u8]) -> KernelResult<()> {
   }
 }
 
+/// The checks that need no OpenCascade: size and header of a STEP file in memory.
+pub(crate) fn check_input(bytes: &[u8]) -> KernelResult<()> {
+  check_size(bytes.len() as u64)?;
+  check_header(&bytes[..bytes.len().min(HEADER_BYTES)])
+}
+
 fn check_size(size: u64) -> KernelResult<()> {
   if size == 0 {
     return Err(KernelError::new("the STEP file is empty"));
@@ -111,23 +123,60 @@ fn solids_from(list: &ffi::OcctShapeList) -> KernelResult<Vec<Shape>> {
 }
 
 impl Kernel {
-  /// Reads the solids of a STEP file (units are converted to mm), each as its own shape. Rejects empty and huge files
-  /// ([`MAX_STEP_FILE_BYTES`]), files without the STEP header, files without solids and solids that fail the validity
-  /// check (`BRepCheck_Analyzer`).
-  pub fn read_step(&self, path: &Path) -> KernelResult<Vec<Shape>> {
+  /// Reads the solids of a STEP file held in memory in a worker process, so that a damaged or hostile file cannot
+  /// crash the application: a crash, a timeout, too much memory or output all come back as an error. Units are
+  /// converted to mm and every solid is checked. Use this for every file that is not the application's own output.
+  ///
+  /// The worker runs without the kernel lock; this call only needs `self` for converting its reply
+  /// ([`Kernel::shapes_from_reply`]). To keep the lock free during the (possibly long) read, call
+  /// [`sandboxed_step_reply`] first and take the lock afterwards.
+  pub fn read_step_sandboxed(&self, bytes: &[u8], config: &WorkerConfig) -> KernelResult<Vec<Shape>> {
+    self.shapes_from_reply(&sandboxed_step_reply(bytes, config)?)
+  }
+
+  /// Turns the reply of the worker into shapes (one per solid). The reply is the worker's own clean STEP output,
+  /// but it is still checked like any input: size, header and `BRepCheck` of every solid.
+  pub fn shapes_from_reply(&self, reply: &StepReply) -> KernelResult<Vec<Shape>> {
+    let bytes = reply.as_bytes();
+    if !bytes.starts_with(REPLY_HEADER) {
+      return Err(KernelError::new(
+        "the STEP worker sent a reply that is not a STEP file; file refused",
+      ));
+    }
+    self.read_bytes_in_process(bytes)
+  }
+
+  fn read_file_in_process(&self, path: &Path) -> KernelResult<Vec<Shape>> {
     check_file(path)?;
     let list = ffi::read_step_file(path_text(path)?)?;
     solids_from(&list)
   }
 
-  /// Like [`Kernel::read_step`] for a STEP file held in memory (it goes through a temporary file).
-  pub fn read_step_bytes(&self, bytes: &[u8]) -> KernelResult<Vec<Shape>> {
-    check_size(bytes.len() as u64)?;
-    check_header(&bytes[..bytes.len().min(HEADER_BYTES)])?;
+  fn read_bytes_in_process(&self, bytes: &[u8]) -> KernelResult<Vec<Shape>> {
+    check_input(bytes)?;
     let temp = TempFile::create()?;
     fs::write(&temp.path, bytes)
       .map_err(|error| KernelError::new(format!("cannot write a temporary file: {error}")))?;
-    self.read_step(&temp.path)
+    self.read_file_in_process(&temp.path)
+  }
+
+  /// Reads the solids of a STEP file in this process (units are converted to mm), each as its own shape. Rejects
+  /// empty and huge files ([`MAX_STEP_FILE_BYTES`]), files without the STEP header, files without solids and solids
+  /// that fail the validity check (`BRepCheck_Analyzer`).
+  ///
+  /// UNSANDBOXED: a damaged file can crash OpenCascade and with it the process. Only for files the application wrote
+  /// itself, for tests and for the worker; use [`Kernel::read_step_sandboxed`] for anything else. Needs the cargo
+  /// feature `unsandboxed-step`.
+  #[cfg(any(test, feature = "unsandboxed-step"))]
+  pub fn read_step_unsandboxed(&self, path: &Path) -> KernelResult<Vec<Shape>> {
+    self.read_file_in_process(path)
+  }
+
+  /// Like [`Kernel::read_step_unsandboxed`] for a STEP file held in memory (it goes through a temporary file).
+  /// UNSANDBOXED, see there.
+  #[cfg(any(test, feature = "unsandboxed-step"))]
+  pub fn read_step_bytes_unsandboxed(&self, bytes: &[u8]) -> KernelResult<Vec<Shape>> {
+    self.read_bytes_in_process(bytes)
   }
 
   /// Writes shapes to a STEP file in mm. At least one and at most 10000 shapes.

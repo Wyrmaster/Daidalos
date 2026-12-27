@@ -2,12 +2,14 @@
 //! snapshot.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
+use std::time::Duration;
 
 use daidalos_kernel::Kernel;
 
@@ -15,6 +17,7 @@ use super::assets::AssetSource;
 use super::cache::{Cache, CacheEntry, Outcome, is_suppressed};
 use super::context::{Exec, ExecInputs};
 use super::error::{StepError, StepResult};
+use super::imports;
 use super::meshes::{self, MeshSeed, MeshSet};
 use super::model::{BodySet, Model, RebuildStats, StepOutput, StepReport, StepStatus};
 use super::params::Evaluator;
@@ -212,6 +215,8 @@ struct Run<'a> {
   index_of: HashMap<StepId, usize>,
   produced: HashMap<StepId, Vec<BodyId>>,
   end: usize,
+  /// Time the STEP worker has run in this rebuild (see `imports::WORKER_TIME_BUDGET`).
+  worker_time: Cell<Duration>,
 }
 
 fn produced_by(document: &Document) -> HashMap<StepId, Vec<BodyId>> {
@@ -251,6 +256,7 @@ impl<'a> Run<'a> {
         .collect(),
       produced: produced_by(document),
       end,
+      worker_time: Cell::new(Duration::ZERO),
     }
   }
 
@@ -373,6 +379,12 @@ impl<'a> Run<'a> {
     produced: &[BodyId],
     before: (BodySet, MeshSet),
   ) -> StepResult<StepOutput> {
+    // An imported STEP file is read in the worker process before the lock is taken: other work (tessellation for the
+    // viewport) is not blocked while the worker runs, and a cancel kills it.
+    let prefetched = imports::prefetch(step, self.assets, self.cancel, &self.worker_time);
+    if matches!(prefetched, Some(Err(StepError::Cancelled))) {
+      return Err(StepError::Cancelled);
+    }
     let seed = Self::seed(cache);
     let kernel = Kernel::lock();
     let inputs = ExecInputs {
@@ -385,6 +397,7 @@ impl<'a> Run<'a> {
       earlier: &cache.outputs[..index],
       index_of: &self.index_of,
       produced,
+      prefetched,
     };
     let mut cx = Exec::new(inputs, before.0, before.1);
     step.kind.accept(&mut cx)?;

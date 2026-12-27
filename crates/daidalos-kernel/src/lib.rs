@@ -17,6 +17,7 @@ mod mesh;
 mod primitives;
 mod profile;
 mod query;
+mod sandbox;
 mod shape;
 mod step;
 mod sweep;
@@ -35,6 +36,12 @@ pub use mesh::{
 pub use primitives::{MAX_SIZE, MIN_SIZE};
 pub use profile::{MAX_SPLINE_POINTS, MAX_WIRE_CURVES, Plane, ProfileCurve};
 pub use query::Distance;
+#[cfg(feature = "test-support")]
+pub use sandbox::ensure_test_worker;
+pub use sandbox::{
+  StepReply, WORKER_ENV, WORKER_PROGRAM, WorkerConfig, sandboxed_step_reply, sandboxed_step_reply_cancellable,
+  worker_candidates,
+};
 pub use shape::{BoundingBox, Shape};
 pub use step::MAX_STEP_FILE_BYTES;
 pub use sweep::{LoftMode, SweepFrame};

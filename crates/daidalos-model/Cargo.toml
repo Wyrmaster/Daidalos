@@ -14,5 +14,8 @@ serde = { version = "=1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 thiserror = "=2.0.24"
 
+[dev-dependencies]
+daidalos-kernel = { workspace = true, features = ["unsandboxed-step", "test-support"] }
+
 [lints]
 workspace = true

@@ -22,6 +22,7 @@ Safe Rust wrapper around OpenCascade (OCCT). A small C++ shim (`src/*.cpp`) is c
 | `src/topology.rs`     | Face/edge counts and info (plane, normal, centroid, area, length, midpoint), edge-adjacent faces. |
 | `src/mesh.rs`         | `Mesh` (f32 positions, normals, indices, per-face ranges, per-edge polylines), presets coarse/normal/fine. |
 | `src/step.rs`         | STEP read/write (file and in-memory), validity check, size limits, units mm.            |
+| `src/sandbox/`        | T-26b: `read_step_sandboxed`, `sandboxed_step_reply`, `WorkerConfig`: STEP read in the `daidalos-stepworker` child process. |
 | `src/shape.rs`        | `Shape` (opaque, `Send`) and plain result types such as `BoundingBox`.                  |
 | `build.rs`            | Finds OCCT, compiles the shim files listed in `CPP_SOURCES`, links the TK libraries.    |
 
@@ -107,5 +108,74 @@ API for it.
   not end on the surface; a position more than 0.1 mm above the surface misses the body.
 - Meshing cannot be cancelled once started. The deviation floor (1e-5 of the bounding box diagonal) and the 5 million
   triangle cap are checked before and after meshing, but a mesh just below the cap still takes time and memory.
-- A hostile STEP file within the size limit can still expand a lot inside OCCT while it is read. Import should later run
-  in a worker process with a memory limit (T-14/T-15). Paths containing a NUL character are rejected.
+- Paths containing a NUL character are rejected.
+
+## Reading untrusted STEP: the worker process (T-26b)
+
+OpenCascade 7.9.3's STEP reader crashes with SIGSEGV on some damaged files (`StepToGeom::MakeDirection` on a null
+`DIRECTION`; found by fuzzing). A C++ `catch` cannot stop that, and a hostile file can also expand to a lot of memory
+or run for a long time. So STEP from any source but the application's own output is read in a child process, the
+`daidalos-stepworker` binary (crate `crates/daidalos-stepworker`).
+
+- **API**: `Kernel::read_step_sandboxed(bytes, &WorkerConfig)` does everything. `sandboxed_step_reply(bytes, &config)` only
+  runs the worker, does **not** take the kernel lock, and returns a `StepReply`; `Kernel::shapes_from_reply(&reply)`
+  turns it into shapes under the lock. Use the two-step form to keep the lock free while the worker runs (the import
+  dialog does); the rebuild engine already holds the lock for a step and uses the one-call form. The in-process readers
+  are named `read_step_unsandboxed` / `read_step_bytes_unsandboxed`: only for files the application wrote itself, for
+  tests, and for the worker. Never call them on bytes from a project file or the user.
+- **Reply format**: the worker reads the input (the same size and header checks, solid check with `BRepCheck`) and
+  writes the solids back as one **clean STEP file** produced by our own writer, which the parent reads in-process with
+  the internal reader. Chosen because it needs no new C++ and no new parser: the reply is output of OpenCascade's
+  writer for shapes that passed the check. BREP text or binary would add a second OpenCascade parser to the parent;
+  a tessellation reply would lose the exact B-rep. Volume stays within 1e-9 relative and bounding boxes within 1e-6 mm
+  for the test shapes (box, cylinder, bracket with hole and fillets, several solids; the tests assert this).
+  Before it replies, the worker reads its own output once more and checks the solid count, so a writer/reader
+  asymmetry that crashes OpenCascade kills the worker, not the application. The parent still checks the reply: output
+  cap, exact `ISO-10303-21;` start, size, `BRepCheck`. It does not know how many solids the input had (the caller's
+  limits apply, for example `max_bodies` in the import).
+  **Residual risk (accepted)**: a hostile file could still make the writer emit something the parent's reader
+  mishandles, and a worker taken over through an OpenCascade memory-corruption bug could send a deliberately damaged
+  reply that is parsed in the parent. The worker has no seccomp, Landlock or network isolation either (a Flatpak
+  sandbox gives some); the limits below only bound resources.
+- **Limits** (`WorkerConfig`, defaults): wall-clock `timeout` 60 s, `RLIMIT_AS` 4 GiB, `RLIMIT_CPU` 60 s,
+  `RLIMIT_CORE` 0, `RLIMIT_FSIZE` `MAX_STEP_FILE_BYTES` + 64 MiB, `RLIMIT_NOFILE` 256, reply at most
+  `MAX_STEP_FILE_BYTES`; the limits are set with `prlimit` right after the start and before any input is sent (the
+  soft and hard limit never exceed what the parent has). There is no `RLIMIT_NPROC`: it counts per user and would
+  break the worker's threads on a busy account. The worker closes descriptors above 2 at start. The environment is
+  cleared except `LD_LIBRARY_PATH`; `TMPDIR` is a **private run folder** (mode 0700, random name, made by the parent
+  under `WorkerConfig::temp_root` or the system temp folder) that holds the worker's temporary copy of the input and is
+  removed recursively after every run (success, error, timeout, kill, panic), so a killed worker leaves nothing behind; the worker leads its own process group, and a kill (`killpg`) takes the whole
+  group; the child is always reaped (no zombies). `pre_exec` is not used on purpose: it forces `fork`, and a forked
+  child that has not yet called `exec` holds copies of the parent's file descriptors, including the `flock` locks of the
+  autosave sessions (this made the recovery tests flaky). The std library may still fork for other options such as the
+  process group; the window is then only fork to exec.
+- **Errors** (`KernelError`, readable): a signal gives "the STEP file crashed the reader (signal N); file refused"
+  (SIGXCPU: too much processor time, SIGKILL: stopped, out of memory or killed), a timeout "took longer than N
+  seconds", an oversized reply "produced more than N MB", a worker that exits with a message passes it on
+  (control characters replaced, 300 characters at most), a worker that cannot be started names the path.
+- **Finding the worker** (`worker_candidates`, absolute and executable files only; empty or relative entries are
+  dropped, an explicit relative `program` is refused): `WorkerConfig::program`, else `DAIDALOS_STEP_WORKER`, else beside
+  the running executable, else `../libexec/` of it. Only with `WorkerConfig::dev` (off by default, so the packaged
+  application never starts something found in `PATH`) also one folder above the executable (cargo test binaries live
+  in `target/<profile>/deps`) and `PATH`. The Flatpak (T-45) and any package must install `daidalos-stepworker` next to
+  the application binary. The sandbox needs Linux (`compile_error!` elsewhere).
+- **Cancel and time**: `sandboxed_step_reply_cancellable(bytes, &config, &cancel)` kills the worker within a few
+  milliseconds of the flag turning true. The rebuild engine reads imported STEP files **before** it takes the kernel
+  lock (so the lock is free while the worker runs and a cancel works), converts the reply under the lock, and gives
+  all workers of one rebuild a total budget of 120 s; later imports fail with "the STEP time budget of this rebuild is
+  exhausted". A step served from the cache never starts the worker.
+- **Cargo features**: the in-process readers `read_step_unsandboxed` / `read_step_bytes_unsandboxed` exist only with
+  feature `unsandboxed-step` (or in this crate's own tests); the worker crate and the dev-dependencies of `daidalos-io`
+  and `daidalos-model` enable it. `ensure_test_worker` needs feature `test-support`. Cargo unifies features across one
+  build, so `cargo build --workspace` (which includes the worker) compiles the readers into the shared kernel crate:
+  the gate is a guard rail for reviews, not a security boundary. `cargo test -p <crate>` works from the root and per
+  crate.
+- **Tests of other crates** call `ensure_test_worker()`: it builds the worker with `cargo build -p daidalos-stepworker`
+  (`--release` when debug assertions are off; custom profiles are not handled) and makes it the default. The tests of
+  the sandbox itself live in `crates/daidalos-stepworker/tests/` because only that crate has `CARGO_BIN_EXE_...`.
+- **Test hook**: the worker honours `DAIDALOS_STEPWORKER_TEST` (`sleep:<s>`, `alloc:<MB>`, `flood:<MB>`, `abort`,
+  `garbage`). It only has an effect when a caller passes it through `WorkerConfig::env`; the parent clears the
+  environment, so production runs never see it.
+- **Known limits**: one process per read (about 50 ms start-up); the worker re-exports the solids, so names, colours
+  and assembly structure that the reader would drop anyway stay dropped; a worker that exceeds `RLIMIT_AS` may die in
+  `abort` (reported as a crash) instead of with a message; Linux only (`prlimit`, process groups).

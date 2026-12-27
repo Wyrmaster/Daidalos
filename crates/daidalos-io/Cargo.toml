@@ -17,6 +17,7 @@ quick-xml = "=0.43.0"
 zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+daidalos-kernel = { workspace = true, features = ["unsandboxed-step", "test-support"] }
 daidalos-sketch.workspace = true
 
 [lints]

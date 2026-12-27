@@ -66,6 +66,7 @@ pub fn bracket_document() -> (Document, BodyId, Assets) {
 }
 
 pub fn rebuild_with(assets: &Assets, document: &Document) -> Arc<Model> {
+  daidalos_kernel::ensure_test_worker().unwrap();
   let engine = Engine::with_assets(Arc::new(assets.clone()));
   let model = engine.rebuild_blocking(Arc::new(document.clone()), &AtomicBool::new(false), &mut |_| {});
   assert!(model.is_complete(), "{:?}", model.reports());

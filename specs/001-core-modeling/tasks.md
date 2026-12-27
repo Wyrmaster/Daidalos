@@ -45,6 +45,7 @@ Status: In progress
 - [x] <a id="t-24"></a>**T-24** Export pipeline with presets and watertight check; STEP export; size check test against measure ([FR-7](spec.md#fr-7-export-for-3d-printing), [AC-7.1](spec.md#ac-7-1), [AC-7.2](spec.md#ac-7-2), [AC-7.3](spec.md#ac-7-3), [AC-7.5](spec.md#ac-7-5))
 - [x] <a id="t-25"></a>**T-25** Import pipeline: STEP bodies, STL/3MF mesh bodies, units, embedding in project, hostile-file handling ([FR-10](spec.md#fr-10-import-existing-models), [AC-10.1](spec.md#ac-10-1), [AC-10.2](spec.md#ac-10-2), [AC-10.3](spec.md#ac-10-3), [AC-10.4](spec.md#ac-10-4), [AC-10.5](spec.md#ac-10-5), [AC-10.6](spec.md#ac-10-6))
 - [x] <a id="t-26"></a>**T-26** Autosave and recovery; fuzz targets for STL, 3MF, project and STEP entry points ([FR-6](spec.md#fr-6-projects-and-files), [FR-10](spec.md#fr-10-import-existing-models), [AC-6.5](spec.md#ac-6-5), [AC-6.6](spec.md#ac-6-6), [AC-10.6](spec.md#ac-10-6))
+  - Note (T-26b): AC-10.6 for STEP is covered by the child-process worker `daidalos-stepworker` (damaged files that crash OpenCascade are refused with an error).
 
 ## Step 6: Application shell and viewport
 
@@ -76,6 +77,7 @@ Status: In progress
 
 - [ ] <a id="t-44"></a>**T-44** Desktop file, metainfo, GSettings schema, icons (chosen from the options) ([FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-9.2](spec.md#ac-9-2))
 - [ ] <a id="t-45"></a>**T-45** Flatpak manifest with OCCT module and vendored crates; install test on the owner's system ([FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-9.2](spec.md#ac-9-2))
+  - Packaging checklist (T-26b): install the `daidalos-stepworker` binary next to the application binary (or in `../libexec/`), absolute path, executable; the application never searches `PATH`. `DAIDALOS_STEP_WORKER` (absolute path) is only for other layouts. Linux only.
 - [ ] <a id="t-46"></a>**T-46** CI workflow: fmt, clippy, tests, complexity script, xvfb smoke tests ([FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-9.4](spec.md#ac-9-4), [AC-9.5](spec.md#ac-9-5))
 - [ ] <a id="t-47"></a>**T-47** Release workflow on v*.*.* tags with build number and Flatpak bundle ([FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-9.3](spec.md#ac-9-3), [AC-9.4](spec.md#ac-9-4))
 - [ ] <a id="t-48"></a>**T-48** Create private GitHub repository Daidalos and push (after the owner approves the plan) ([FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-9.7](spec.md#ac-9-7))

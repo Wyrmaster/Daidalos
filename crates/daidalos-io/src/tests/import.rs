@@ -4,13 +4,13 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use daidalos_kernel::Kernel;
+use daidalos_kernel::{Kernel, ensure_test_worker};
 use daidalos_model::document::{BodyId, BodyKind, Document, MoveStep, StepKind, StepState};
 use daidalos_model::expr::Unit;
 use daidalos_model::history::History;
 use daidalos_model::mesh::{ExportSource, MeshData};
 use daidalos_model::parameters::Parameter;
-use daidalos_model::rebuild::{AssetSource, Engine, Model};
+use daidalos_model::rebuild::{AssetSource, Engine, Model, StepStatus};
 
 use super::export_support::*;
 use super::support::{TempDir, cube_mesh, sphere_mesh, zip_with};
@@ -30,15 +30,18 @@ fn close(actual: f64, expected: f64, relative: f64) {
 }
 
 fn rebuild(store: &AssetStore, document: &Document) -> Arc<Model> {
+  ensure_test_worker().unwrap();
   let engine = Engine::with_assets(Arc::new(store.clone()));
   engine.rebuild_blocking(Arc::new(document.clone()), &AtomicBool::new(false), &mut |_| {})
 }
 
 fn analyze(bytes: &[u8], name: &str) -> ImportPreview {
+  ensure_test_worker().unwrap();
   analyze_import(bytes, Some(name), &ImportOptions::default()).unwrap()
 }
 
 fn analyze_in(bytes: &[u8], name: &str, unit: Unit) -> ImportPreview {
+  ensure_test_worker().unwrap();
   let options = ImportOptions {
     unit,
     ..ImportOptions::default()
@@ -126,6 +129,7 @@ fn a_step_file_with_two_solids_makes_two_bodies() {
 
 #[test]
 fn too_many_solids_are_refused_before_anything_changes() {
+  ensure_test_worker().unwrap();
   let options = ImportOptions {
     limits: ImportLimits {
       max_bodies: 1,
@@ -667,6 +671,7 @@ fn the_asset_source_parses_stl_and_single_object_3mf_assets() {
 }
 
 fn assert_refused(bytes: &[u8], name: &str) -> ImportError {
+  ensure_test_worker().unwrap();
   match analyze_import(bytes, Some(name), &ImportOptions::default()) {
     Ok(_) => panic!("{name}: {} bytes were accepted", bytes.len()),
     Err(error) => {
@@ -702,6 +707,7 @@ fn garbage_is_refused_with_every_extension() {
 
 #[test]
 fn files_cut_off_at_any_length_are_refused_without_a_panic() {
+  ensure_test_worker().unwrap();
   let step = box_step(10.0, 20.0, 30.0);
   for length in (0..step.len()).step_by(step.len() / 40 + 1) {
     let _ = analyze_import(&step[..length], Some("cut.step"), &ImportOptions::default());
@@ -833,4 +839,47 @@ fn a_step_file_declaring_metres_is_read_as_mm_numbers() {
   close(size[2], 30_000.0, 1e-9);
   // The unit named in the dialog is the chosen one (a correction), not the declared one.
   assert_eq!(preview.detected().unit_name, "mm");
+}
+
+/// A valid STEP file whose third `DIRECTION` has a non-ASCII byte instead of its opening quote: OpenCascade 7.9.3
+/// crashes with SIGSEGV on it (`StepToGeom::MakeDirection`). Only the STEP worker may read it.
+fn crashing_step() -> Vec<u8> {
+  let mut bytes = box_step(10.0, 20.0, 30.0);
+  let at = bytes
+    .windows(11)
+    .enumerate()
+    .filter(|(_, window)| *window == b"DIRECTION('")
+    .map(|(position, _)| position)
+    .nth(2)
+    .unwrap();
+  bytes[at + 10] = 0xE9;
+  bytes
+}
+
+#[test]
+fn the_import_dialog_refuses_the_crashing_step_file_and_survives() {
+  ensure_test_worker().unwrap();
+  let result = analyze_import(&crashing_step(), Some("bad.step"), &ImportOptions::default());
+  match result {
+    Err(ImportError::Step(message)) => assert!(message.contains("crashed the reader"), "{message}"),
+    other => panic!("expected a refused STEP file, got {:?}", other.map(|_| ())),
+  }
+}
+
+#[test]
+fn a_project_with_the_crashing_step_asset_loads_and_rebuilds_to_a_failed_step() {
+  ensure_test_worker().unwrap();
+  let mut document = Document::new();
+  let (step, _body) = document.import_step_body("Hostile", "hostile.step".into()).unwrap();
+  let mut project = Project::new(document);
+  project.assets.insert("hostile.step", crashing_step());
+  let loaded = read_project_bytes(&write_project_bytes(&project).unwrap()).unwrap();
+
+  let store = AssetStore::from_assets(loaded.assets);
+  let model = rebuild(&store, &loaded.document);
+  assert!(!model.is_complete());
+  match &model.report(step).unwrap().status {
+    StepStatus::Failed(message) => assert!(message.contains("crashed the reader"), "{message}"),
+    other => panic!("expected a failed step, got {other:?}"),
+  }
 }

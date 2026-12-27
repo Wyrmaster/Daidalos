@@ -28,8 +28,22 @@ pub fn config() -> AutosaveConfig {
 }
 
 /// What a crash leaves: the files and the lock file of a process whose OS lock is gone.
-pub fn crash(_dir: &Path, autosaver: Autosaver) {
+///
+/// Another test thread may be starting a STEP worker at the same moment; until that child has called `exec` it holds a
+/// copy of every descriptor, including this lock, so the lock is only gone after it let go ([`wait_until_free`]).
+pub fn crash(dir: &Path, autosaver: Autosaver) {
+  let lock = dir.join(format!("{}.lock", autosaver.session()));
   autosaver.abandon();
+  wait_until_free(&lock);
+}
+
+/// Waits (at most 10 s) until nobody holds the lock file any more.
+pub fn wait_until_free(lock: &Path) {
+  let free = || fs::File::open(lock).is_ok_and(|file| file.try_lock_shared().is_ok());
+  let deadline = Instant::now() + Duration::from_secs(10);
+  while !free() && Instant::now() < deadline {
+    std::thread::sleep(Duration::from_millis(1));
+  }
 }
 
 fn names_ending(dir: &TempDir, suffix: &str) -> Vec<String> {
@@ -247,7 +261,7 @@ fn a_lock_file_that_nobody_holds_is_a_dead_session_whatever_it_says() {
   let lock = dir.file(format!("{}.lock", saver.session()));
   assert!(find_recoverable(dir.path()).unwrap().is_empty());
   let session = saver.session().to_string();
-  saver.abandon();
+  crash(dir.path(), saver);
   // The text is only a hint: our own pid in it does not make the session alive.
   fs::write(&lock, format!("{}\n", std::process::id())).unwrap();
   assert_eq!(find_recoverable(dir.path()).unwrap().len(), 1);
@@ -266,7 +280,7 @@ fn a_lock_held_through_another_handle_keeps_the_session_alive_until_it_is_droppe
   let mut saver = Autosaver::new(dir.path(), config()).unwrap();
   written(saver.tick(&Document::new(), &Assets::new(), true, Instant::now()));
   let lock = dir.file(format!("{}.lock", saver.session()));
-  saver.abandon();
+  crash(dir.path(), saver);
   assert_eq!(find_recoverable(dir.path()).unwrap().len(), 1);
   fs::write(&lock, b"999999999\n").unwrap();
   let holder = fs::File::open(&lock).unwrap();
@@ -279,6 +293,7 @@ fn a_lock_held_through_another_handle_keeps_the_session_alive_until_it_is_droppe
     Err(RecoveryError::SessionAlive(_))
   ));
   drop(holder);
+  wait_until_free(&lock);
   assert_eq!(find_recoverable(dir.path()).unwrap().len(), 1);
 }
 

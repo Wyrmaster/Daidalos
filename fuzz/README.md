@@ -10,7 +10,7 @@ deterministic "fuzz-lite" tests in `crates/daidalos-io/src/tests/fuzzlite.rs`, w
 | `read_3mf` | `read_3mf` (zip, XML, components, units) and measuring the parts |
 | `read_project` | `read_project_bytes` (the zip layer of a `.daidalos` file) |
 | `read_project_migration` | `project.json` inside a valid zip, read with a migration from a fake version 0 |
-| `read_step` | `analyze_import` on STEP bytes (the kernel's `read_step_bytes`) |
+| `read_step` | `analyze_import` on STEP bytes (read in the `daidalos-stepworker` child process; set `DAIDALOS_STEP_WORKER`) |
 | `mesh_measure` | odd meshes through the edge pairing, `measure`, normals and transforms |
 
 ## Run
@@ -36,11 +36,16 @@ Without nightly or cargo-fuzz, `cargo check --bins` in this folder (stable) stil
 took only after it returned, so an endless loop would hang the test (the CI job timeout is the backstop); libFuzzer's
 `-timeout` finds hangs in the cargo-fuzz targets.
 
-## Known finding: STEP reader crash
+## STEP reader crash (fixed by the worker process, T-26b)
 
-OpenCascade 7.9.3 crashes with SIGSEGV (`StepToGeom::MakeDirection`, null `DIRECTION` entity) on some damaged STEP
-files, for example a `DIRECTION('',(1.,0.,0.))` whose quote is replaced by a non-ASCII byte. The kernel's C++ `catch`
-cannot intercept a segmentation fault, so `read_step` will report this within seconds. The in-tree test
-`fuzz_step` is `#[ignore]`d for the same reason (`cargo test -p daidalos-io fuzz_step -- --ignored` reproduces it);
-`fuzz_step_truncated` (cut and extended files) runs normally. A fix needs the STEP reader to run in a child process or
-a validation pass over the entities before OpenCascade sees them; that is a decision for the plan (AC-10.6).
+OpenCascade 7.9.3 crashes with SIGSEGV (`StepToGeom::MakeDirection`, null `DIRECTION` entity) on some damaged STEP files,
+for example a `DIRECTION('',(1.,0.,0.))` whose quote is replaced by a non-ASCII byte. A C++ `catch` cannot intercept
+that, so the STEP reader now runs in a child process (`crates/daidalos-stepworker`); a crash there is an error for the
+caller and the fuzzed process lives on. The in-tree test `fuzz_step` is enabled again.
+
+The `read_step` target needs the worker binary, which is not next to the fuzz binary: build it
+(`cargo build -p daidalos-stepworker` in the repository root) and run
+`DAIDALOS_STEP_WORKER=$PWD/target/debug/daidalos-stepworker cargo +nightly fuzz run read_step` from `fuzz/`
+(an absolute path; the parent clears the worker's environment, but `LD_LIBRARY_PATH` is passed on). Every input costs a process start
+(about 50 ms), so expect far fewer executions per second than for the other targets; libFuzzer cannot see crashes
+inside the worker, only hangs and out-of-memory of the parent.

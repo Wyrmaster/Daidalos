@@ -1,7 +1,8 @@
 #![no_main]
 
-//! STEP bytes through the import analysis (kernel `read_step_bytes` behind the size and header checks).
-//! KNOWN: OpenCascade 7.9.3 crashes with SIGSEGV on some damaged files (see README.md); expect a finding quickly.
+//! STEP bytes through the import analysis. The STEP reader runs in the `daidalos-stepworker` child process, so a
+//! crash of OpenCascade on a damaged file is an error, not a finding; point `DAIDALOS_STEP_WORKER` at the built worker
+//! (absolute path, see README.md).
 
 use daidalos_io::{ImportOptions, analyze_import};
 use libfuzzer_sys::fuzz_target;

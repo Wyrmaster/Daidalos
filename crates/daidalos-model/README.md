@@ -363,3 +363,15 @@ back one unit in the last place off, so a saved and loaded document was not `==`
 - **Measure / UI**: a mesh distance is a bounding-box lower bound (`exact == false`): the UI must say "at least". A real
   mesh distance (BVH) is an open item for AC-8.2/8.3.
 - Each Move/Scale clones the mesh into the cache; a lazy transform is a later optimisation.
+
+## Imported STEP steps and the worker (T-26b)
+
+An `Imported` step has its embedded STEP asset read in the worker process (`rebuild/imports.rs`) **before** the engine
+takes the kernel lock, then converts the reply under the lock with `Kernel::shapes_from_reply`
+(`rebuild/exec/construction.rs`). A hostile `.daidalos` file whose asset crashes OpenCascade makes that step fail with
+"the STEP file crashed the reader (signal N); file refused" instead of killing the application. A cancel of the rebuild
+kills a running worker, and the workers of one rebuild share a time budget of 120 s (`WORKER_TIME_BUDGET`); a step
+served from the cache never starts the worker. The worker program `daidalos-stepworker` must be found (beside the
+application binary, or `DAIDALOS_STEP_WORKER`), otherwise every imported step fails with a message saying so. The crashing-file end-to-end
+test is in `daidalos-io` (`tests/import.rs`), which can build a project file; the model's own test of an imported solid
+calls `ensure_test_worker()` first.

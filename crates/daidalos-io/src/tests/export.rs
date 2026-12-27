@@ -96,7 +96,7 @@ fn a_3mf_of_a_plate_reads_back_with_the_object_name_and_size() {
 fn a_step_export_reads_back_with_the_same_volume() {
   let (_, body, model) = plate_model();
   let (bytes, report) = export(&model, &[body], &options(ExportFormat::Step));
-  let solids = Kernel::lock().read_step_bytes(&bytes).unwrap();
+  let solids = Kernel::lock().read_step_bytes_unsandboxed(&bytes).unwrap();
   assert_eq!(solids.len(), 1);
   close(Kernel::lock().volume(&solids[0]).unwrap(), 8000.0, 1e-6);
   assert_eq!(report.triangles(), 0);
@@ -183,7 +183,7 @@ fn step_ignores_the_unit_and_stays_in_mm() {
   let (bytes, report) = export(&model, &[body], &options);
   assert_eq!(report.unit, Unit::Mm);
   let kernel = Kernel::lock();
-  let solids = kernel.read_step_bytes(&bytes).unwrap();
+  let solids = kernel.read_step_bytes_unsandboxed(&bytes).unwrap();
   close(kernel.volume(&solids[0]).unwrap(), 8000.0, 1e-6);
 }
 
@@ -388,7 +388,7 @@ fn a_mesh_body_is_skipped_in_step_but_solids_go_through() {
   let (bytes, report) = export(&model, &[solid, cube], &options(ExportFormat::Step));
   assert_eq!(report.parts.len(), 1);
   assert_eq!(report.skipped[0].reason, SkipReason::MeshInStep);
-  assert_eq!(Kernel::lock().read_step_bytes(&bytes).unwrap().len(), 1);
+  assert_eq!(Kernel::lock().read_step_bytes_unsandboxed(&bytes).unwrap().len(), 1);
   let only_mesh = export_to_bytes(
     &model,
     &group(&[cube]),
