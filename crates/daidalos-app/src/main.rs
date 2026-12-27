@@ -2,12 +2,17 @@
 
 mod about;
 mod app;
+mod browser;
 mod header;
+mod measure;
 mod panels;
+mod properties;
+mod session;
 mod settings;
 mod shortcuts;
 mod smoke;
 mod smoke_gl;
+mod smoke_panels;
 mod smoke_pick;
 mod style;
 mod viewport;

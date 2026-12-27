@@ -59,6 +59,14 @@ fn assert_viewport(stdout: &str) {
     "ok   viewport-shaded-edges-dark: shaded pixels exist and vary",
     "ok   viewport-wireframe-light: edge pixels exist",
     "ok   viewport: a click on the view cube picks a view",
+    "ok   browser: renaming a body through the field changes the row and the document",
+    "ok   browser: the widget of the row shows the new name",
+    "ok   browser: picking a row selects the body in the viewport",
+    "ok   properties: the volume equals the analytic 17887.78 mm3 (within 0.05 %)",
+    "ok   measure: the faces of the 14 mm block are 14 mm apart",
+    "ok   measure: two solid bodies are 10 mm apart (the kernel's distance, exact)",
+    "ok   browser: the eye hides the body in the viewport scene",
+    "ok   session: suppressing a sketch rebuilds and the browser row gets a badge",
   ] {
     assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
   }

@@ -8,22 +8,120 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 |---|---|
 | `main.rs` | Module list and `main`, nothing else |
 | `app.rs` | `adw::Application` (id `io.github.Wyrmaster.Daidalos`), command line (`parse_options`: `--smoke`, `--demo <name>`), `app.quit/about/preferences`, accelerators |
-| `window.rs` | Main window: `adw::ToolbarView`, two nested `adw::OverlaySplitView`, breakpoints, `win.*` actions, `LayoutKeeper` (debounced layout saving) |
-| `header.rs` | Header bar: panel toggles, New/Open/Save and Undo/Redo (disabled placeholders), View menu, main menu |
-| `panels.rs` | `PanelStyle` (palette CSS for the viewport area and the sidebars), placeholders with `adw::StatusPage` empty states: browser, properties, timeline bar |
+| `window.rs` | Main window: `adw::ToolbarView`, two nested `adw::OverlaySplitView`, breakpoints, `win.*` actions (incl. undo/redo, `win.measure`), `LayoutKeeper` (debounced layout saving); builds the `Session` and wires browser, properties panel, measure tool and viewport to it |
+| `header.rs` | Header bar: panel toggles, New/Open/Save (disabled placeholders until T-42), Undo/Redo (the session's history), Measure toggle, View menu, main menu |
+| `panels.rs` | `PanelStyle` (palette CSS for the viewport area, the sidebars and the measure card), the timeline bar with the rebuild progress and its Cancel button |
 | `style.rs` | `Palette` and the pure function `palette(dark, accent)`; `current_palette` reads the `adw::StyleManager` |
 | `settings.rs` | `WindowLayout` (pure, clamped), `MeshPreset`, `LayoutStore` (GSettings with memory fallback) |
 | `about.rs` | `adw::AboutDialog`, shows the build-time `DAIDALOS_VERSION` (major.minor.patch) |
 | `shortcuts.rs` | Keyboard shortcuts dialog (`adw::ShortcutsDialog`), accelerators read from the actions |
 | `smoke.rs` | Smoke mode: drives the window and prints a report (async sequence on the main loop) |
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
+| `session/` | The document being edited (T-32), see below: `mod.rs` (`Session`, `Change`), `edit.rs` (rename/delete rules), `view.rs` (`ViewState`, `RowKey`, `Group`), `drive.rs` (GTK glue) |
+| `browser/` | The browser panel (T-32): `rows.rs` (pure rows and badges), `mod.rs` (list view, selection sync, renaming), `row_widget.rs`, `actions.rs` (context menu, F2/Delete, delete dialog) |
+| `properties/` | The properties panel (T-32): `data.rs` (pure descriptions), `mod.rs` (widgets, kernel numbers off the UI thread, cache per shape) |
+| `measure/` | The measure tool (T-32): pure `geom.rs`, `shape.rs`, `report.rs`, `format.rs`; `extract.rs` (selection to shapes, kernel distance of two bodies); `tool.rs` (card and overlay line) |
+| `smoke_panels.rs` | The panels part of the smoke run (T-32): browser, properties, measure, session checks and screenshots of the whole window |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema |
 
 Layout: the browser (left) and the properties panel (right) are `OverlaySplitView`s around the viewport; the timeline
 bar is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 700 sp both do
 (only the last matching `Breakpoint` is active, so the narrower one lists both splits). Keys: F9 browser, Shift+F9
-properties, Ctrl+Q quit, Ctrl+N/O/S/Z, Ctrl+Shift+Z (placeholders until the features exist).
+properties, Ctrl+Q quit, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+M measure (`M` in the viewport), F2 rename and Delete in the browser (all in the shortcuts dialog), Ctrl+N/O/S (placeholders until T-42).
+
+## Session, browser, properties and measure (T-32)
+
+**Session** (`session/`, `Rc<Session>`, UI thread). Owns the `History` (every edit goes through `History::edit`, so each is
+one undo step; undo/redo are `win.undo`/`win.redo`), the rebuild `Engine` (with the `AssetStore` as asset source), the
+newest `Arc<Model>` and the `ViewState`. Any edit, undo or redo bumps a counter and asks for a rebuild: the engine builds
+on its worker thread, a timer (`drive::follow_rebuilds`, 30 ms, only while a rebuild runs or waits) polls `Session::poll`
+for progress and the finished model; an edit during a rebuild cancels it and the next one starts when it ends; a model
+made for an older edit is dropped. A finished model's step states are stored with `History::amend` (no undo entry, not
+dirty) when they differ (`Change::States`), then `Change::Model` tells everyone. Observers (`connect(|session, change|)`)
+run after the change with no borrow held, so they may read the session and edit again. `Change`: `Document` (edit, undo,
+redo, load), `States`, `Model`, `View`, `Rebuild` (started, progress, ended). The progress and a Cancel button are in the
+bottom bar; the window subtitle says "Unsaved changes" while the history is dirty. `drive::feed_viewport` shows each model
+in the viewport; `--demo bracket|block` loads a built demo (with its engine, so the first edit rebuilds from where
+something changed). `Session::load_document` (opening a project, T-42) exists for tests until then. The GTK-free core has
+unit tests (`session/tests.rs`) that run rebuilds with `poll`.
+
+Edits: `rename(key, name)` (`check_rename` validates on a copy and gives the model's message: empty, padded, too long,
+duplicate; for parameters also a valid identifier; a parameter that another parameter or a step uses is refused
+(`Document::parameter_users` reads the expression strings of the steps with the expression parser, so field names such as
+`diameter` or `depth` do not count) until references can be updated by the parameters dialog; a renamed parameter keeps its
+place, `Document::rename_parameter`), `set_suppressed` (a body suppresses the step that made it), `delete_plan` / `delete` (steps
+through `delete_step`: dependents are named and flagged by the document; a body deletes the step that made it, a mesh body
+goes through `remove_body`; a parameter through `remove_parameter`).
+
+**Visibility.** A body's eye is the document's `Body::visible` (`Document::set_body_visible`): an undoable edit
+("Hide 'Block'", "Show all", "Show only") that is saved and that `ExportGroup::visible` follows, done with
+`Session::edit_no_rebuild` (an undo entry, no serial bump, no rebuild: the rebuild does not read the flag). Sketches and
+construction steps have no flag in the document (T-35 draws them), so their eye is `ViewState` of the session: no undo
+entry, not saved; the state of deleted items is kept so that an undo of a delete brings them back as they were. The viewport
+scene keeps a hidden set (`Scene::set_hidden`, `Viewport::set_hidden_bodies`, fed from the document's flags on every
+`Change::Document`/`Model`; hidden bodies stay on the GPU, leave the selection and are not drawn or picked).
+
+**Cancel.** `Session::cancel_rebuild` keeps the rebuild wanted but paused: the bottom bar says "Rebuild cancelled: the model
+is out of date" with a Retry button (`Session::retry`); the next edit starts a rebuild again.
+
+**Browser** (`browser/`). A `GtkListView` over a `GListStore` of `BoxedAnyObject`s holding an `Entry` (row plus the
+rename in progress); only visible rows have widgets (`build_rows` is linear). Groups Bodies, Sketches, Construction,
+Parameters (empty groups are left out; a header collapses by click or Enter); each row has an icon, name, detail
+(parameters: `expression = value` in the parameter's unit, just the value when they are equal), a state badge (error with
+the message, stale, suppressed; a body takes its step's state or "not built") and an eye. Only the rows between the common start and end of the old and the new list are replaced (scroll
+position and selection stay), each by a new list object (the list view does not bind an object again that stays the same
+one). Rows are built with id lookups made once, and a change of just the focused row only moves the highlight. Selection both ways through a guard
+counter: picking body rows sets the viewport selection (`SelectionStore`), picking a sketch or parameter row sets the focus
+(`ViewState::focus`) that the properties panel shows while the viewport selection is empty; a selection in the viewport (any
+item of a body) highlights the body's row and scrolls to it. Rename: double click, F2, Enter on a row or the menu; the entry
+validates on every keystroke with `Session::check_rename` and shows the message under it, Enter commits (or keeps the field
+with the message), Escape cancels; losing the focus keeps a name that passes the checks and drops an invalid one (not when the whole window
+lost the focus); the rules are in `browser/rename.rs` with tests. Context menu (right click): Rename, Show Only / Show All, Suppress /
+Unsuppress, Delete (an `AdwAlertDialog` that names the steps that depend on it and what goes with it). The Delete key asks
+for the selected row. The empty state is the `AdwStatusPage` "No Bodies Yet".
+
+**Properties panel** (`properties/`). Describes the viewport selection, else the focused browser row, else shows
+"Nothing Selected". Body: kind (solid B-rep or imported mesh), volume, surface area, size and minimum/maximum corner in mm,
+mesh edge check, the step that made it with its state, visibility. The numbers come from `Model::measure` on a worker
+(`gio::spawn_blocking`, kernel lock inside), cached per `(body, address of the shape or mesh)` with the shape kept alive
+(64 entries), so a body that did not change is not measured again; "Calculating" shows until they arrive. Face: surface
+kind, area, centre and normal (flat faces) from the signature marks, radius and diameter of a cylinder from a fit to the
+tessellation (vertex normals). Edge: kind, length,
+centre, radius and diameter of a circle or arc. Vertex: position. Several items: counts per kind. Step: type, state with
+message, position in the timeline, warnings of the rebuild and read-only key parameters (sketch dimensions, extrude
+distance and operation, fillet/chamfer size, hole diameter, count and depth; editing is T-38/T-39). Parameter: expression,
+value, unit, who uses it, comment. The panel redraws on session changes, on selection changes and when the viewport got new
+geometry (`Viewport::connect_scene_changed`).
+
+**Measure tool** (`measure/`), toggled by the header button (a ruler icon compiled into the binary as a GResource (`data/daidalos.gresource.xml`, built by `build.rs`, registered with `IconTheme::add_resource_path`)), the View menu, Ctrl+M or `M` while the viewport has the focus
+(`win.measure`); it only reads the selection (picking works as always) and ends with Esc (captured before the viewport's own
+Esc, which would clear the selection), the close button or the toggle. A card over the viewport (top left, copyable with its
+button or Ctrl+C) shows, for the current selection, updated live (also after a rebuild or new tessellation) and calculated off
+the UI thread:
+
+| Selection | Card |
+|---|---|
+| one point, edge, face | position; length (kernel's, exact); area (kernel's, exact); radius and diameter of a circle, arc, cylinder; bounding box |
+| two things | distance with the offsets along X, Y and Z, angle, radii, bounding box of both |
+| more | radii and the bounding box of all |
+
+The distance is the minimum distance between the tessellations of the two things (point, segment and triangle pieces, boxes
+used to skip far pairs, 20 million pairs at most). It is exact (plain `5 mm`) between flat faces, straight edges and points,
+`≈ 5 mm` when a curved thing is involved (off by at most the mesh deviation), `at least 5 mm` when only bounding boxes could
+be compared (a body without tessellation, too large a pair), and the kernel's exact value between two solid bodies
+(`Model::distance` decides, the closest points come from `Kernel::distance`; a mesh body gives the box gap and `exact = false`,
+shown as "at least"). Angles: between two flat faces the *angle of the material*, the dihedral angle from the outward normals (90 for the
+sides of a box, 135 for the faces either side of a 45 degree chamfer, 0 for parallel faces that look away from each other,
+180 for a flat continuation; the tooltip on the card line says so) and, as a second line, the plain angle between the
+normals; between two straight edges 0 to 90; between a straight edge and a flat face 0 to 90. A flat face whose mesh area is
+smaller than the kernel's area (a curved boundary) counts as approximate. What is fitted follows the kernel's kind of the
+face or edge (a plane takes its normal, a cylinder or circle is fitted, other kinds are not). A circle is found by fitting the edge's polyline (three points, all others must lie
+on it), a cylinder from the vertex normals of the face (bore or boss); cones, spheres and tori have no radius line yet. The
+line between the closest points is drawn by a `GtkDrawingArea` over the viewport (projected with `Viewport::project`, redrawn
+only when the closest points moved on screen) with the distance on a pill next to it. A newer selection stops a running
+comparison (`measure_selection` asks a cancel callback between pieces). The pure parts (`geom`, `shape`, `report`, `format`) have unit
+tests against analytic values; `extract` tests run on the kernel's demo bodies.
 
 ## Viewport (`src/viewport/`, T-29 and T-30)
 
@@ -32,7 +130,7 @@ decided without GL is plain Rust with unit tests; only `gl/` talks to OpenGL.
 
 | File | Content |
 |---|---|
-| `widget.rs` | `Viewport`: the GLArea, realize/render/unrealize, the model feed (`show_model`, `load_demo`, `set_quality`), camera commands, display options, frame capture for the smoke test |
+| `widget.rs` | `Viewport`: the GLArea, realize/render/unrealize, the model feed (`show_model`, `set_hidden_bodies`, `set_quality`), overlays and scene observers, camera commands, display options, frame capture for the smoke test |
 | `camera.rs`, `pose.rs` | `Camera` (turntable/trackball orbit, pan, zoom to cursor, fit, perspective/orthographic, dynamic clip planes, rays, `project`), `Pose`, `Transition` (eased), `StandardView` |
 | `cube.rs` | View cube: where it is drawn, pointer hit test, the 26 regions (6 faces, 12 edges, 8 corners) and the direction each selects |
 | `controls.rs` | Gestures: drag, scroll, pinch, motion (the table below); pure `drag_action`, `scroll_action`, `scroll_zoom_factor`, `pinch_factor` |
@@ -44,7 +142,7 @@ decided without GL is plain Rust with unit tests; only `gl/` talks to OpenGL.
 | `job.rs` | Tessellation off the UI thread: `run_job`, `GeometryCache`; one `gio::spawn_blocking` task per body, the kernel lock only for that body |
 | `cache.rs` | `BufferCache<K, T>`: which GPU buffers exist for which body and revision (generic, tested without GL) |
 | `colors.rs` | `ViewportColors::from_palette`: every viewport colour from `style::Palette` (light/dark, accent) |
-| `bounds.rs`, `demo.rs` | `Aabb`; the demo document `bracket` built in code (`--demo bracket`) |
+| `bounds.rs`, `demo.rs` | `Aabb`; the demo documents built in code: `bracket` and `block` (`--demo bracket`, `--demo block`) |
 | `gl/` | `loader.rs` (libepoxy by `dlopen`), `program.rs`, `shaders.rs`, `body.rs` (GPU buffers), `target.rs` (MSAA target and the id image), `cube_mesh.rs`, `labels.rs` (cairo label atlas), `renderer.rs` + `passes.rs` (frame), `pick.rs` (id pass), `highlight.rs` (selection and hover highlights) |
 
 ### Rendering
@@ -80,7 +178,7 @@ a vertex is a corner point of the edge polylines (each position once) and its in
 `Replace` (plain click; a click on nothing clears), `Toggle` (Ctrl; on nothing: no change), `Add` (Shift). The
 `SelectionStore` (`viewport.selection()`, an `Rc`) holds the selection and, separately, the hovered item, and calls
 observers (`connect(|store, event| ..)`, event `Selection` or `Hover`, `disconnect(id)`) after each change; observers may
-read and change the store. The browser and properties panels (T-32) and the tools (T-34 and later) connect to it.
+read and change the store. The browser, the properties panel and the measure tool (T-32) and the tools (T-34 and later) connect to it.
 `PickFilter` (View menu, section Select, `win.select-filter`): Smart (default: a vertex within a few pixels, else an edge
 within a few pixels, else the face under the pointer), Faces, Edges, Vertices, Bodies. Alt+click and double click select
 the whole body whatever the filter. A face hit on an imported mesh is the body (a mesh has no topology; its feature edges
@@ -141,7 +239,7 @@ each body is tessellated in a thread-pool task (`Kernel::lock()` per body, mesh 
 a `SceneUpdate`. A newer model makes the older job stop before its next body (generation counter, the scene also ignores
 stale updates). Old geometry keeps showing until the new one arrives. The first model is fitted into the view as soon as
 the first body arrives. Mesh bodies (`MeshData`) go through the same path. `--demo bracket` builds a small document in
-code (plate with rounded corners, two holes, a pocket, and a block as second body) and rebuilds it on a worker thread.
+code (plate with rounded corners, two holes, a pocket, and a block as second body) and rebuilds it on a worker thread; `--demo block` is one 40 x 20 x 5 mm block with a spare parameter. Both load through the session (`session::drive::load_demo`).
 
 ### Controls
 
@@ -167,6 +265,7 @@ code (plate with rounded corners, two holes, a pocket, and a block as second bod
 | Numpad 5 (viewport focused) or Alt+8 | Toggle perspective / orthographic |
 | Alt+9 | Toggle trackball orbit |
 | Alt+G / Alt+A | Show or hide grid / axes |
+| M (viewport focused) / Ctrl+M | Measure tool on or off; Esc ends it, Ctrl+C copies the card |
 
 Plain keys (Home, numpad) are a shortcut controller on the viewport, so a future text entry keeps them; application accelerators all carry a modifier. All of this is also in the View menu of the header bar. Standard views keep target and distance and only turn the
 camera; "fit" and the first model frame the bounds. Transitions are driven by the frame clock (tick callback), user input
@@ -208,13 +307,13 @@ cargo run -p daidalos-app            # normal start
 
 ```
 timeout 60 target/debug/daidalos --smoke
-DAIDALOS_SCREENSHOT_DIR=/some/dir timeout 60 target/debug/daidalos --smoke   # also writes shell-*.png and viewport-*.png
+DAIDALOS_SCREENSHOT_DIR=/some/dir timeout 60 target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```
 
 There is deliberately no environment variable for smoke mode (a stray one would turn every launch into a smoke run). The run is `NON_UNIQUE`, so it neither forwards to a running Daidalos nor gets swallowed by one. Without a display it prints `smoke: SKIPPED (no display)` and exits 77. A screenshot that cannot be written fails the run.
 
-Builds the window, presents it, runs about eight seconds and checks: panel toggle actions, light/dark switching and
+Builds the window, presents it, runs about fifteen seconds and checks: panel toggle actions, light/dark switching and
 palette, about dialog (version without build number), layout round-trip through the store, the viewport (below) and
 the breakpoints at 640 px width.
 
@@ -229,7 +328,7 @@ of the view cube must pick the facing side. Last the selection (`smoke_pick.rs`)
 picker at the face centres, edge middles and corners of the demo block (26 of 26 must agree, the plate is only reported) and
 finds the top face, an edge of it and a corner at the pixels computed from the geometry; clicks with replace, toggle and
 Alt, clear on empty space, the five pick filters, hover, orbit-only mode, select all, observers; then ten screenshots
-`viewport-select-{face-hover-edge,edge,vertex,body,multi}-{light,dark}.png`, each of which must differ from the plain frame. Without a GL context the part prints `viewport: SKIPPED (<reason>)` and the run still passes. Prints one `ok`/`FAIL` line per check and exits 0 only when everything passed. It uses a memory settings
+`viewport-select-{face-hover-edge,edge,vertex,body,multi}-{light,dark}.png`, each of which must differ from the plain frame. Then the panels (`smoke_panels.rs`): browser rows per group, renaming through the field with the inline error, the widget showing the new name, selection sync both ways, the volume of the plate against its analytic value (17887.78 mm3), face and parameter pages, two faces 14 mm apart at 180 and 90 degrees, two bodies 10 mm apart, the eye hiding a body in the scene, suppressing a sketch with a rebuild, badge and undo, and screenshots of the whole window `panels-{demo,selected,measure}-{light,dark}.png`. Without a GL context the viewport part prints `viewport: SKIPPED (<reason>)` and the run still passes. Prints one `ok`/`FAIL` line per check and exits 0 only when everything passed. It uses a memory settings
 backend, so it never changes the real settings. `cargo test` runs it once (`tests/smoke.rs`, with a watchdog thread instead of `timeout`) when a display variable is set and
 the display opens (exit 77 = skipped); the screenshots are rendered by GTK itself (`WidgetPaintable` + renderer), no external tool needed.
 
@@ -255,12 +354,16 @@ and adjust `header.rs`, `panels.rs` and the CSS there.
 - T-33 notes: profile the per-call overhead of libepoxy's lazy function stubs (every GL call goes through `epoxy_glXxx`) and consider resolving the function pointers once.
 
 - Viewport: the frame rate of AC-2.7 is not measured yet (T-33).
-- Picking: sketch elements (T-35) and the browser/properties panels (T-32) are not connected yet; the selection of a face does not survive a change that moves the face by more than 0.01 mm (see Selection and picking); the id pass allocates one image of the area size on the first pick and again on every size change; point sprites above the driver's maximum size are clamped by GL (8 and 12 px are far below it).
+- Picking: sketch elements are not picked yet (T-35); the selection of a face does not survive a change that moves the face by more than 0.01 mm (see Selection and picking); the id pass allocates one image of the area size on the first pick and again on every size change; point sprites above the driver's maximum size are clamped by GL (8 and 12 px are far below it).
 - Viewport: planes, grid and bodies are not sorted for transparency; the translucent origin planes are drawn after the opaque bodies without depth writes, which is correct against bodies but not between planes.
 - Viewport: mesh bodies have no per-body colours or transforms beyond the identity (`SceneBody::transform` is in place for later); a body of more than 2^31 indices is refused.
 - Viewport: one MSAA target is allocated for the area size and recreated on every size change (no pooling).
 
 - The version logic of `build/version.rs` is unit-tested in `tests/version.rs`.
+- Session: sketch and construction visibility is not saved; undo and redo restore the document and the rebuild stores the states again; New, Open and Save are T-42.
+- Browser: only bodies, sketches, construction geometry and parameters are listed (features belong to the timeline of T-34); selecting several non-body rows uses the first; parameters are renamed only when nothing uses them.
+- Properties: cones, spheres and tori show no radius; mesh bodies have no per-face data.
+- Measure: distance on curved faces is the tessellation's (marked with ≈); a pair above 20 million triangle pairs falls back to the bounding boxes; no radius for cones, spheres, tori.
 - Window size is saved on close and on panel/maximize changes, not on every resize.
 - Panel widths are stored and applied at start but cannot be resized by the user yet.
 - The app icon is a placeholder (`applications-engineering`) until T-44.

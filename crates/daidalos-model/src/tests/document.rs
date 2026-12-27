@@ -671,3 +671,82 @@ fn imports_respect_the_body_limit() {
   ));
   assert_eq!(document, before);
 }
+
+#[test]
+fn a_body_can_be_hidden_and_shown_and_the_flag_is_saved() {
+  let mut document = sample_document();
+  let body = document.bodies()[0].id;
+  document.set_body_visible(body, false).unwrap();
+  assert!(!document.body(body).unwrap().visible);
+  let loaded = from_json(&to_json(&document).unwrap()).unwrap();
+  assert!(!loaded.body(body).unwrap().visible);
+  document.set_body_visible(body, false).unwrap();
+  document.set_body_visible(body, true).unwrap();
+  assert!(document.body(body).unwrap().visible);
+  assert_eq!(
+    document.set_body_visible(BodyId(77), true),
+    Err(DocumentError::UnknownBody(BodyId(77)))
+  );
+  document.set_body_visible(body, false).unwrap();
+  assert!(!crate::mesh::ExportGroup::visible(&document).bodies.contains(&body));
+}
+
+#[test]
+fn parameter_users_are_found_by_expression_not_by_field_name() {
+  let mut document = Document::new();
+  let plain = |name: &str, expression: &str| crate::parameters::Parameter {
+    name: name.into(),
+    expression: expression.into(),
+    unit: Unit::Mm,
+    comment: String::new(),
+  };
+  for name in ["diameter", "size", "depth", "width"] {
+    document.set_parameter(plain(name, "5 mm")).unwrap();
+  }
+  let sketch = document.add_step(None, sketch_kind()).unwrap();
+  let step = document.add_step(None, extrude_kind(sketch)).unwrap();
+  let users = |name: &str| document.parameter_users(name);
+  assert!(users("diameter").is_empty() && users("size").is_empty() && users("depth").is_empty());
+  document
+    .edit_step(step, |step| {
+      if let StepKind::Extrude(extrude) = &mut step.kind {
+        extrude.extent = crate::document::Extent::Distance {
+          distance: expression("depth * 2 + width"),
+        };
+      }
+    })
+    .unwrap();
+  assert_eq!(document.parameter_users("depth"), vec![step]);
+  assert_eq!(document.parameter_users("width"), vec![step]);
+  assert!(
+    document.parameter_users("diameter").is_empty(),
+    "a field is called distance, `diameter` is not used"
+  );
+  assert!(document.parameter_users("size").is_empty());
+}
+
+#[test]
+fn a_renamed_parameter_keeps_its_place_and_bad_names_change_nothing() {
+  let mut document = Document::new();
+  for name in ["a", "b", "c"] {
+    document.set_parameter(parameter(name, "1 mm", Unit::Mm)).unwrap();
+  }
+  document.rename_parameter("b", "middle").unwrap();
+  let names: Vec<&str> = document
+    .parameters()
+    .iter()
+    .map(|parameter| parameter.name.as_str())
+    .collect();
+  assert_eq!(names, ["a", "middle", "c"]);
+  let before = document.clone();
+  assert!(matches!(
+    document.rename_parameter("a", "c"),
+    Err(DocumentError::DuplicateName(_))
+  ));
+  assert!(document.rename_parameter("a", "1x").is_err());
+  assert!(matches!(
+    document.rename_parameter("zz", "y"),
+    Err(DocumentError::UnknownParameter(_))
+  ));
+  assert_eq!(document, before);
+}

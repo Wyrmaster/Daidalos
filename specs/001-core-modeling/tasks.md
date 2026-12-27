@@ -54,7 +54,8 @@ Status: In progress
 - [x] <a id="t-29"></a>**T-29** GL viewport: renderer, shaded mesh, edges, grid, origin planes, shading modes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.4](spec.md#ac-2-4), [AC-2.6](spec.md#ac-2-6))
 - [x] <a id="t-30"></a>**T-30** Camera: orbit/pan/zoom with mouse and touchpad, fit, perspective/ortho, view cube, standard views ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.1](spec.md#ac-2-1), [AC-2.2](spec.md#ac-2-2), [AC-2.3](spec.md#ac-2-3))
 - [x] <a id="t-31"></a>**T-31** ID-pass picking, hover and selection of faces/edges/vertices/bodies, multi-select ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.5](spec.md#ac-2-5))
-- [ ] <a id="t-32"></a>**T-32** Browser panel and properties panel; measure tool ([FR-8](spec.md#fr-8-browser-and-measuring), [AC-8.1](spec.md#ac-8-1), [AC-8.2](spec.md#ac-8-2), [AC-8.3](spec.md#ac-8-3))
+- [x] <a id="t-32"></a>**T-32** Browser panel and properties panel; measure tool ([FR-8](spec.md#fr-8-browser-and-measuring), [AC-8.1](spec.md#ac-8-1), [AC-8.2](spec.md#ac-8-2), [AC-8.3](spec.md#ac-8-3))
+  - Note (T-32): the browser, properties panel and measure tool are in `daidalos-app` (`browser/`, `properties/`, `measure/`, `session/`). The eye of a body is the document's `visible` flag (`Document::set_body_visible`, undoable, no rebuild, exports follow it); sketches and construction geometry keep their visibility as session view state until T-35 draws them. Rename of a parameter that a step uses is refused until references can be updated.
 - [ ] <a id="t-33"></a>**T-33** Performance pass for 50 000 triangles and manual frame-rate test notes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.7](spec.md#ac-2-7))
   - Note (from T-29 review): profile the libepoxy lazy-stub per-call overhead and consider resolving the GL function pointers once.
 
@@ -72,6 +73,7 @@ Status: In progress
 ## Step 8: Files in the UI
 
 - [ ] <a id="t-42"></a>**T-42** New/open/save/save as, recent files, unsaved-changes prompt, recovery prompt ([FR-6](spec.md#fr-6-projects-and-files), [AC-6.1](spec.md#ac-6-1), [AC-6.5](spec.md#ac-6-5))
+  - Note (from T-32): remove the `#[cfg(test)]` gate on `Session::load_document` (`crates/daidalos-app/src/session/mod.rs`); opening a project loads through it.
 - [ ] <a id="t-43"></a>**T-43** Export dialog (STL, 3MF, STEP, presets) and import dialog (units, detected size) ([FR-7](spec.md#fr-7-export-for-3d-printing), [FR-10](spec.md#fr-10-import-existing-models), [AC-7.1](spec.md#ac-7-1), [AC-7.2](spec.md#ac-7-2), [AC-7.4](spec.md#ac-7-4), [AC-10.4](spec.md#ac-10-4))
 
 ## Step 9: Packaging, CI and repository

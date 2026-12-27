@@ -419,8 +419,9 @@ async fn run_scenarios(shell: &Shell, report: &Report) {
 }
 
 /// Loads the demo and waits for it; false when the rest cannot run (no GL, or the model never arrived).
-async fn prepare(viewport: &Viewport, report: &Report) -> bool {
-  viewport.load_demo("bracket");
+async fn prepare(shell: &Shell, report: &Report) -> bool {
+  let viewport = &shell.viewport;
+  crate::session::drive::load_demo(&shell.session, "bracket");
   if !wait_for_gl(viewport, report).await {
     return false;
   }
@@ -434,7 +435,7 @@ async fn prepare(viewport: &Viewport, report: &Report) -> bool {
 /// Runs every viewport check; returns after the last frame.
 pub async fn run(shell: &Shell, report: &Report) {
   let viewport = &shell.viewport;
-  if !prepare(viewport, report).await {
+  if !prepare(shell, report).await {
     return;
   }
   sleep(200).await;

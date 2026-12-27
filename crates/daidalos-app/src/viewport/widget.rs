@@ -10,14 +10,13 @@ use daidalos_kernel::MeshQuality;
 use daidalos_model::document::{BodyId, EdgeRef, FaceRef};
 use daidalos_model::rebuild::Model;
 use glam::Vec2;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, glib};
 
 use super::bounds::Aabb;
 use super::camera::{Camera, OrbitMode, Projection};
 use super::colors::ViewportColors;
 use super::controls::ViewportMode;
 use super::cube::CubeRegion;
-use super::demo;
 use super::geometry::BodyGeometry;
 use super::gl::pick::PickFrame;
 use super::gl::renderer::{Frame, Renderer};
@@ -87,6 +86,8 @@ pub struct Viewport {
   hover_timer: Cell<Option<glib::SourceId>>,
   weak_self: RefCell<std::rc::Weak<Viewport>>,
   rendered: Cell<u64>,
+  /// Called after the scene got new geometry (panels that describe faces and edges read it again).
+  scene_observers: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
 /// The reference a tool stores in a step for a selected face or edge.
@@ -141,6 +142,7 @@ impl Viewport {
       hover_timer: Cell::new(None),
       weak_self: RefCell::default(),
       rendered: Cell::new(0),
+      scene_observers: RefCell::default(),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
@@ -434,19 +436,37 @@ impl Viewport {
     glib::spawn_future_local(run_job(model, quality, generation, shared, current, sink));
   }
 
-  /// Builds a demo document off the UI thread and shows it.
-  pub fn load_demo(&self, name: &str) {
-    let Some(this) = self.this() else {
-      return;
-    };
-    let name = name.to_string();
-    glib::spawn_future_local(async move {
-      match gio::spawn_blocking(move || demo::build_demo(&name)).await {
-        Ok(Ok(model)) => this.show_model(model),
-        Ok(Err(error)) => eprintln!("daidalos: {error}"),
-        Err(_) => eprintln!("daidalos: the demo could not be built"),
-      }
-    });
+  /// Puts a widget over the viewport (the measure card and its line).
+  pub fn add_overlay(&self, child: &impl IsA<gtk::Widget>) {
+    if let Some(overlay) = self.widget.downcast_ref::<gtk::Overlay>() {
+      overlay.add_overlay(child);
+    }
+  }
+
+  /// Adds an event controller to the 3D area (key shortcuts of tools).
+  pub fn add_controller(&self, controller: impl IsA<gtk::EventController>) {
+    self.area.add_controller(controller);
+  }
+
+  /// Hides exactly these bodies; the others are shown. A hidden body leaves the selection.
+  pub fn set_hidden_bodies(&self, hidden: Vec<BodyId>) {
+    let changed = self.state.borrow_mut().scene.set_hidden(hidden.iter().copied());
+    if changed {
+      self.selection.retain_bodies(|id| !hidden.contains(&id));
+      self.queue_render();
+    }
+  }
+
+  /// The bodies of the scene that are visible, with their ids in drawing order.
+  pub fn visible_bodies(&self) -> Vec<BodyId> {
+    self
+      .state
+      .borrow()
+      .scene
+      .bodies()
+      .filter(|body| body.visible)
+      .map(|body| body.id)
+      .collect()
   }
 
   pub(super) fn apply_update(&self, update: SceneUpdate) {
@@ -456,6 +476,19 @@ impl Viewport {
     self.ensure_tick();
     self.queue_render();
     self.follow_scene(change);
+    self.notify_scene_changed();
+  }
+
+  /// Calls `observer` after every update of the scene's geometry (a body arrived, the layout changed).
+  pub fn connect_scene_changed(&self, observer: impl Fn() + 'static) {
+    self.scene_observers.borrow_mut().push(Rc::new(observer));
+  }
+
+  fn notify_scene_changed(&self) {
+    let observers: Vec<Rc<dyn Fn()>> = self.scene_observers.borrow().clone();
+    for observer in observers {
+      observer();
+    }
   }
 
   /// Applies the update to the scene; `None` when it was stale. No observer runs in here (the state is borrowed).

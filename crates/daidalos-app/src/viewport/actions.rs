@@ -59,7 +59,7 @@ pub const ACCELERATORS: [(&str, &[&str]); 13] = [
 
 /// Plain keys that only work while the viewport has the focus (a shortcut controller on the area), so a future text
 /// entry keeps them. The numpad follows Blender: 1 front, 3 right, 7 top, with Ctrl the opposite side.
-pub const VIEWPORT_KEYS: [(&str, &[&str]); 10] = [
+pub const VIEWPORT_KEYS: [(&str, &[&str]); 11] = [
   ("win.view-fit", &["Home"]),
   ("win.view-fit-selection", &["KP_Decimal", "<Shift>Home"]),
   ("win.view-front", &["KP_1"]),
@@ -70,6 +70,7 @@ pub const VIEWPORT_KEYS: [(&str, &[&str]); 10] = [
   ("win.view-bottom", &["<Primary>KP_7"]),
   ("win.view-isometric", &["KP_0"]),
   ("win.view-ortho", &["KP_5"]),
+  ("win.measure", &["m"]),
 ];
 
 /// Adds the focus-local shortcuts of `VIEWPORT_KEYS` to the area.
@@ -231,6 +232,9 @@ pub fn view_menu() -> gio::Menu {
   select.append(Some("Select _All Bodies"), Some("win.select-all"));
   select.append(Some("_Clear Selection"), Some("win.select-none"));
   menu.append_section(Some("Select"), &select);
+  let tools = gio::Menu::new();
+  tools.append(Some("_Measure"), Some("win.measure"));
+  menu.append_section(Some("Tools"), &tools);
   let show = gio::Menu::new();
   for toggle in &TOGGLES {
     show.append(Some(toggle.label), Some(&format!("win.{}", toggle.action)));

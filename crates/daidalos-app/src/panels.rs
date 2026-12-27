@@ -1,7 +1,11 @@
-//! Panel contents: panel colours, browser and properties placeholders, timeline bar.
+//! Panel colours and the timeline bar (the browser and properties panels have their own modules).
 
+use crate::session::Session;
 use crate::style::{self, Palette};
 use adw::prelude::*;
+use daidalos_model::rebuild::Progress;
+use gtk::glib;
+use std::rc::Rc;
 
 use crate::viewport::widget::VIEWPORT_CLASS;
 /// Both side panels use the same libadwaita sidebar tone.
@@ -16,7 +20,8 @@ pub struct PanelStyle {
 pub fn viewport_css(palette: &Palette) -> String {
   let [r, g, b, _] = palette.background.map(|channel| (channel * 255.0).round() as u8);
   format!(
-    ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }}"
+    ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }} \
+     .daidalos-measure {{ background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }}"
   )
 }
 
@@ -47,45 +52,75 @@ impl Default for PanelStyle {
   }
 }
 
-fn empty_panel(icon: &str, title: &str, description: &str) -> gtk::Widget {
-  let page = adw::StatusPage::builder()
-    .icon_name(icon)
-    .title(title)
-    .description(description)
-    .build();
-  page.add_css_class("compact");
-  let scrolled = gtk::ScrolledWindow::builder()
-    .hscrollbar_policy(gtk::PolicyType::Never)
-    .child(&page)
-    .build();
-  scrolled.add_css_class(SIDEBAR_CLASS);
-  scrolled.upcast()
+/// The text of the rebuild status: which step the rebuild is at.
+pub fn rebuild_text(progress: Option<Progress>) -> String {
+  match progress {
+    Some(progress) => format!("Rebuilding step {} of {}", progress.current, progress.total),
+    None => "Rebuilding".to_string(),
+  }
 }
 
-/// Left panel: bodies, sketches, parameters (T-32).
-pub fn browser_placeholder() -> gtk::Widget {
-  empty_panel(
-    "view-list-symbolic",
-    "No Bodies Yet",
-    "Bodies, sketches and parameters will be listed here.",
-  )
+/// The status line of a rebuild: running (spinner, step, Cancel), or cancelled (message and Retry); hidden otherwise.
+fn rebuild_status(session: &Rc<Session>) -> gtk::Box {
+  let status = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+  status.set_margin_end(12);
+  status.set_visible(false);
+  let spinner = gtk::Spinner::new();
+  spinner.start();
+  let label = gtk::Label::new(None);
+  label.add_css_class("dim-label");
+  let cancel = gtk::Button::with_label("Cancel");
+  let retry = gtk::Button::with_label("Retry");
+  for button in [&cancel, &retry] {
+    button.add_css_class("flat");
+  }
+  cancel.connect_clicked(glib::clone!(
+    #[weak]
+    session,
+    move |_| session.cancel_rebuild()
+  ));
+  retry.connect_clicked(glib::clone!(
+    #[weak]
+    session,
+    move |_| session.retry()
+  ));
+  for child in [
+    spinner.upcast_ref::<gtk::Widget>(),
+    label.upcast_ref(),
+    cancel.upcast_ref(),
+    retry.upcast_ref(),
+  ] {
+    status.append(child);
+  }
+  let update = glib::clone!(
+    #[weak]
+    status,
+    #[weak]
+    label,
+    move |session: &Session| {
+      let (running, cancelled) = (session.is_rebuilding(), session.is_cancelled());
+      status.set_visible(running || cancelled);
+      spinner.set_visible(running);
+      cancel.set_visible(running);
+      retry.set_visible(cancelled);
+      label.set_text(&if cancelled {
+        "Rebuild cancelled: the model is out of date".to_string()
+      } else {
+        rebuild_text(session.progress())
+      });
+    }
+  );
+  session.connect(move |session, _| update(session));
+  status
 }
 
-/// Right panel: properties of the selection (T-32).
-pub fn properties_placeholder() -> gtk::Widget {
-  empty_panel(
-    "document-properties-symbolic",
-    "Nothing Selected",
-    "Select something to see its properties.",
-  )
-}
-
-/// Bottom bar for the timeline (T-34 onward).
-pub fn timeline_placeholder() -> gtk::Widget {
+/// Bottom bar for the timeline (T-34 onward); for now it also shows the progress of a rebuild.
+pub fn timeline_bar(session: &Rc<Session>) -> gtk::Widget {
   let label = gtk::Label::new(Some("Timeline"));
   label.add_css_class("dim-label");
   let bar = gtk::CenterBox::new();
   bar.set_center_widget(Some(&label));
+  bar.set_end_widget(Some(&rebuild_status(session)));
   bar.set_height_request(56);
   bar.add_css_class("toolbar");
   let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -97,6 +132,18 @@ pub fn timeline_placeholder() -> gtk::Widget {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_rebuild_status_names_the_step() {
+    use daidalos_model::document::StepId;
+    let progress = Progress {
+      current: 3,
+      total: 9,
+      step: StepId(7),
+    };
+    assert_eq!(rebuild_text(Some(progress)), "Rebuilding step 3 of 9");
+    assert_eq!(rebuild_text(None), "Rebuilding");
+  }
 
   #[test]
   fn css_uses_the_palette_background() {

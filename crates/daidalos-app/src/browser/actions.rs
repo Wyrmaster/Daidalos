@@ -1,0 +1,212 @@
+//! The context menu of a row, its actions, the keys of the list (F2, Delete) and the delete confirmation.
+
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+
+use super::Browser;
+use crate::session::{DeletePlan, RowKey};
+
+/// The action group name; the actions are `browser.rename` and so on.
+const GROUP: &str = "browser";
+
+fn simple(
+  group: &gio::SimpleActionGroup,
+  name: &str,
+  run: impl Fn(&Browser, &RowKey) + 'static,
+  browser: &Rc<Browser>,
+) {
+  let action = gio::SimpleAction::new(name, None);
+  let weak = Rc::downgrade(browser);
+  action.connect_activate(move |_, _| {
+    let Some(browser) = weak.upgrade() else {
+      return;
+    };
+    let key = browser.target.borrow().clone();
+    if let Some(key) = key {
+      run(&browser, &key);
+    }
+  });
+  group.add_action(&action);
+}
+
+/// Installs the `browser.*` actions of the context menu.
+pub fn install(browser: &Rc<Browser>) {
+  let group = gio::SimpleActionGroup::new();
+  simple(&group, "rename", |browser, key| browser.begin_rename(key), browser);
+  simple(&group, "suppress", |browser, key| browser.suppress(key, true), browser);
+  simple(
+    &group,
+    "unsuppress",
+    |browser, key| browser.suppress(key, false),
+    browser,
+  );
+  simple(&group, "delete", |browser, key| browser.request_delete(key), browser);
+  simple(
+    &group,
+    "show-only",
+    |browser, key| browser.session.show_only(key),
+    browser,
+  );
+  simple(&group, "show-all", |browser, _| browser.session.show_all(), browser);
+  browser.widget.insert_action_group(GROUP, Some(&group));
+}
+
+/// F2 renames, Delete asks to delete, while the list has the focus.
+pub fn install_keys(browser: &Rc<Browser>) {
+  let controller = gtk::ShortcutController::new();
+  controller.set_scope(gtk::ShortcutScope::Local);
+  let weak = Rc::downgrade(browser);
+  let rename = gtk::CallbackAction::new(move |_, _| {
+    weak.upgrade().inspect(|browser| browser.rename_selected());
+    glib::Propagation::Stop
+  });
+  controller.add_shortcut(gtk::Shortcut::new(
+    gtk::ShortcutTrigger::parse_string("F2"),
+    Some(rename),
+  ));
+  let weak = Rc::downgrade(browser);
+  let delete = gtk::CallbackAction::new(move |_, _| {
+    weak.upgrade().inspect(|browser| browser.delete_selected());
+    glib::Propagation::Stop
+  });
+  controller.add_shortcut(gtk::Shortcut::new(
+    gtk::ShortcutTrigger::parse_string("Delete"),
+    Some(delete),
+  ));
+  browser.list.add_controller(controller);
+}
+
+fn menu_item(menu: &gio::Menu, label: &str, action: &str) {
+  menu.append(Some(label), Some(&format!("{GROUP}.{action}")));
+}
+
+impl Browser {
+  fn menu_for(&self, key: &RowKey) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let edit = gio::Menu::new();
+    menu_item(&edit, "_Rename", "rename");
+    menu.append_section(None, &edit);
+    if key.has_eye() {
+      let show = gio::Menu::new();
+      menu_item(&show, "Show _Only", "show-only");
+      menu_item(&show, "Show _All", "show-all");
+      menu.append_section(None, &show);
+    }
+    if self.session.suppress_target(key).is_some() {
+      let suppress = gio::Menu::new();
+      if self.session.is_suppressed(key) {
+        menu_item(&suppress, "_Unsuppress", "unsuppress");
+      } else {
+        menu_item(&suppress, "_Suppress", "suppress");
+      }
+      menu.append_section(None, &suppress);
+    }
+    let delete = gio::Menu::new();
+    menu_item(&delete, "_Delete\u{2026}", "delete");
+    menu.append_section(None, &delete);
+    menu
+  }
+
+  /// Opens the context menu of `key` at (`x`, `y`) in `row`.
+  pub fn show_menu(&self, key: &RowKey, row: &impl IsA<gtk::Widget>, x: f64, y: f64) {
+    if matches!(key, RowKey::Group(_)) {
+      return;
+    }
+    *self.target.borrow_mut() = Some(key.clone());
+    if !self.selected_keys().contains(key) {
+      self.pick_row(key);
+    }
+    self.popover.set_menu_model(Some(&self.menu_for(key)));
+    let at = row
+      .compute_point(&self.widget, &gtk::graphene::Point::new(x as f32, y as f32))
+      .map_or((0, 0), |point| (point.x() as i32, point.y() as i32));
+    self
+      .popover
+      .set_pointing_to(Some(&gtk::gdk::Rectangle::new(at.0, at.1, 1, 1)));
+    self.popover.popup();
+  }
+
+  pub fn suppress(&self, key: &RowKey, suppressed: bool) {
+    if let Err(error) = self.session.set_suppressed(key, suppressed) {
+      self.message("Cannot change the step", &error.0);
+    }
+  }
+
+  /// Delete: asks for the first selected row.
+  pub fn delete_selected(&self) {
+    if let Some(key) = self.selected_keys().first() {
+      self.request_delete(key);
+    }
+  }
+
+  /// Asks before deleting; the dialog names the steps that depend on it.
+  pub fn request_delete(&self, key: &RowKey) {
+    let Some(plan) = self.session.delete_plan(key) else {
+      return;
+    };
+    let dialog = adw::AlertDialog::new(Some(&format!("Delete {}?", plan.what)), Some(&delete_text(&plan)));
+    dialog.add_responses(&[("cancel", "_Cancel"), ("delete", "_Delete")]);
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let (weak, key) = (self.self_ref(), key.clone());
+    dialog.connect_response(None, move |_, response| {
+      if let (Some(browser), "delete") = (weak.upgrade(), response) {
+        browser.delete_now(&key);
+      }
+    });
+    dialog.present(Some(&self.widget));
+  }
+
+  fn delete_now(&self, key: &RowKey) {
+    if let Err(error) = self.session.delete(key) {
+      self.message("Cannot delete", &error.0);
+    }
+  }
+
+  fn message(&self, title: &str, body: &str) {
+    let dialog = adw::AlertDialog::new(Some(title), Some(body));
+    dialog.add_response("ok", "_OK");
+    dialog.present(Some(&self.widget));
+  }
+}
+
+/// What the delete dialog says below the title.
+pub fn delete_text(plan: &DeletePlan) -> String {
+  let mut lines: Vec<String> = plan.notes.clone();
+  if !plan.dependents.is_empty() {
+    lines.push(format!(
+      "{} depend on it and will be flagged: {}.",
+      plan.dependents.len(),
+      plan.dependents.join(", ")
+    ));
+  }
+  lines.push("You can undo this.".to_string());
+  lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_delete_text_names_the_dependents_and_offers_undo() {
+    let plan = DeletePlan {
+      what: "Step 'Base'".into(),
+      dependents: vec!["Holes".into(), "Pocket".into()],
+      notes: vec!["The body 'Bracket' made by it goes with it.".into()],
+    };
+    let text = delete_text(&plan);
+    assert!(text.contains("goes with it"));
+    assert!(text.contains("2 depend on it and will be flagged: Holes, Pocket."));
+    assert!(text.ends_with("You can undo this."));
+    let lonely = DeletePlan {
+      what: "Parameter 'a'".into(),
+      dependents: Vec::new(),
+      notes: Vec::new(),
+    };
+    assert_eq!(delete_text(&lonely), "You can undo this.");
+  }
+}

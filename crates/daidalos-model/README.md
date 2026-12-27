@@ -19,6 +19,7 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 | `src/document/validate.rs` | `Document::validate`: limits, ids, names, parameter cycles, references, sketches.                             |
 | `src/document/format.rs`   | `FORMAT_VERSION`, `to_json`, `from_json`, `from_json_with` (migration hook), `peek_version`.                  |
 | `src/document/timeline.rs` | T-16: `set_suppressed`, `move_step`, `delete_step`, `dependents`, `apply_states`, `apply_model`.             |
+| `src/document/usage.rs`    | `parameter_users` (steps whose expressions mention a parameter, read with the expression parser), `rename_parameter` (keeps the list position), `set_body_visible` (the saved, exported flag of a body). |
 | `src/history.rs`           | T-17: `History` (undo/redo through `Arc<Document>` snapshots, groups, merging, dirty flag).                   |
 | `src/document/{body,ids,names,expression,error}.rs` | Body records, `StepId`/`BodyId`, name rules, `Expression`, `DocumentError`.         |
 | `src/naming/`              | T-15: `matcher.rs` (pure matching rules), `topology.rs` (`BodyTopology`: signatures from the kernel's bulk queries, `face_ref`/`edge_ref`, `resolve_face`/`resolve_edge`), `mod.rs` (`NamingError`). |

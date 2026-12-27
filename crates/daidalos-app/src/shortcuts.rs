@@ -8,6 +8,16 @@ fn section(title: &str, items: &[(&str, &str)]) -> adw::ShortcutsSection {
   section
 }
 
+/// The measure tool, and the keys of the browser list (not actions, so they are given as accelerators).
+fn browser_and_measuring() -> adw::ShortcutsSection {
+  let section = adw::ShortcutsSection::new(Some("Browser and Measuring"));
+  section.add(adw::ShortcutsItem::from_action("Measure", "win.measure"));
+  section.add(adw::ShortcutsItem::new("Measure (3D view focused)", "m"));
+  section.add(adw::ShortcutsItem::new("Rename the selected row", "F2"));
+  section.add(adw::ShortcutsItem::new("Delete the selected row", "Delete"));
+  section
+}
+
 pub fn build() -> adw::ShortcutsDialog {
   let dialog = adw::ShortcutsDialog::new();
   dialog.add(section(
@@ -23,6 +33,7 @@ pub fn build() -> adw::ShortcutsDialog {
       ("Quit", "app.quit"),
     ],
   ));
+  dialog.add(browser_and_measuring());
   dialog.add(section(
     "Panels",
     &[

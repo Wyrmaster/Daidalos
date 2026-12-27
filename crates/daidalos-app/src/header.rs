@@ -96,5 +96,11 @@ pub fn build(app: &adw::Application) -> adw::HeaderBar {
     "win.toggle-properties",
   ));
   header.pack_end(&view_menu_button());
+  header.pack_end(&panel_toggle(
+    app,
+    "daidalos-measure-symbolic",
+    "Measure",
+    "win.measure",
+  ));
   header
 }

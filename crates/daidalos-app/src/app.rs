@@ -42,7 +42,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   options
 }
 
-const ACCELERATORS: [(&str, &[&str]); 10] = [
+const ACCELERATORS: [(&str, &[&str]); 11] = [
   ("app.quit", &["<Primary>q"]),
   ("win.toggle-browser", &["F9"]),
   ("win.toggle-properties", &["<Shift>F9"]),
@@ -51,11 +51,27 @@ const ACCELERATORS: [(&str, &[&str]); 10] = [
   ("win.save", &["<Primary>s"]),
   ("win.undo", &["<Primary>z"]),
   ("win.redo", &["<Primary><Shift>z"]),
+  ("win.measure", &["<Primary>m"]),
   ("app.preferences", &["<Primary>comma"]),
   ("app.shortcuts", &["<Primary>question"]),
 ];
 
+/// The application's resources (its icons) are part of the binary; the icon theme looks into them.
+const RESOURCE_PREFIX: &str = "/io/github/Wyrmaster/Daidalos";
+
+fn register_icons() {
+  let bytes = glib::Bytes::from_static(include_bytes!(concat!(env!("OUT_DIR"), "/daidalos.gresource")));
+  match gio::Resource::from_data(&bytes) {
+    Ok(resource) => gio::resources_register(&resource),
+    Err(error) => eprintln!("daidalos: the built-in resources are damaged: {error}"),
+  }
+  if let Some(display) = gtk::gdk::Display::default() {
+    gtk::IconTheme::for_display(&display).add_resource_path(&format!("{RESOURCE_PREFIX}/icons"));
+  }
+}
+
 fn add_app_actions(app: &adw::Application) {
+  register_icons();
   let quit = gio::SimpleAction::new("quit", None);
   quit.connect_activate(glib::clone!(
     #[weak]
@@ -95,7 +111,7 @@ fn activate(app: &adw::Application, smoke_run: bool, demo: Option<&str>) {
   let shell = window::build(app, store);
   shell.window.present();
   if let Some(name) = demo {
-    shell.viewport.load_demo(name);
+    crate::session::drive::load_demo(&shell.session, name);
   }
   if smoke_run {
     smoke::start(app, shell);

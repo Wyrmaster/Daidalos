@@ -1,7 +1,7 @@
 //! The scene as plain data: which bodies are shown with which geometry, and the display options. No GL in here, so
 //! building, updating and querying it is unit tested without a context.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use daidalos_model::document::BodyId;
@@ -138,6 +138,8 @@ pub struct Scene {
   bodies: BTreeMap<BodyId, SceneBody>,
   failures: BTreeMap<BodyId, String>,
   generation: u64,
+  /// Bodies the user hid (view state of the session); they stay in the scene and on the GPU.
+  hidden: BTreeSet<BodyId>,
   pub options: DisplayOptions,
 }
 
@@ -184,7 +186,7 @@ impl Scene {
       .retain(|id, _| bodies.iter().any(|(listed, _)| listed == id));
     for (id, visible) in bodies {
       if let Some(body) = self.bodies.get_mut(id) {
-        body.visible = *visible;
+        body.visible = *visible && !self.hidden.contains(id);
       }
     }
     true
@@ -192,7 +194,7 @@ impl Scene {
 
   fn set_geometry(&mut self, id: BodyId, geometry: Arc<BodyGeometry>) -> bool {
     self.failures.remove(&id);
-    let visible = self.bodies.get(&id).is_none_or(|body| body.visible);
+    let visible = !self.hidden.contains(&id) && self.bodies.get(&id).is_none_or(|body| body.visible);
     self.bodies.insert(
       id,
       SceneBody {
@@ -203,6 +205,18 @@ impl Scene {
       },
     );
     true
+  }
+
+  /// Hides exactly these bodies (and shows the others); returns whether a body changed.
+  pub fn set_hidden(&mut self, hidden: impl IntoIterator<Item = BodyId>) -> bool {
+    self.hidden = hidden.into_iter().collect();
+    let mut changed = false;
+    for body in self.bodies.values_mut() {
+      let visible = !self.hidden.contains(&body.id);
+      changed |= body.visible != visible;
+      body.visible = visible;
+    }
+    changed
   }
 
   pub fn bodies(&self) -> impl Iterator<Item = &SceneBody> {

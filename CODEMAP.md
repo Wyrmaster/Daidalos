@@ -3,12 +3,12 @@
 <!-- Navigation aid for Claude, maintained with the code-map skill. Keep it under ~150 lines.
      No line numbers and no lists of every class: those live in .codemap/symbols.tsv. -->
 
-Updated: 2026-12-26, commit `62877c3`
+Updated: 2026-12-27, after `77feab9` (T-32 uncommitted)
 
 ## What this is
 
 Daidalos is a parametric 3D modeling tool (Fusion-360-style, no online parts) for Fedora, for designing 3D-printable
-parts. Rust workspace; OpenCascade 7.9.3 as geometry kernel through an own `cxx` bridge; GTK4/libadwaita UI (shell started, T-27). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-modeling/` (`spec.md`, `plan.md`,
+parts. Rust workspace; OpenCascade 7.9.3 as geometry kernel through an own `cxx` bridge; GTK4/libadwaita UI (window, viewport, session, browser, properties, measure: T-27 to T-32). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-modeling/` (`spec.md`, `plan.md`,
 `tasks.md` plus `*-humanreadable.md` twins). The task list in `tasks.md` is the source of truth for progress.
 
 ## Commands
@@ -34,7 +34,7 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalo
 | `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); stable face/edge references (T-15, `src/naming/`); rebuild engine with per-step cache, worker thread, progress and cancel (T-14, `src/rebuild/`); timeline operations (T-16, `src/document/timeline.rs`); undo/redo (T-17, `src/history.rs`); mesh bodies: `MeshData`, measuring, transforms, export grouping (T-18, `src/mesh/`, `src/rebuild/{meshes,bodies}.rs`); bulk `DocumentBuilder` (`src/document/builder.rs`); benchmark and bracket tests (T-19, `src/tests/{bench,bracket}.rs`); import operations on the document (T-25, `src/document/imports.rs`) | `README.md`, `src/document/`, `src/history.rs`, `src/expr/`, `src/parameters/`, `src/naming/`, `src/rebuild/`, `src/mesh/` |
 | `crates/daidalos-io/` | Project file `.daidalos`: zip writer (atomic, deterministic) and limited reader with migrations (T-20, T-21, `src/project/`); STL reader/writer with welding (T-22, `src/stl/`); 3MF reader/writer with zip survey, safe XML, components and units (T-23, `src/threemf/`); export pipeline: presets, watertight check, skip-and-warn, units, atomic write (T-24, `src/export/`); import pipeline: STEP bodies, STL/3MF mesh bodies, `AssetStore`, `read_mesh` (T-25, `src/import/`); autosave and crash recovery: `Autosaver`, `find_recoverable`, `recover` (T-26, `src/recovery/`); fuzz-lite tests (`src/tests/fuzzlite.rs`) | `README.md`, `src/project/reader.rs`, `src/project/survey.rs`, `src/stl/mod.rs`, `src/threemf/mod.rs`, `src/export/mod.rs`, `src/import/mod.rs`, `src/recovery/mod.rs` |
 | `fuzz/` | cargo-fuzz targets (own workspace, nightly): STL, 3MF, project, project migration, STEP, mesh measure (T-26) | `README.md`, `fuzz_targets/` |
-| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag; T-27: window, header, split views, palette, about, GSettings layout memory (`data/*.gschema.xml`), smoke mode (`--smoke`, viewport part in `smoke_gl.rs`), `--demo bracket`; T-29/T-30: 3D viewport in `src/viewport/` (GtkGLArea + glow ES 3.0 renderer in `gl/`, pure `camera.rs`, `scene.rs`, `geometry.rs`, `cube.rs`, `cache.rs`, tessellation `job.rs`, `controls.rs`, `actions.rs`); T-31: selection and picking: pure `selection.rs` (`SelectionStore`, items, filters), `picking.rs` (id encoding, rules, CPU picker), GL id pass `gl/pick.rs`, highlights `gl/highlight.rs`, smoke part `smoke_pick.rs` | `README.md` (viewport section), `src/app.rs`, `src/window.rs`, `src/viewport/widget.rs`, `src/viewport/selection.rs`, `src/viewport/picking.rs`, `src/viewport/camera.rs`, `src/viewport/gl/renderer.rs`, `src/smoke_gl.rs`, `build.rs` |
+| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag; T-27: window, header, split views, palette, about, GSettings layout memory (`data/*.gschema.xml`), smoke mode (`--smoke`, viewport part in `smoke_gl.rs`), `--demo bracket`; T-29/T-30: 3D viewport in `src/viewport/` (GtkGLArea + glow ES 3.0 renderer in `gl/`, pure `camera.rs`, `scene.rs`, `geometry.rs`, `cube.rs`, `cache.rs`, tessellation `job.rs`, `controls.rs`, `actions.rs`); T-31: selection and picking: pure `selection.rs` (`SelectionStore`, items, filters), `picking.rs` (id encoding, rules, CPU picker), GL id pass `gl/pick.rs`, highlights `gl/highlight.rs`, smoke part `smoke_pick.rs`; T-32: `session/` (`Session`: History, Engine, Model, ViewState, rebuild polling, observers; edit rules), `browser/` (GtkListView rows, rename, menu), `properties/` (panel and pure descriptions), `measure/` (pure geom/shape/report/format, `extract`, card `tool.rs`), smoke part `smoke_panels.rs` | `README.md` (session and viewport sections), `src/app.rs`, `src/window.rs`, `src/session/mod.rs`, `src/browser/mod.rs`, `src/measure/shape.rs`, `src/viewport/widget.rs`, `src/viewport/selection.rs`, `src/viewport/picking.rs`, `src/viewport/camera.rs`, `src/viewport/gl/renderer.rs`, `src/smoke_gl.rs`, `build.rs` |
 | `packaging/` | Icon options (chosen: `5-compass.svg`); Flatpak files come later | `packaging/icon-options/` |
 | `specs/` | Product spec and per-feature spec/plan/tasks | `specs/001-core-modeling/tasks.md` |
 
@@ -76,6 +76,9 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalo
 - Rust edition 2024; versions of crates are pinned exactly.
 
 ## Gotchas
+
+- GTK list views do not bind an item again when `items_changed` reports the same `GObject` at that position: replace the object (`splice`) to refresh a row (`browser/mod.rs::apply`).
+- A body's eye is the document's `Body::visible` (`Session::set_visible`, undoable, no rebuild); sketch and construction visibility is `session::ViewState`.
 
 - The viewport asks for an OpenGL ES 3.0 context: NVIDIA's EGL on Wayland refuses a desktop GL 3.3 one (GTK itself runs on GLES). GL function pointers come from libepoxy by `dlopen` (`viewport/gl/loader.rs`).
 

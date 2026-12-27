@@ -17,6 +17,7 @@ mod reference;
 mod references;
 mod step;
 mod timeline;
+mod usage;
 mod validate;
 
 use std::collections::BTreeMap;

@@ -1,5 +1,9 @@
 //! Main window: toolbar view, header bar, two overlay split views, timeline bar, actions and layout memory.
 
+use crate::browser::Browser;
+use crate::measure::tool::MeasureTool;
+use crate::properties::PropertiesPanel;
+use crate::session::{Session, drive};
 use crate::settings::{LayoutStore, MeshPreset, WindowLayout};
 use crate::viewport::actions;
 use crate::viewport::widget::Viewport;
@@ -84,6 +88,11 @@ pub struct Shell {
   pub browser: adw::OverlaySplitView,
   pub properties: adw::OverlaySplitView,
   pub viewport: Rc<Viewport>,
+  /// The document being edited, its history and its rebuilds.
+  pub session: Rc<Session>,
+  pub browser_panel: Rc<Browser>,
+  pub properties_panel: Rc<PropertiesPanel>,
+  pub measure: Rc<MeasureTool>,
   /// Keeps the panel colour provider alive (the style manager callbacks only hold it weakly).
   pub _panel_style: Rc<panels::PanelStyle>,
   pub keeper: Rc<LayoutKeeper>,
@@ -154,12 +163,64 @@ fn add_panel_action(
   shell_window.add_action(&action);
 }
 
-fn add_placeholder_actions(window: &adw::ApplicationWindow) {
-  for name in ["new", "open", "save", "undo", "redo"] {
+/// New, Open and Save wait for T-42; Undo and Redo work on the session's history.
+fn add_file_actions(window: &adw::ApplicationWindow, session: &Rc<Session>) {
+  for name in ["new", "open", "save"] {
     let action = gio::SimpleAction::new(name, None);
     action.set_enabled(false);
     window.add_action(&action);
   }
+  for name in ["undo", "redo"] {
+    let action = gio::SimpleAction::new(name, None);
+    let session = Rc::clone(session);
+    action.connect_activate(move |_, _| {
+      if name == "undo" {
+        session.undo();
+      } else {
+        session.redo();
+      }
+    });
+    window.add_action(&action);
+  }
+  follow_history(window, session);
+}
+
+/// Enables Undo and Redo as the history allows.
+fn follow_history(window: &adw::ApplicationWindow, session: &Rc<Session>) {
+  let refresh = glib::clone!(
+    #[weak]
+    window,
+    move |session: &Session| {
+      for (name, enabled) in [("undo", session.can_undo()), ("redo", session.can_redo())] {
+        if let Some(action) = window.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+          action.set_enabled(enabled);
+        }
+      }
+    }
+  );
+  refresh(session);
+  session.connect(move |session, _| refresh(session));
+}
+
+/// The subtitle of the window says when the document holds changes that are not saved.
+fn show_unsaved_changes(header: &adw::HeaderBar, session: &Rc<Session>) {
+  let Some(title) = header.title_widget().and_downcast::<adw::WindowTitle>() else {
+    return;
+  };
+  session.connect(move |session, _| title.set_subtitle(if session.is_dirty() { "Unsaved changes" } else { "" }));
+}
+
+/// `win.measure`: the state of the measure tool.
+fn add_measure_action(window: &adw::ApplicationWindow, tool: &Rc<MeasureTool>) {
+  let action = gio::SimpleAction::new_stateful("measure", None, &false.to_variant());
+  let target = Rc::clone(tool);
+  action.connect_activate(move |_, _| target.toggle());
+  window.add_action(&action);
+  tool.connect_active(glib::clone!(
+    #[weak]
+    action,
+    move |on| action.set_state(&on.to_variant())
+  ));
 }
 
 /// Adds a breakpoint that collapses `splits` below `width`. Only the last matching breakpoint is active, so each
@@ -221,16 +282,35 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     move |preset| viewport.set_quality(preset.quality())
   ));
 
+  let session = Session::new();
+  drive::follow_rebuilds(&session);
+  drive::feed_viewport(&session, &viewport);
+  let browser_panel = Browser::new(&session, &viewport.selection());
+  let properties_panel = PropertiesPanel::new(&session, &viewport.selection(), &viewport);
+  viewport.connect_scene_changed(glib::clone!(
+    #[weak]
+    properties_panel,
+    move || properties_panel.refresh()
+  ));
+  let measure = MeasureTool::new(&viewport, &session);
+  viewport.connect_scene_changed(glib::clone!(
+    #[weak]
+    measure,
+    move || measure.update()
+  ));
+
   let properties = panel_split(layout.properties_width, layout.properties_visible, gtk::PackType::End);
-  properties.set_sidebar(Some(&panels::properties_placeholder()));
+  properties.set_sidebar(Some(&properties_panel.widget));
   properties.set_content(Some(&viewport.widget));
   let browser = panel_split(layout.browser_width, layout.browser_visible, gtk::PackType::Start);
-  browser.set_sidebar(Some(&panels::browser_placeholder()));
+  browser.set_sidebar(Some(&browser_panel.widget));
   browser.set_content(Some(&properties));
 
+  let header = header::build(app);
+  show_unsaved_changes(&header, &session);
   let toolbar = adw::ToolbarView::new();
-  toolbar.add_top_bar(&header::build(app));
-  toolbar.add_bottom_bar(&panels::timeline_placeholder());
+  toolbar.add_top_bar(&header);
+  toolbar.add_bottom_bar(&panels::timeline_bar(&session));
   toolbar.set_content(Some(&browser));
 
   let window = adw::ApplicationWindow::builder()
@@ -243,7 +323,8 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     .build();
   collapse_below(&window, COLLAPSE_PROPERTIES_BELOW, &[&properties]);
   collapse_below(&window, COLLAPSE_BROWSER_BELOW, &[&browser, &properties]);
-  add_placeholder_actions(&window);
+  add_file_actions(&window, &session);
+  add_measure_action(&window, &measure);
   actions::install(&window, &viewport);
   add_panel_action(&window, &browser, &keeper, BROWSER);
   add_panel_action(&window, &properties, &keeper, PROPERTIES);
@@ -260,6 +341,10 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     browser,
     properties,
     viewport,
+    session,
+    browser_panel,
+    properties_panel,
+    measure,
     _panel_style: panel_style,
     keeper,
   }

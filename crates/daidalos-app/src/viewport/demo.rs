@@ -18,7 +18,7 @@ use daidalos_model::rebuild::{Engine, Model};
 use daidalos_sketch::{Dimension, Orientation, Position, ProfileOptions, Sketch};
 
 /// Names `--demo` accepts.
-pub const DEMOS: [&str; 1] = ["bracket"];
+pub const DEMOS: [&str; 2] = ["bracket", "block"];
 
 type DemoResult<T> = Result<T, String>;
 
@@ -248,21 +248,50 @@ impl Bracket {
 }
 
 /// Plate with rounded corners, two through holes and a pocket, next to a block (a second body).
-fn bracket() -> DemoResult<Arc<Model>> {
+fn bracket() -> DemoResult<(Arc<Model>, Engine)> {
   let (mut bracket, base) = Bracket::plate()?;
   let rounded = bracket.round_corners(base)?;
   bracket.drill(rounded)?;
   bracket.pocket()?;
   bracket.block()?;
-  bracket.rebuilt()
+  let model = bracket.rebuilt()?;
+  Ok((model, bracket.engine))
 }
 
-/// Builds and rebuilds the named demo document (takes a moment; call it off the UI thread).
-pub fn build_demo(name: &str) -> DemoResult<Arc<Model>> {
+/// One sketch, one extrusion and one body: a 40 x 20 x 5 mm block (4000 mm3), a parameter `height` and a spare
+/// parameter `spare` that nothing uses.
+fn block() -> DemoResult<(Arc<Model>, Engine)> {
+  let mut builder = Document::builder();
+  builder.parameter(parameter("height", "5 mm"));
+  builder.parameter(parameter("spare", "2 mm"));
+  let (sketch, profile) = rectangle_step(&mut builder, (-20.0, -10.0), (40.0, 20.0), "Block sketch")?;
+  let extruded = extrude(sketch, profile, "height", Operation::NewBody)?;
+  let step = builder
+    .step(Some("Block extrude".into()), extruded)
+    .context("extrude")?;
+  builder
+    .body(Some("Block".into()), BodyKind::Solid { created_by: step })
+    .context("body")?;
+  let engine = Engine::new();
+  let model = rebuild(&engine, &builder.snapshot().context("document")?);
+  built(&model)?;
+  Ok((model, engine))
+}
+
+/// Builds and rebuilds the named demo document with the engine that built it (takes a moment; call it off the UI
+/// thread).
+pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
   match name {
     "bracket" => bracket(),
+    "block" => block(),
     other => Err(format!("unknown demo '{other}' (available: {})", DEMOS.join(", "))),
   }
+}
+
+/// The model of a demo, without its engine.
+#[cfg(test)]
+pub fn build_demo(name: &str) -> DemoResult<Arc<Model>> {
+  build_demo_with_engine(name).map(|(model, _)| model)
 }
 
 #[cfg(test)]

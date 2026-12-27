@@ -57,7 +57,26 @@ fn compile_schemas() {
   }
 }
 
+/// Compiles the icons into `OUT_DIR/daidalos.gresource`, which the binary includes: they are found in every build
+/// (development, installed, Flatpak) without a search path. `glib-compile-resources` is required.
+fn compile_resources() {
+  println!("cargo:rerun-if-changed=data");
+  let out =
+    std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo")).join("daidalos.gresource");
+  let compiled = Command::new("glib-compile-resources")
+    .args(["--sourcedir", "data", "--target"])
+    .arg(&out)
+    .arg("data/daidalos.gresource.xml")
+    .status()
+    .is_ok_and(|status| status.success());
+  assert!(
+    compiled,
+    "glib-compile-resources failed or is missing (package glib2-devel)"
+  );
+}
+
 fn main() {
+  compile_resources();
   emit_occt_rpath();
   compile_schemas();
   let build_number = std::env::var("DAIDALOS_BUILD_NUMBER").ok();

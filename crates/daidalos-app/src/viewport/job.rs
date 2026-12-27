@@ -68,14 +68,15 @@ impl GeometryCache {
   }
 }
 
-/// The bodies of a model that can be drawn, with their visibility: those the rebuild made, in document order.
+/// The bodies of a model that can be drawn: those the rebuild made, in document order. Every one is listed visible; what
+/// the user hides is the session's business (`Scene::set_hidden`), the model may be older than the flag.
 pub fn layout_of(model: &Model) -> Vec<(BodyId, bool)> {
   model
     .document()
     .bodies()
     .iter()
     .filter(|body| model.body(body.id).is_some() || model.mesh(body.id).is_some())
-    .map(|body| (body.id, body.visible))
+    .map(|body| (body.id, true))
     .collect()
 }
 
