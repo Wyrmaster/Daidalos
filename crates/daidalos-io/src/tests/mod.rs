@@ -3,9 +3,12 @@
 mod atomic;
 mod export;
 mod export_support;
+mod fuzzlite;
 mod hostile;
 mod import;
 mod migrate;
+mod recovery;
+mod recovery_hostile;
 mod round_trip;
 mod stl;
 mod support;

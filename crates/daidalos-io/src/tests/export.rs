@@ -429,7 +429,7 @@ fn writing_a_file_is_atomic_and_leaves_no_temporary_file() {
   assert_eq!(dir.names(), ["plate.stl"]);
   assert_eq!(read_stl(&std::fs::read(&path).unwrap()).unwrap().triangle_count(), 12);
   for format in [ExportFormat::ThreeMf, ExportFormat::Step, ExportFormat::StlAscii] {
-    let target = dir.file(&format!("plate.{}", format.extension()));
+    let target = dir.file(format!("plate.{}", format.extension()));
     export_to_file(
       &model,
       &group(&[body]),

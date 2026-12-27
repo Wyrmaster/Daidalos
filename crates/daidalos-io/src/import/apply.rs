@@ -141,8 +141,10 @@ impl ImportPreview {
   /// never makes two files). STL and 3MF files are stored as binary STL (3MF objects in mm), STEP files as they
   /// are when they hold one solid and need no scaling, otherwise one STEP file per solid.
   ///
-  /// Atomic: on an error the document and the store are unchanged. The files are put into the store only after the
-  /// document accepted every body, and a document that is not committed (a refused or undone edit) leaves unused
+  /// Atomic for the document: on an error it is unchanged (it is replaced last, after the files are stored). The
+  /// files are put into the store only after the document accepted every body; when one of them collides with a
+  /// different file of the same name, the files stored before it stay as unused orphans, which is harmless. A document
+  /// that is not committed (a refused or undone edit) leaves unused
   /// files behind, which saving drops (`AssetStore::for_document`). Use it inside `History::edit` so the import is one
   /// undo step.
   pub fn apply(&self, document: &mut Document, store: &AssetStore) -> Result<ImportReport, ImportError> {
@@ -157,12 +159,13 @@ impl ImportPreview {
     for (item, info) in pending.iter().zip(self.items()) {
       bodies.push(add_to(&mut work, item, info)?);
     }
-    *document = work;
+    // Files first, document last: a collision then leaves the document as it was.
     for item in pending {
       if !store.insert_if_absent_or_equal(&item.asset, item.bytes) {
         return Err(ImportError::AssetCollision(item.asset));
       }
     }
+    *document = work;
     Ok(ImportReport {
       format: self.format,
       bodies,

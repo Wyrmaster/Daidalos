@@ -173,8 +173,8 @@ impl TempDir {
     &self.path
   }
 
-  pub fn file(&self, name: &str) -> PathBuf {
-    self.path.join(name)
+  pub fn file(&self, name: impl AsRef<str>) -> PathBuf {
+    self.path.join(name.as_ref())
   }
 
   /// The names in the folder, sorted.

@@ -131,7 +131,8 @@ fn welded_ids(mesh: &MeshData) -> Vec<u32> {
 }
 
 /// Every edge of every triangle as one u64: the two vertex ids (31 bits each, the limit is 15 million vertices) and
-/// the direction in bit 0 (set when it runs from the lower to the higher id). Collapsed triangles (two equal ids) are skipped whole.
+/// the direction in bit 0 (set when it runs from the lower to the higher id). Collapsed triangles (two equal ids) are
+/// skipped whole.
 fn directed_edges(mesh: &MeshData, ids: &[u32]) -> Vec<u64> {
   let mut edges = Vec::with_capacity(mesh.indices().len());
   for triangle in mesh.indices().as_chunks::<3>().0 {

@@ -1,7 +1,9 @@
 //! Writing a project file: deterministic (sorted entries, fixed timestamps and permissions) and atomic.
 
 use std::collections::BTreeSet;
+use std::fs::Permissions;
 use std::io::{BufWriter, Cursor, Seek, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use daidalos_model::document::{BodyKind, Document, StepKind, to_json};
@@ -22,8 +24,19 @@ const FILE_MODE: u32 = 0o644;
 
 /// Writes the project to `path` atomically: the old file stays whole until the new one is complete and flushed.
 pub fn write_project(path: &Path, project: &Project) -> Result<(), ProjectError> {
+  write_project_with_mode(path, project, None)
+}
+
+/// [`write_project`] where the new file gets `mode` (instead of 0644 minus the umask) when given; used for the
+/// private recovery copies.
+pub(crate) fn write_project_with_mode(path: &Path, project: &Project, mode: Option<u32>) -> Result<(), ProjectError> {
   let json = checked_json(project)?;
   write_atomically(path, |file| {
+    if let Some(mode) = mode {
+      file
+        .set_permissions(Permissions::from_mode(mode))
+        .map_err(|error| ProjectError::io("cannot set the permissions", error))?;
+    }
     let mut buffered = BufWriter::new(file);
     write_archive(&mut buffered, project, &json)?;
     buffered

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# cargo-fuzz targets with their own workspace (nightly toolchain); see fuzz/README.md.
+exclude = ["fuzz"]
 
 [workspace.package]
 # Placeholder: the real version comes from the git tag (see crates/daidalos-app/build.rs).

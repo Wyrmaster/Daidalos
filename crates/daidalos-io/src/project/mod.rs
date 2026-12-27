@@ -18,6 +18,7 @@ pub use limits::Limits;
 pub use migrate::{MigrationStep, Migrations};
 pub use reader::{ProjectReader, read_project, read_project_bytes};
 pub use step::{model_step_bytes, model_step_bytes_locked};
+pub(crate) use writer::write_project_with_mode;
 pub use writer::{write_project, write_project_bytes};
 
 use daidalos_model::document::Document;

@@ -173,6 +173,7 @@ dependencies = [
  "daidalos-kernel",
  "daidalos-model",
  "daidalos-sketch",
+ "libc",
  "quick-xml",
  "serde_json",
  "thiserror",

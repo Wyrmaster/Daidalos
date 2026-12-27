@@ -85,8 +85,8 @@ impl AssetStore {
     self.len() == 0
   }
 
-  /// The files `document` refers to (for `Project::assets` when saving; the bytes are shared, not copied); files it does not need are left out, and a
-  /// file it needs but the store lacks is simply absent (the writer reports it).
+  /// The files `document` refers to (for `Project::assets` when saving; the bytes are shared, not copied); files it
+  /// does not need are left out, and a file it needs but the store lacks is simply absent (the writer reports it).
   pub fn for_document(&self, document: &Document) -> Assets {
     let all = self.snapshot();
     let mut needed = Assets::new();

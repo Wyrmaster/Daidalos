@@ -1,8 +1,9 @@
 # daidalos-io
 
-Files of Daidalos: the project file (T-20, T-21), STL (T-22) and 3MF (T-23) readers and writers, the export pipeline
-(T-24, `src/export/`) and the import pipeline (T-25, `src/import/`); the dialogs come with T-43. Depends on
-`daidalos-model` (document, `AssetSource`) and `daidalos-kernel` (tessellation, STEP).
+Files of Daidalos: the project file (T-20, T-21), autosave and recovery (T-26, `src/recovery/`), STL (T-22) and 3MF
+(T-23) readers and writers, the export pipeline (T-24, `src/export/`) and the import pipeline (T-25, `src/import/`);
+the dialogs come with T-43. Depends on `daidalos-model` (document, `AssetSource`) and `daidalos-kernel` (tessellation,
+STEP).
 
 ## Project file (`.daidalos`)
 
@@ -200,7 +201,9 @@ prepared.write_file(&path, &mut hooks)?; // atomic; or prepared.to_bytes(&mut ho
   `description()`, mapped to the kernel's `COARSE_*`/`NORMAL_*`/`FINE_*` constants: 0.2/0.05/0.01 mm and
   0.6/0.35/0.2 rad) or `Custom { deviation, angle }` within `CUSTOM_DEVIATION_RANGE` (0.001 to 5 mm) and
   `CUSTOM_ANGLE_RANGE` (0.05 to 1.5 rad); other values are `BadQuality`. A tessellation the kernel refuses (over 5 million
-  triangles) is `ExportError::Tessellation` naming the body: choose a coarser quality.
+  triangles) is `ExportError::Tessellation` naming the body: choose a coarser quality. Custom qualities near the
+  limits (for example 5 mm or 1.5 rad) are coarse enough that the tessellation may leave gaps between faces, so the
+  mesh can be reported as not closed (AC-7.3); the presets do not.
 - **Formats**: `StlBinary` / `StlAscii` write one mesh: the bodies one after the other, nothing joined (the same
   triangles as `ExportList::merged()`, streamed without copying); `ThreeMf` writes one object per body named after the
   body; `Step` writes the exact solids of the chosen bodies through the kernel (always mm, `unit` and `quality` ignored;
@@ -281,16 +284,73 @@ let report = history.edit("Import part.stl", |document| preview.apply(document, 
 - Model side: `Document::import_step_body`, `import_mesh_body`, `remove_body`, `body_users`, `referenced_assets`
   (see the model README).
 
+## Autosave and recovery (T-26, `src/recovery/`)
+
+AC-6.5: the application keeps one `Autosaver` per open document and a recovery copy of a crashed session is offered on
+the next start.
+
+```rust
+let dir = default_recovery_dir().ok_or("no home")?;          // $XDG_STATE_HOME/daidalos/recovery, else ~/.local/state/...
+let mut saver = Autosaver::new(&dir, AutosaveConfig { app_version: Some("1.2.3".into()), ..Default::default() })?;
+saver.set_original(Some(path));                               // None for a document never saved
+// on a 1 s timer (it only writes when due): TickOutcome::Written(path) or Skipped
+saver.tick(&document, &assets, dirty, Instant::now())?;
+saver.discard()?;                                             // after a clean save and on clean close
+// on start:
+for file in find_recoverable(&dir)? { /* file.original_path, file.saved_at, file.size */ }
+let project = recover(&file.path)?;  delete_recovery(&file.path)?;
+```
+
+- **Files**: `<session>-<number>-<label>.daidalos` is an ordinary project file (same atomic writer, so a failed write
+  leaves older copies and no temporary file) plus `<same name>.json` with the original path, time (Unix seconds) and
+  program version, and `<session>.lock`. The session is 16 random hex digits, the number counts the copies, the label is
+  the original file name reduced to `[A-Za-z0-9_-]` and 48 characters (`untitled` without one). The folder is 0700, every
+  file 0600 (the folder is tightened when it exists with wider rights).
+- **Throttle**: `tick` writes only when `dirty` and at least `AutosaveConfig::interval` (default 60 s) after the last
+  attempt; the first dirty tick writes at once. A failed attempt (disk full, no permission, a document the writer
+  refuses) counts for the interval and returns the error; older copies stay. After a write only the newest `keep`
+  copies (default 3) of the session are kept. `now` is a parameter so tests use an injected clock. The app calls
+  `discard` only after a save succeeded: from then on up to one interval (59 s) of further edits may be uncovered,
+  because the next copy is due only then.
+- **Liveness**: the session holds `<session>.lock` open with an exclusive `flock` (`File::try_lock`) for as long as it
+  runs. `find_recoverable` and `recover` open the lock read-only and try a shared lock: refused means the session is
+  alive, granted means it is gone; no lock file means gone. Anything unclear (a link or folder in place of the lock,
+  no permission, a file system without locks) counts as alive. The lock belongs to the open file, so it works across
+  PID namespaces (Flatpak), needs no `/proc`, and a crash releases it. The process id in the file is only a hint.
+  Two running instances never offer each other's files. `tick` makes the lock file again when it vanished. Dropping
+  the `Autosaver` removes the lock but not the copies (a panic that unwinds leaves them recoverable).
+- **Trust**: `find_recoverable` looks only at names of the exact form from sessions that are gone. Files are opened
+  once without following links (`O_NOFOLLOW`) and the open handle is checked: a regular file of this user without
+  group or other rights; everything is read from that handle. It reads at most 5000 directory entries and returns the
+  newest 100, newest first. The metadata is the note (read up to 16 KiB, cleaned of control, bidirectional and
+  invisible characters and cut) or the file's time; the copy itself is not read. `recover` refuses everything else
+  and a live session's file, and reads through the limited `ProjectReader`, so a damaged or hostile copy is an
+  `Err(RecoveryError::Project)`. `delete_recovery` removes the copy, its note and the stale lock of a session without
+  more files. A recovery folder that is a link or belongs to another user is refused.
+- **Temporary files**: a crash during a write leaves `.<name>.<pid>.<n>.tmp`; `Autosaver::new` and `find_recoverable`
+  remove those of sessions that are gone (exact name pattern, plain files of this user only).
+
 ## Tests
 
-`src/tests/`: `round_trip.rs` (all parts, determinism, order, bracket-like plate rebuilds to the same volume, STEP of
+`src/tests/`: `recovery.rs` and `recovery_hostile.rs` (T-26: throttle with an injected clock, pruning, discard, crash
+simulation and identical recovery, reused process ids, permissions, write failures, links, foreign names, garbage
+copies and notes, thousands of files), `fuzzlite.rs` (T-26: a seeded mutation harness over the STL, 3MF, project,
+project JSON with migration, truncated STEP and mesh measure entry points; bounded to a few seconds each, scaled with
+`DAIDALOS_FUZZ_SCALE=<n>`, other seed with `DAIDALOS_FUZZ_SEED=<n>`; the cargo-fuzz targets are in `/fuzz`), `round_trip.rs` (all parts, determinism, order, bracket-like plate rebuilds to the same volume, STEP of
 the model, an imported step rebuilt from the embedded file), `atomic.rs` (injected failure, read-only folder, target
 that is a folder, missing folder), `hostile.rs` (cut at every length, flipped bytes, garbage, zip bomb, limits, 5000
 entries, claimed entry count, zip64, unsafe and duplicate names, links, encrypted, lying sizes, deep JSON),
-`migrate.rs` (chain, gap, failing step, version refusal), `stl.rs` and `threemf.rs` (round trips, detection, cut at every length, hostile text, XML and zip, determinism), `export.rs` (T-24: sizes against the measure tool, round trips of STL, 3MF and STEP, watertight bracket, units, skipping, cancel, progress, atomic write), `import.rs` (T-25: STEP, STL, 3MF, units, hostile files, undo and redo, remove body, saved project rebuilds identically). `export_support.rs` builds the filleted and holed bracket (as a STEP asset), open and flipped meshes. `support.rs` has `cube_mesh` and `sphere_mesh`. Fuzz targets are T-26.
+`migrate.rs` (chain, gap, failing step, version refusal), `stl.rs` and `threemf.rs` (round trips, detection, cut at every length, hostile text, XML and zip, determinism), `export.rs` (T-24: sizes against the measure tool, round trips of STL, 3MF and STEP, watertight bracket, units, skipping, cancel, progress, atomic write), `import.rs` (T-25: STEP, STL, 3MF, units, hostile files, undo and redo, remove body, saved project rebuilds identically). `export_support.rs` builds the filleted and holed bracket (as a STEP asset), open and flipped meshes. `support.rs` has `cube_mesh` and `sphere_mesh`.
 
 ## Known limits
 
+- **STEP reader crash (AC-10.6 open)**: fuzzing found that OpenCascade 7.9.3 crashes with SIGSEGV on some damaged STEP
+  files (null `DIRECTION` entity in `StepToGeom::MakeDirection`); a C++ `catch` cannot stop it, so a hostile STEP file
+  can still kill the process. `fuzz_step` (ignored test) and `fuzz/` reproduce it; a fix (child process or entity
+  validation) needs a plan decision.
+- Recovery liveness relies on `flock`; on a file system without working locks (some network shares) every session
+  counts as alive and nothing is offered. The pruning of the session's own copies looks at every name in the folder.
+- The recovery copy holds the document and its assets only (no thumbnail, no STEP of the model).
 - The whole project is read into memory (up to 512 MiB of entries); the importers should not hold a second copy.
 - Meshes imported from STL and 3MF are stored as binary STL (the original text or zip is not kept, so slicer metadata such as colours is lost); a 3MF object is a separate asset.
 - The `AssetStore` never frees a file while the app runs, and a store holding many large undone imports grows; `for_document` is the place to drop them (a save and reload starts clean).
