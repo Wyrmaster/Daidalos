@@ -1,4 +1,5 @@
-//! Starts the real binary in smoke mode. Skipped without a display; killed by a watchdog after 60 seconds.
+//! Starts the real binary in smoke mode, one part after the other (`--smoke-part <name>`), each as its own process with its
+//! own limit, so a slow machine fails one named part and not the whole run. Skipped without a display.
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -7,7 +8,19 @@ use std::time::{Duration, Instant};
 
 /// Exit code of the binary when no display could be opened.
 const EXIT_NO_DISPLAY: i32 = 77;
-const LIMIT: Duration = Duration::from_secs(160);
+/// The most one part may take (the binary has its own watchdog of 120 s inside).
+const LIMIT: Duration = Duration::from_secs(150);
+/// The parts of the smoke run, in the order `--smoke` runs them (`smoke::Part::ALL`).
+const PARTS: [&str; 8] = [
+  "window",
+  "viewport",
+  "panels",
+  "tools",
+  "features",
+  "sketch",
+  "constraints",
+  "edit",
+];
 /// The benchmark builds a plate with 133 holes first.
 const BENCH_LIMIT: Duration = Duration::from_secs(120);
 
@@ -71,6 +84,13 @@ fn assert_viewport(stdout: &str) {
     "ok   viewport-shaded-edges-dark: shaded pixels exist and vary",
     "ok   viewport-wireframe-light: edge pixels exist",
     "ok   viewport: a click on the view cube picks a view",
+  ] {
+    assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
+  }
+}
+
+fn assert_panels(stdout: &str) {
+  for needed in [
     "ok   browser: renaming a body through the field changes the row and the document",
     "ok   browser: the widget of the row shows the new name",
     "ok   browser: picking a row selects the body in the viewport",
@@ -82,46 +102,55 @@ fn assert_viewport(stdout: &str) {
   ] {
     assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
   }
-  assert!(
-    !stdout.contains("FAIL"),
-    "failed checks:\n{}\n\nreport:\n{stdout}",
-    failures(stdout)
-  );
 }
 
-#[test]
-fn smoke_run_passes() {
-  if !has_display() {
-    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
-    return;
-  }
+/// Runs one part; `None` when the display could not be opened (the test is skipped then).
+fn run_part(part: &str) -> Option<String> {
   let child = Command::new(env!("CARGO_BIN_EXE_daidalos"))
-    .arg("--smoke")
+    .args(["--smoke-part", part])
     .stdout(Stdio::piped())
     .spawn()
     .expect("the binary can be started");
   let (code, stdout) = wait_with_watchdog(child, LIMIT);
   if code == Some(EXIT_NO_DISPLAY) {
-    eprintln!("skipped: the display could not be opened");
-    return;
+    return None;
   }
   assert_eq!(
     code,
     Some(0),
-    "smoke run failed or timed out; failed checks:\n{}\n\nreport:\n{stdout}",
+    "smoke part '{part}' failed or timed out; failed checks:\n{}\n\nreport:\n{stdout}",
     failures(&stdout)
   );
   assert!(
-    stdout.contains("smoke: PASSED"),
-    "failed checks:\n{}\n\n{stdout}",
+    stdout.contains("smoke: PASSED") && !stdout.contains("FAIL"),
+    "smoke part '{part}': failed checks:\n{}\n\n{stdout}",
     failures(&stdout)
   );
-  assert_viewport(&stdout);
   if schema_compiler_exists() {
     assert!(
       stdout.contains("settings: gsettings"),
       "the schema was not found:\n{stdout}"
     );
+  }
+  Some(stdout)
+}
+
+#[test]
+fn smoke_parts_pass_one_after_the_other() {
+  if !has_display() {
+    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+    return;
+  }
+  for part in PARTS {
+    let Some(stdout) = run_part(part) else {
+      eprintln!("skipped: the display could not be opened");
+      return;
+    };
+    match part {
+      "viewport" => assert_viewport(&stdout),
+      "panels" => assert_panels(&stdout),
+      _ => {}
+    }
   }
 }
 

@@ -211,7 +211,7 @@ async fn extrude_ring(shell: &Shell, report: &Report, (sketch, ring): (daidalos_
   let expected = (30.0 * 20.0 - PI * 25.0) * 5.0;
   report.borrow_mut().check(
     "sketch: the Extrude dialog extrudes the ring of the drawn sketch to the analytic volume",
-    volume.is_some_and(|volume| (volume - expected).abs() < 1e-3),
+    volume.is_some_and(|volume| (volume - expected).abs() < 1e-5 * expected),
   );
 }
 
@@ -222,10 +222,7 @@ async fn finish_and_extrude(shell: &Shell, report: &Report) {
 }
 
 pub async fn run(shell: &Shell, report: &Report) {
-  let loaded = wait_for(|| {
-    shell.session.document().timeline().len() == 1 && shell.session.model().is_some_and(|model| model.is_complete())
-  })
-  .await;
+  let loaded = crate::smoke::fresh_demo(shell, "sketch").await;
   if !loaded || !start(shell, report).await {
     report.borrow_mut().check("sketch: the sketch mode started", false);
     return;

@@ -5,7 +5,8 @@
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
 use crate::{
-  about, smoke_constraints, smoke_edit, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style, window::Shell,
+  about, smoke_constraints, smoke_edit, smoke_features, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style,
+  window::Shell,
 };
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
@@ -13,13 +14,70 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Window width in pixels below which both panels must be collapsed.
 const NARROW_LIMIT: i32 = 700;
-/// The run is killed with exit code 2 after this long (the integration test has its own, longer limit).
-const WATCHDOG: Duration = Duration::from_secs(150);
+/// A single part is killed with exit code 2 after this long (seconds)...
+const PART_WATCHDOG: u64 = 120;
+/// ...and the whole run after this long. `DAIDALOS_SMOKE_WATCHDOG` (seconds) replaces either; it only changes the limit and
+/// never turns a smoke run on.
+const RUN_WATCHDOG: u64 = 300;
+/// The accepted range of the override: a hostile value is clamped into it, text that is no number is ignored.
+const WATCHDOG_RANGE: (u64, u64) = (10, 3600);
+
+/// The parts of the smoke run. Each one starts from a document of its own, so it can run alone (`--smoke-part <name>`);
+/// `--smoke` runs them all in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+  Window,
+  Viewport,
+  Panels,
+  Tools,
+  Features,
+  Sketch,
+  Constraints,
+  Edit,
+}
+
+impl Part {
+  pub const ALL: [Self; 8] = [
+    Self::Window,
+    Self::Viewport,
+    Self::Panels,
+    Self::Tools,
+    Self::Features,
+    Self::Sketch,
+    Self::Constraints,
+    Self::Edit,
+  ];
+
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Window => "window",
+      Self::Viewport => "viewport",
+      Self::Panels => "panels",
+      Self::Tools => "tools",
+      Self::Features => "features",
+      Self::Sketch => "sketch",
+      Self::Constraints => "constraints",
+      Self::Edit => "edit",
+    }
+  }
+
+  pub fn parse(name: &str) -> Option<Self> {
+    Self::ALL.into_iter().find(|part| part.name() == name)
+  }
+}
+
+/// The watchdog in seconds: the override from the text (clamped), else `default`.
+fn watchdog_seconds(over: Option<&str>, default: u64) -> u64 {
+  over
+    .and_then(|text| text.trim().parse::<u64>().ok())
+    .map_or(default, |seconds| seconds.clamp(WATCHDOG_RANGE.0, WATCHDOG_RANGE.1))
+}
 
 static FAILED: AtomicBool = AtomicBool::new(false);
 
@@ -248,14 +306,6 @@ pub async fn sleep(ms: u64) {
   glib::timeout_future(Duration::from_millis(ms)).await;
 }
 
-/// The parts of the smoke run that use the tool framework: dialogs, sketch mode, constraints.
-async fn tool_parts(shell: &Rc<Shell>, report: &Report) {
-  smoke_tools::run(shell, report).await;
-  smoke_sketch::run(shell, report).await;
-  smoke_constraints::run(shell, report).await;
-  smoke_edit::run(shell, report).await;
-}
-
 /// The whole smoke run: window checks, then the viewport checks, then the narrow window.
 /// The shortcuts window (`GtkShortcutsWindow`: libadwaita's dialog needs 1.8) opens and closes.
 async fn check_shortcuts(shell: &Shell, report: &Report) {
@@ -272,8 +322,8 @@ async fn check_shortcuts(shell: &Shell, report: &Report) {
   }
 }
 
-async fn sequence(shell: &Rc<Shell>, report: &Report) {
-  sleep(300).await;
+/// The checks of the window itself: panel toggles, about, shortcuts, light and dark.
+async fn window_part(shell: &Rc<Shell>, report: &Report) {
   check_toggles(shell, report);
   open_about(shell);
   sleep(300).await;
@@ -288,13 +338,33 @@ async fn sequence(shell: &Rc<Shell>, report: &Report) {
   check_scheme(shell, report, false);
   screenshot(shell, report, "shell-light");
   force_scheme(adw::ColorScheme::Default);
-  smoke_gl::run(shell, report).await;
-  smoke_panels::run(shell, report).await;
-  tool_parts(shell, report).await;
-  shell.window.unmaximize();
-  shell.window.set_default_size(640, 500);
-  sleep(500).await;
-  check_narrow(shell, report);
+}
+
+async fn run_part(shell: &Rc<Shell>, report: &Report, part: Part) {
+  match part {
+    Part::Window => window_part(shell, report).await,
+    Part::Viewport => smoke_gl::run(shell, report).await,
+    Part::Panels => smoke_panels::run(shell, report).await,
+    Part::Tools => smoke_tools::run(shell, report).await,
+    Part::Features => smoke_features::run(shell, report).await,
+    Part::Sketch => smoke_sketch::run(shell, report).await,
+    Part::Constraints => smoke_constraints::run(shell, report).await,
+    Part::Edit => smoke_edit::run(shell, report).await,
+  }
+}
+
+/// The parts in order; the narrow window check closes a run that includes the window part.
+async fn sequence(shell: &Rc<Shell>, report: &Report, parts: &[Part]) {
+  sleep(300).await;
+  for part in parts {
+    run_part(shell, report, *part).await;
+  }
+  if parts.contains(&Part::Window) {
+    shell.window.unmaximize();
+    shell.window.set_default_size(640, 500);
+    sleep(500).await;
+    check_narrow(shell, report);
+  }
 }
 
 /// Stops the pointer, keys and scrolling of the real user (or a pointer that rests where the window opens) from reaching
@@ -324,22 +394,72 @@ fn block_real_input(window: &adw::ApplicationWindow) {
   window.add_controller(legacy);
 }
 
-/// Schedules the whole smoke run on the main loop.
-pub fn start(app: &adw::Application, shell: Shell) {
+/// Schedules the smoke run (one part, or all) on the main loop.
+pub fn start(app: &adw::Application, shell: Shell, part: Option<&str>) {
+  let parts = match part.map(|name| (name, Part::parse(name))) {
+    None => Part::ALL.to_vec(),
+    Some((_, Some(part))) => vec![part],
+    Some((name, None)) => {
+      let names: Vec<&str> = Part::ALL.iter().map(|part| part.name()).collect();
+      println!(
+        "smoke: unknown part '{name}' (available: {})\nsmoke: FAILED",
+        names.join(", ")
+      );
+      std::process::exit(2);
+    }
+  };
   block_real_input(&shell.window);
   let report: Report = Rc::default();
   let shell = Rc::new(shell);
   let app = app.clone();
+  let default = if part.is_some() { PART_WATCHDOG } else { RUN_WATCHDOG };
+  let seconds = watchdog_seconds(std::env::var("DAIDALOS_SMOKE_WATCHDOG").ok().as_deref(), default);
   glib::spawn_future_local(async move {
-    sequence(&shell, &report).await;
+    sequence(&shell, &report, &parts).await;
     finish(&app, &shell, &report);
   });
-  glib::timeout_add_local_once(WATCHDOG, || std::process::exit(2));
+  glib::timeout_add_local_once(Duration::from_secs(seconds), || std::process::exit(2));
+}
+
+/// Loads a demo and waits until the session has built it (the `sketch` demo: one step), so a part does not depend on what
+/// an earlier part left behind.
+pub async fn fresh_demo(shell: &Shell, name: &str) -> bool {
+  let before = shell.session.document();
+  crate::session::drive::load_demo(&shell.session, name);
+  // The demo is built on a worker thread; waiting for a new document keeps an old, equal one from passing the check.
+  smoke_panels::wait_for(|| {
+    let document = shell.session.document();
+    !Arc::ptr_eq(&before, &document)
+      && document.timeline().len() == 1
+      && shell.session.model().is_some_and(|model| model.is_complete())
+  })
+  .await
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn parts_are_found_by_name_and_all_of_them_are_listed() {
+    for part in Part::ALL {
+      assert_eq!(Part::parse(part.name()), Some(part));
+    }
+    assert_eq!(Part::parse("nope"), None);
+    assert_eq!(Part::ALL.len(), 8);
+  }
+
+  #[test]
+  fn the_watchdog_override_is_clamped_and_bad_text_is_ignored() {
+    assert_eq!(watchdog_seconds(None, 120), 120);
+    assert_eq!(watchdog_seconds(Some("45"), 120), 45);
+    assert_eq!(watchdog_seconds(Some(" 45 "), 120), 45);
+    assert_eq!(watchdog_seconds(Some("0"), 120), 10);
+    assert_eq!(watchdog_seconds(Some("99999999999"), 120), 3600);
+    assert_eq!(watchdog_seconds(Some("-5"), 120), 120);
+    assert_eq!(watchdog_seconds(Some("soon"), 120), 120);
+    assert_eq!(watchdog_seconds(Some("1e9"), 120), 120);
+  }
 
   #[test]
   fn empty_report_does_not_pass() {

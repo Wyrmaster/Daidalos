@@ -25,8 +25,10 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `measure/` | The measure tool (T-32): pure `geom.rs`, `shape.rs`, `report.rs`, `format.rs`; `extract.rs` (selection to shapes, kernel distance of two bodies); `tool.rs` (card and overlay line) |
 | `smoke_panels.rs` | The panels part of the smoke run (T-32): browser, properties, measure, session checks and screenshots of the whole window |
 | `tools/` | The tool framework (T-34): `Tool`, `ToolHost`, `ToolController` (`tool.rs`), events, overlay primitives, `Command`, registry and the built-in tools, `FeatureTool`; GTK side `ui.rs`, `host.rs`, `paint.rs` |
-| `forms/` | Feature dialogs (T-34): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows), `extrude.rs` (the first dialog) |
+| `forms/` | Feature dialogs (T-34, T-38): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows, ordered lists), `candidates.rs` (lists for the pickers), `overlays.rs`, `operation.rs` (new body / join / cut / intersect shared by four dialogs), the dialogs `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`, `combine.rs` |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
+| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit): `--smoke-part <name>`, `--smoke` runs all |
+| `smoke_features.rs` | The feature dialogs part of the smoke run (T-38): Revolve, Sweep, Loft, Combine, Extrude to a plane and the New body to Join switch on the `solids` demo, screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
@@ -155,10 +157,10 @@ stays usable.
 **Overlay** (`overlay.rs`, `paint.rs`). `OverlayItem`: `Polyline`, `Point`, `Label`, `Tag`, `Arc`, `Glyph` (T-36, below), anchored by `Anchor::World`,
 `Anchor::Sketch { frame, u, v }` or `Anchor::Screen`; painted with cairo on a `GtkDrawingArea` over the viewport, projected
 with `Viewport::project`, redrawn every frame while there is something to draw. The Extrude dialog draws an arrow along the
-sketch normal with the distance on a label.
+sketch normal with the distance on a label (a text for the other extents), Revolve its axis, Sweep its path and Loft the numbers of its profiles.
 
 **Registry** (`registry.rs`, `builtin.rs`). A `ToolDef` has an id, label, symbolic icon, an accelerator (every one carries a
-modifier because plain keys belong to text fields; Extrude is Ctrl+Shift+E), a menu section, an `enabled(&Snapshot)`
+modifier because plain keys belong to text fields; Extrude is Ctrl+Shift+X: Ctrl+Shift+E is IBus's emoji entry), a menu section, an `enabled(&Snapshot)`
 predicate (Extrude needs a sketch with a closed profile), `create` and an optional `edit(kind, step)` for tools that own
 steps. `ToolsUi::install` makes one `win.tool-<id>` action per def (enabled as the predicate says, refreshed on every
 document change), the accelerators, the **Create** menu in the header (a `list-add` button with one section per
@@ -192,14 +194,44 @@ one on (tested). If a rebuild holds the cache at that moment the fork starts emp
 a kernel error (self-intersection, zero distance, an earlier failing step) is shown in the dialog and disables OK; closing
 shows the real model again (after OK the viewport keeps the preview until the committed model arrives).
 
-**Extrude dialog** (`forms/extrude.rs`, minimal): profiles (list), distance (expression), flip direction (`ExtrudeStep::reverse`, a
-field of the step, written to the file only when set), symmetric, operation (new body, join, cut, intersect) with a target body. Editing an existing step loads
-its values; the Operation combo is disabled with an explanation while editing (the body record would have to change;
-`StepEditor::locked`), and an extent other than a distance ("through all", "to object") is T-38.
+**Framework additions of T-38.** `RefKind` and `RefValue` have `Plane` (an origin plane, a construction plane or a planar
+face), `Axis` (an origin axis, a construction axis, a straight edge or a line of a sketch), `Path` (a chain of curves of one
+sketch) and `Sketch`; the origin planes and axes are references without a step (`PlaneRef::Origin`, `AxisRef::Origin` of
+the model). `FieldKind::List { kind, min }` is an ordered list: picks are added at the end, every entry has move up, move
+down and remove buttons (`field::moved`), fewer than `min` entries is a problem on the field. Cross-field checks
+(`StepEditor::validate`) and the failure of making the step in the copy of the document are shown on the field they name
+(`FormProblem::on`), else on the form; `StepEditor::hint(field, values)` gives a line under the field that depends on the
+values (`FieldView::hint`); `candidates(field, kind, values, document)` can depend on the other fields (the tools of a
+combine leave the target out) and the popover is made again when the list changes; the candidates of an edited step are
+cut to what comes before it (`RefValue::made_by`); the widgets follow values that were set in code. A range message names
+an angle in degrees. `forms/candidates.rs` lists bodies, planes (origin and construction), axes (origin, construction,
+every line of every sketch) and paths (the curves of a sketch grouped into chains that touch end to end, in walking order;
+a circle is a chain of its own; construction curves are left out); `forms/overlays.rs` draws the axis of a revolve, the path
+of a sweep and the numbers of the loft's profiles for sketches on origin planes and offsets of them (`profiles::plane_frame`).
+Faces and edges are only picked in the viewport: select mode of a Face, Edge, Plane or Axis field sets
+`FormSession::set_picking`, which makes `FeatureTool` show the real model instead of the preview (so a pick resolves
+against it, see the rule below) and ends again after one pick.
+
+**Feature dialogs (T-38).** All are `StepEditor`s in the Create menu (section Solid), with accelerators that carry
+modifiers (Ctrl+Shift+X for Extrude, R, W, L, B; none is a key that IBus or a GTK entry takes; a registry test keeps them unique), a symbolic icon each (`data/icons`), an enabled predicate (a profile; Sweep also a
+path; Loft two profiles; Combine two bodies) and "Edit Feature..." through `win.edit-step` (the browser's body menu; a
+feature that makes no body of its own, such as a join or a combine, has no row until T-40's timeline).
+
+- **Extrude** (AC-4.1): profiles (several), extent Distance / Through all / To face / To plane / To body (the target fields
+  show per extent), flip (also for through all, where the model reaches the other way; a symmetric through-all ignores it), symmetric, operation
+  with the target body. Editing can switch between New body and Join, Cut, Intersect: the body record is added or removed in
+  the same command, so New body -> Join -> New body gives the body a new id and name (a rename and the eye are lost) (`operation.rs`, model `Document::remove_bodies_created_by`; refused with a message when a later step uses
+  the body). To face and To body use the kernel's shortest distance (a curved face counts as its whole body, and an object behind the sketch makes the extrusion go backwards); the dialog says so in the Extent hint. Not in the payload, so not in the dialog: a taper angle and two different distances to the two sides.
+- **Revolve** (AC-4.2): profiles, axis (list: origin axes, construction axes, sketch lines; viewport: a straight edge),
+  "Full revolution" (writes `360 deg`) or an angle expression (0 to 360 degrees), operation.
+- **Sweep** (AC-4.3): profile, path (a list of the chains of the sketches), orientation Corrected Frenet / Frenet / Fixed,
+  operation. The path payload (`PathRef`) holds sketch curves only: body edges are not a path.
+- **Loft** (AC-4.3): the ordered profile list (at least two), Smooth or Ruled, operation. "Closed" is not in the payload.
+- **Combine** (AC-4.6): target body, tool bodies (several), Join / Cut / Intersect, keep tools; the target cannot be a tool.
 
 **Guards.** A dialog is made from one document: when the document changes under it (undo, a rename, another edit;
 `FormSession::is_based_on`) the tool is cancelled and a toast says "The document changed; the dialog was closed." The
-dialog's own commit is exempt (the host is borrowed then). Starting another tool or "Edit Feature" over a dialog with
+dialog's own commit is exempt (the host is borrowed then). Starting another tool (by menu or accelerator, both are the same `win.tool-<id>` action; `smoke_features.rs` checks it) or "Edit Feature" over a dialog with
 changes asks "Discard changes?" (`adw::AlertDialog`); starting a tool switches the measure tool off and switching measure on
 cancels the tool. Re-entrancy: `ToolsUi::with` drops an event that arrives while a tool is being driven; Escape and Enter go
 through `EventGate` and run right after the current event, the buttons only set a request on the form that the next
@@ -214,16 +246,16 @@ viewport (`push_pick_filter` / `pop_pick_filter`) used by the host and the dialo
 **Rule for references picked while a preview is shown (T-38/T-39).** `Viewport::reference_for` refuses while a preview
 model is on screen (`set_previewing`), because a face reference made now would point into the preview model. A dialog that
 needs faces or edges (fillet, hole, shell) must either resolve picks against the *base* document's model (keep the real
-model pickable and draw the preview as an extra overlay body) or not show a preview model while its select mode is on.
+model pickable and draw the preview as an extra overlay body) or not show a preview model while its select mode is on. T-38 does the second: a select toggle of a Face, Edge, Plane or Axis field sets `FormSession::set_picking(true)`, `FeatureTool` then shows the real model (`show_preview(None)`), the pick is resolved against it and the toggle ends after one pick, which brings the preview back.
 
-**Framework hooks for the next tasks.** Already there: `StepEditor::candidates(kind, values, document)` (lists that depend
+**Framework hooks (T-34).** There from the start: `StepEditor::candidates(kind, values, document)` (lists that depend
 on other fields), `locked`, `validate` (cross-field checks), `FieldDesc::range`, `ToolHost::snap(at)` (hovered vertex now;
 the snap marker is an `OverlayItem::Circle`), pointer events with the click count and `dragged` (`DRAG_THRESHOLD`).
-Requirements recorded in `tasks.md` for T-35, T-36, T-38 and T-39 (the arc and glyph overlay primitives are done in T-36): `RefKind` and
-`RefValue` for planes, axes, paths and sketches, an ordered list field with add, remove and reorder (sweep, loft), more snap sources.
+The requirements recorded for T-35 to T-38 are done (`Arc` and `Glyph` in T-36, the reference kinds, the list field and the
+snap sources in T-37 and T-38); T-39 reuses `RefKind::Plane` and `Axis` (construction geometry, mirror, pattern) and `Sketch`.
 
-**Demo and smoke.** `--demo sketch` is one sketch with a 40 x 20 mm rectangle and the parameter `height`, no body: start the
-Extrude dialog with the Create menu or Ctrl+Shift+E. `smoke_tools.rs` runs the dialog through the window's actions on that
+**Demo and smoke.** `--demo solids` has the sketches of the solid dialogs and no body: a 40 x 20 base rectangle, a 10 x 10 ring profile, a circle of radius 5, a vertical 40 mm line on XZ, a plane 30 mm above XY with a 10 x 10 rectangle (Revolve, Sweep, Loft, Combine, Extrude to a plane), `smoke_features.rs` runs those dialogs on it and writes `features-{revolve,loft,combine}-{light,dark}.png`. `--demo sketch` is one sketch with a 40 x 20 mm rectangle and the parameter `height`, no body: start the
+Extrude dialog with the Create menu or Ctrl+Shift+X. `smoke_tools.rs` runs the dialog through the window's actions on that
 demo (open, edit with a burst of edits, preview body in the scene with the session untouched, inline expression error,
 OK with the analytic volume, undo, Escape, a step the kernel refuses) and writes `tools-extrude-{preview,error}-{dark,light}.png`.
 
@@ -375,7 +407,7 @@ constraints shows its entities red meanwhile. Escape during a drag puts the sket
 (through key events), checks "Fully constrained" and four green curves, adds a tangent circle, a parallel and an equal line,
 checks the glyphs, the refusal of a contradicting length, a drag along the tangent line, that a pinned corner stays, a conflict
 made through the document (red status, red curves, click selects the offenders, undo clears), and that changing `plate`
-changes the profile area. Screenshots `constraints-{state,conflict}-{dark,light}.png`. The smoke run takes about 30 seconds; the watchdog is 150 s (`timeout 170`; `tests/smoke.rs` allows 160 s).
+changes the profile area. Screenshots `constraints-{state,conflict}-{dark,light}.png`. See Smoke mode for the parts and watchdogs.
 It does not depend on the window being visible or focused: real pointer and key input is blocked (`block_real_input`: a pointer
 that rests over the window sent stray moves that made the marker check flaky), camera transitions are finished with
 `Viewport::settle_camera`, frames are read back with a synchronous render (`Viewport::capture`), and one transition still
@@ -448,7 +480,7 @@ hovered and selected ones, `sketching/layer.rs`). The Extrude dialog's profile f
 panel and its OK button), fillets and extends them by events at projected pixels, checks each result and undo label, finishes the
 sketch, picks two profiles with the Profiles filter (the second with Ctrl), extrudes them with the dialog (volume = area x 5 mm),
 starts a sketch on the top face of the new body, projects the face (8 edges, 4 profiles after the rebuild) and writes
-`edit-{trim,offset,pattern,profiles,project}-{dark,light}.png`. The whole smoke run takes about 75 seconds now (watchdog 150 s, `timeout 170`; `tests/smoke.rs` allows 160 s).
+`edit-{trim,offset,pattern,profiles,project}-{dark,light}.png`. See Smoke mode for the parts and watchdogs.
 
 **Notes on T-37.** The snap switches are kept while the application runs (the next sketch starts with them as they were) and are not saved in the settings. The snapping uses the sketch itself (not copied) and, with projected curves, a merged copy that is kept until the sketch changes. Previews of extend, offset, mirror, fillet and chamfer are kept per pointer pixel, sketch revision and tool state (`PreviewCache`). Offset refuses a typed negative distance (the side is the one the pointer is on). Fillet/chamfer say "These lines do not meet at a corner." when the second line is picked. Removing a projection checks the edge's key as well as its position. Profile hover and picking ignore occlusion by bodies (the ray meets the sketch planes); the loop polygons of profiles are computed per pick (cheap for sketches of this size, not cached).
 
@@ -675,12 +707,13 @@ cargo run -p daidalos-app            # normal start
 ## Smoke mode
 
 ```
-timeout 170 target/debug/daidalos --smoke
-DAIDALOS_SCREENSHOT_DIR=/some/dir timeout 170 target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
+target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 55 s on the development machine)
+target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit (watchdog 120 s; 3 to 18 s each)
+DAIDALOS_SCREENSHOT_DIR=/some/dir target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```
 
-There is deliberately no environment variable for smoke mode (a stray one would turn every launch into a smoke run). The run is `NON_UNIQUE`, so it neither forwards to a running Daidalos nor gets swallowed by one. Without a display it prints `smoke: SKIPPED (no display)` and exits 77. A screenshot that cannot be written fails the run.
+There is deliberately no environment variable that turns smoke mode on (a stray one would turn every launch into a smoke run); `DAIDALOS_SMOKE_WATCHDOG` (seconds, clamped to 10 to 3600, ignored when it is no number) only changes the limit after which a run or part is killed with exit code 2. Every part loads the demo it needs, so it runs alone; `cargo test` runs the parts one after the other as separate processes (`tests/smoke.rs`, 150 s each), so a slow machine fails one named part. The packaging scripts loop over the parts with `timeout 300` each. The run is `NON_UNIQUE`, so it neither forwards to a running Daidalos nor gets swallowed by one. Without a display it prints `smoke: SKIPPED (no display)` and exits 77. A screenshot that cannot be written fails the run.
 
 Builds the window, presents it, runs about 30 seconds and checks: panel toggle actions, light/dark switching and
 palette, about dialog (version without build number), layout round-trip through the store, the viewport (below) and
@@ -736,6 +769,7 @@ and adjust `header.rs`, `panels.rs` and the CSS there.
 
 ## Known limits
 
+- Feature dialogs (T-38): no taper angle, no second distance, no closed loft and no body edges as a sweep path (not in the model's payloads); the browser lists no feature rows, so a join, a cut or a combine is edited only through the `win.edit-step` action until T-40's timeline; axes and paths cannot be picked in the viewport as sketch elements (sketch elements are not selectable outside sketch mode), only from the lists, and only a straight body edge is picked for an axis; overlays of axes, paths and loft numbers appear for sketches on an origin plane or an offset of one; the entries of a loft list are cut off with an ellipsis in the narrow panel.
 - T-33 notes: profile the per-call overhead of libepoxy's lazy function stubs (every GL call goes through `epoxy_glXxx`) and consider resolving the function pointers once.
 
 - Viewport: the frame rate of AC-2.7 is not measured yet (T-33).

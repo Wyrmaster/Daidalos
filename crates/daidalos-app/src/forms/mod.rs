@@ -5,18 +5,31 @@
 //! - `session.rs`: `FormSession`, the state of an open form (checks, dirty state, preview scheduling, the command).
 //! - `preview.rs`: the debounced preview rebuild on a scratch copy of the document.
 //! - `profiles.rs`: the profiles of the sketches, for the profile picker.
-//! - `extrude.rs`: the Extrude dialog, the reference implementation of a `StepEditor`.
+//! - `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`, `combine.rs`: the feature dialogs of T-38 (`extrude.rs` is the
+//!   reference implementation of a `StepEditor`); `operation.rs` is what four of them share, `candidates.rs` the lists
+//!   their pickers offer, `overlays.rs` what they draw in the viewport.
 //! - `widgets.rs`: the GTK rendering of a form (libadwaita rows).
 
+pub mod candidates;
 pub mod capture;
+pub mod combine;
 pub mod editor;
 pub mod expr;
 pub mod extrude;
 pub mod field;
+pub mod loft;
+pub mod operation;
+pub mod overlays;
 pub mod preview;
 pub mod profiles;
+pub mod revolve;
 pub mod session;
+pub mod sweep;
 pub mod widgets;
 
 #[cfg(test)]
+mod testkit;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_features;

@@ -1,7 +1,7 @@
 //! A reference field in "select" mode takes what the user picks in the viewport: this turns the selection into the
 //! references the field wants (pure; the lookup of face and edge references is passed in).
 
-use daidalos_model::document::{ProfileRef, StepId};
+use daidalos_model::document::{AxisRef, PlaneRef, ProfileRef, StepId};
 
 use super::field::{RefKind, RefValue};
 use crate::viewport::selection::{ItemKind, SelectionItem};
@@ -14,7 +14,10 @@ pub fn filter_for(kind: RefKind) -> Option<crate::viewport::selection::PickFilte
     RefKind::Face => Some(PickFilter::Faces),
     RefKind::Edge => Some(PickFilter::Edges),
     RefKind::Body => Some(PickFilter::Bodies),
-    RefKind::Profile => Some(PickFilter::Profiles),
+    RefKind::Profile | RefKind::Sketch => Some(PickFilter::Profiles),
+    RefKind::Plane => Some(PickFilter::Faces),
+    RefKind::Axis => Some(PickFilter::Edges),
+    RefKind::Path => None,
   }
 }
 
@@ -31,11 +34,23 @@ fn reference(
         profile: *profile,
       })))
     }
-    (RefKind::Face, ItemKind::Face, _) | (RefKind::Edge, ItemKind::Edge, _) => match lookup(item)? {
-      ItemReference::Face(face) => Ok(Some(RefValue::Face(face))),
-      ItemReference::Edge(edge) => Ok(Some(RefValue::Edge(edge))),
-    },
+    (RefKind::Sketch, ItemKind::Profile, SelectionItem::Profile { sketch, .. }) => {
+      Ok(Some(RefValue::Sketch(StepId(*sketch))))
+    }
+    (RefKind::Face | RefKind::Plane, ItemKind::Face, _) | (RefKind::Edge | RefKind::Axis, ItemKind::Edge, _) => {
+      Ok(Some(face_or_edge(kind, lookup(item)?)))
+    }
     _ => Ok(None),
+  }
+}
+
+/// A planar face is also a plane and a straight edge an axis (the kernel checks that when the step is built).
+fn face_or_edge(kind: RefKind, found: ItemReference) -> RefValue {
+  match (kind, found) {
+    (RefKind::Plane, ItemReference::Face(face)) => RefValue::Plane(PlaneRef::Face { face }),
+    (RefKind::Axis, ItemReference::Edge(edge)) => RefValue::Axis(AxisRef::Edge { edge }),
+    (_, ItemReference::Face(face)) => RefValue::Face(face),
+    (_, ItemReference::Edge(edge)) => RefValue::Edge(edge),
   }
 }
 

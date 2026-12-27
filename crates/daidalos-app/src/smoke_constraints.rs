@@ -154,6 +154,12 @@ async fn shots(shell: &Shell, report: &Report, what: &str) {
 }
 
 async fn start(shell: &Shell, report: &Report) -> Option<StepId> {
+  if !crate::smoke::fresh_demo(shell, "sketch").await {
+    report
+      .borrow_mut()
+      .check("constraints: the sketch demo is loaded", false);
+    return None;
+  }
   if let Some(model) = shell.session.model() {
     for id in model.bodies().keys() {
       shell.session.set_visible(&RowKey::Body(*id), false);

@@ -175,6 +175,51 @@ fn extrude_join_cut_and_to_a_plane() {
   assert_near(volume(&common, body), 40.0 * 20.0 * 4.0);
 }
 
+/// A through-all cut of the plate (z 0 to 10) by the 40 x 20 profile that lies in its bottom face.
+fn through_all_cut(reverse: bool, symmetric: bool) -> (Arc<Model>, StepId, BodyId) {
+  let mut plate = plate();
+  let (sketch, profile, body) = (plate.sketch, plate.profile, plate.body);
+  let cut = add(
+    &mut plate.document,
+    StepKind::Extrude(ExtrudeStep {
+      profiles: vec![ProfileRef { sketch, profile }],
+      extent: Extent::ThroughAll,
+      symmetric,
+      reverse,
+      operation: Operation::Cut { target: body },
+    }),
+  );
+  (rebuild(&Engine::new(), &plate.document), cut, body)
+}
+
+#[test]
+fn a_flipped_through_all_cut_goes_against_the_sketch_normal() {
+  // The sketch normal points up into the plate: along it the cut removes the whole plate, which the kernel refuses
+  // (an empty result is an error); against it the cut misses the plate and leaves it unchanged.
+  let (forward, cut, body) = through_all_cut(false, false);
+  assert!(
+    failure(&forward, cut).contains("removes the whole body"),
+    "{}",
+    failure(&forward, cut)
+  );
+  assert_near(volume(&forward, body), 40.0 * 20.0 * 10.0); // the model keeps the last good result
+  let (backward, _, body) = through_all_cut(true, false);
+  built(&backward);
+  assert_near(volume(&backward, body), 40.0 * 20.0 * 10.0);
+}
+
+#[test]
+fn a_symmetric_through_all_cut_ignores_reverse_and_keeps_its_whole_reach() {
+  for reverse in [false, true] {
+    let (model, cut, _) = through_all_cut(reverse, true);
+    assert!(
+      failure(&model, cut).contains("removes the whole body"),
+      "reverse {reverse}: {}",
+      failure(&model, cut)
+    );
+  }
+}
+
 #[test]
 fn extrude_to_a_plane_a_face_and_a_body() {
   let mut plate = plate();

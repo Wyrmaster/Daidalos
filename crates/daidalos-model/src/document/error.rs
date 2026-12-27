@@ -63,6 +63,14 @@ pub enum DocumentError {
     /// The step that made it.
     step: StepId,
   },
+  /// A body cannot be removed because a later step uses it.
+  #[error("body {body} is used by step {user}")]
+  BodyInUse {
+    /// The body.
+    body: BodyId,
+    /// A step that uses it.
+    user: StepId,
+  },
   /// A parameter is not in the document.
   #[error("there is no parameter '{0}'")]
   UnknownParameter(String),

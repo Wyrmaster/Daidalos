@@ -115,6 +115,7 @@ All are atomic (the document is unchanged on an error) and keep `validate` true.
   is still reported) and an already flagged one keeps its first flag; a suppressed dependent keeps its references to the deleted step, unmarked (see the returned list). A suppressed
   step with dangling references can also come from a hostile file; unsuppressing it fails atomically with
   `BadReference`, and the user must repair or delete it (the UI will see this). A marker on the deleted step moves to the step before it.
+- `bodies_created_by(step)` lists the solids a step made; `remove_bodies_created_by(step)` removes them (refused with `BodyInUse { body, user }` while another step uses one), so a feature dialog can change an extrusion, revolve, sweep or loft between "new body" and join/cut/intersect in one edit (T-38).
 - `apply_states(&[(StepId, StepState)])` / `apply_model(&Model)` store the rebuild result (`false`, nothing stored, for
   a cancelled one; pass the model of this very document). A flagged or suppressed step keeps its state while its references do not resolve; the rebuild fails it too
   (reference missing), so the message stays the more helpful flag.
@@ -182,7 +183,7 @@ let model: Arc<Model> = handle.join();            // handle.cancel() asks it to 
 ```
 
 - `Engine::fork()` gives a new engine that starts with this engine's cache entries (shared, not copied; empty when a rebuild holds the cache right now), for scratch rebuilds such as the UI's preview: the first rebuild of an edited copy runs only the steps from the edit on, and the parent is never changed.
-- `ExtrudeStep::reverse` (default false, written only when true; format 1 unchanged) flips the sign of a distance extent.
+- `ExtrudeStep::reverse` (default false, written only when true; format 1 unchanged) flips the sign of a distance extent, and from T-38 also turns a "through all" extent against the sketch normal (a reach of `THROUGH_ALL_DISTANCE` the other way). A symmetric through-all ignores `reverse`: it reaches the same distance to both sides, and its reach is not shrunk. Behaviour change: a stored `reverse: true` with through-all used to be ignored and is now honoured, so an existing format-1 file with that combination builds differently.
 - A `Model` is an immutable snapshot: one `StepReport` per step (`Built`, `Suppressed`, `Failed(message)`, `Stale`,
   `RolledBack`, plus warnings), the bodies after the last good step (`BodySet` = `BodyId -> Arc<Shape>`), `RebuildStats`
   (which steps were executed, how many came from the cache), `is_cancelled()`. `document_states()` gives the states to

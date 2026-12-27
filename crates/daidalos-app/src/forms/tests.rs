@@ -9,8 +9,9 @@ use daidalos_kernel::Kernel;
 use daidalos_model::document::{Document, StepKind};
 use daidalos_model::rebuild::{Engine, Model};
 
-use super::extrude::{DISTANCE, ExtrudeEditor, FLIP, OPERATION, PROFILE, SYMMETRIC, TARGET};
+use super::extrude::{DISTANCE, ExtrudeEditor, FLIP, PROFILE, SYMMETRIC};
 use super::field::RefValue;
+use super::operation::{OPERATION, TARGET};
 use super::preview::{DEBOUNCE_MS, EnginePreview, PreviewStatus};
 use super::profiles::profiles_of;
 use super::session::{FieldStatus, FormMode, FormSession};
@@ -313,20 +314,6 @@ fn editing_a_step_loads_its_values_and_replaces_its_inputs() {
 }
 
 #[test]
-fn an_extrusion_cannot_change_between_new_body_and_join_while_editing() {
-  let (model, engine) = build_demo_with_engine("block").unwrap();
-  let session = Session::new();
-  session.load_built(engine, model);
-  let step = session.document().timeline().last().unwrap().id;
-  let form = real_form(session.document(), FormMode::Edit(step));
-  form.set_choice(OPERATION, 1);
-  form.set_refs(TARGET, vec![RefValue::Body(session.document().bodies()[0].id)]);
-  let error = form.confirm().unwrap().execute(&session).unwrap_err();
-  assert!(error.0.contains("Delete the feature"), "{error}");
-  assert!(!session.can_undo());
-}
-
-#[test]
 fn a_cut_needs_its_target_and_leaves_the_target_in_the_preview() {
   let (model, engine) = build_demo_with_engine("block").unwrap();
   let session = Session::new();
@@ -371,23 +358,6 @@ fn a_form_notices_when_the_document_changed_under_it() {
     !later.is_based_on(&session.document()),
     "so does an undo while a dialog is open"
   );
-}
-
-#[test]
-fn the_operation_is_fixed_while_editing_and_free_when_creating() {
-  let (form, _) = fake_form();
-  assert_eq!(form.locked(OPERATION), None);
-  let block = build_demo("block").unwrap();
-  let step = block.document().timeline().last().unwrap().id;
-  let editing = FormSession::new(
-    Rc::new(ExtrudeEditor),
-    Arc::clone(block.document()),
-    FormMode::Edit(step),
-    Rc::new(FakeBackend::default()),
-  )
-  .unwrap();
-  assert!(editing.locked(OPERATION).is_some());
-  assert_eq!(editing.locked(DISTANCE), None);
 }
 
 #[test]

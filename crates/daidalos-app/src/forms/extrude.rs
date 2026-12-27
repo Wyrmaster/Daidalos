@@ -1,68 +1,94 @@
-//! The Extrude dialog (minimal version, T-34): profile, distance as an expression, direction and symmetric toggles,
-//! and the operation (new body, join, cut, intersect) with its target body. The complete set of feature dialogs is
-//! T-38 and T-39; this one proves the framework end to end.
+//! The Extrude dialog (AC-4.1): profiles, an extent (a distance, through all, up to a face, a plane or a body), flip and
+//! symmetric, and the operation (new body, join, cut, intersect) with its target body. Editing an existing extrusion
+//! can switch the operation between "New body" and the others: the body record is added or removed in the same edit.
 
-use daidalos_model::document::{
-  BodyKind, Document, DocumentError, Expression, Extent, ExtrudeStep, Operation, StepId, StepKind,
-};
+use daidalos_model::document::{Document, Expression, Extent, ExtentTarget, ExtrudeStep, StepId, StepKind};
 
+use super::candidates;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::operation;
 use super::profiles::{find, profiles_of};
-use super::session::FormMode;
-use crate::session::{EditError, EditResult};
+use crate::session::EditResult;
 use crate::tools::overlay::{Anchor, OverlayItem, Stroke};
 use daidalos_kernel::MAX_SIZE;
 
 pub const PROFILE: &str = "profile";
+pub const EXTENT: &str = "extent";
 pub const DISTANCE: &str = "distance";
+pub const TO_FACE: &str = "to_face";
+pub const TO_PLANE: &str = "to_plane";
+pub const TO_BODY: &str = "to_body";
 pub const FLIP: &str = "flip";
 pub const SYMMETRIC: &str = "symmetric";
-pub const OPERATION: &str = "operation";
-pub const TARGET: &str = "target";
 
-/// The entries of the operation choice, in the order of `Operation`'s variants.
-const OPERATIONS: [&str; 4] = ["New body", "Join", "Cut", "Intersect"];
-const NEW_BODY: usize = 0;
+/// The entries of the extent choice.
+const EXTENTS: [&str; 5] = ["Distance", "Through all", "To face", "To plane", "To body"];
+const DISTANCE_EXTENT: usize = 0;
+const THROUGH_ALL: usize = 1;
+const FACE_EXTENT: usize = 2;
+const PLANE_EXTENT: usize = 3;
+const BODY_EXTENT: usize = 4;
 
 pub struct ExtrudeEditor;
-
-fn operation_index(operation: &Operation) -> usize {
-  match operation {
-    Operation::NewBody => 0,
-    Operation::Join { .. } => 1,
-    Operation::Cut { .. } => 2,
-    Operation::Intersect { .. } => 3,
-  }
-}
-
-fn target_of(operation: &Operation) -> Option<daidalos_model::document::BodyId> {
-  match operation {
-    Operation::NewBody => None,
-    Operation::Join { target } | Operation::Cut { target } | Operation::Intersect { target } => Some(*target),
-  }
-}
 
 fn expression(text: &str) -> Result<Expression, FormProblem> {
   Expression::new(text).ok_or_else(|| FormProblem::on(DISTANCE, "The expression is too long."))
 }
 
+/// The target a to-object extent field holds, made by `take` from its first reference.
+fn picked(
+  values: &FormValues,
+  field: &'static str,
+  what: &str,
+  take: fn(&RefValue) -> Option<ExtentTarget>,
+) -> Result<ExtentTarget, FormProblem> {
+  let first = values.refs(field).first();
+  first
+    .and_then(take)
+    .ok_or_else(|| FormProblem::on(field, format!("Select the {what} to extrude up to.")))
+}
+
+fn take_face(value: &RefValue) -> Option<ExtentTarget> {
+  match value {
+    RefValue::Face(face) => Some(ExtentTarget::Face { face: face.clone() }),
+    _ => None,
+  }
+}
+
+fn take_plane(value: &RefValue) -> Option<ExtentTarget> {
+  match value {
+    RefValue::Plane(plane) => Some(ExtentTarget::Plane { plane: plane.clone() }),
+    _ => None,
+  }
+}
+
+fn take_body(value: &RefValue) -> Option<ExtentTarget> {
+  match value {
+    RefValue::Body(body) => Some(ExtentTarget::Body { body: *body }),
+    _ => None,
+  }
+}
+
 impl ExtrudeEditor {
-  fn operation(values: &FormValues) -> Result<Operation, FormProblem> {
-    let index = values.choice(OPERATION);
-    if index == NEW_BODY {
-      return Ok(Operation::NewBody);
+  fn extent(values: &FormValues) -> Result<Extent, FormProblem> {
+    match values.choice(EXTENT) {
+      THROUGH_ALL => Ok(Extent::ThroughAll),
+      FACE_EXTENT | PLANE_EXTENT | BODY_EXTENT => Self::target(values).map(object),
+      _ => Ok(Extent::Distance {
+        distance: expression(values.text(DISTANCE).trim())?,
+      }),
     }
-    let Some(RefValue::Body(target)) = values.refs(TARGET).first() else {
-      return Err(FormProblem::on(TARGET, "Select the body to work on."));
-    };
-    let target = *target;
-    Ok(match index {
-      1 => Operation::Join { target },
-      2 => Operation::Cut { target },
-      _ => Operation::Intersect { target },
-    })
+  }
+
+  /// What the to-object extent ends at.
+  fn target(values: &FormValues) -> Result<ExtentTarget, FormProblem> {
+    match values.choice(EXTENT) {
+      FACE_EXTENT => picked(values, TO_FACE, "face", take_face),
+      PLANE_EXTENT => picked(values, TO_PLANE, "plane", take_plane),
+      _ => picked(values, TO_BODY, "body", take_body),
+    }
   }
 
   fn profiles(values: &FormValues) -> Result<Vec<daidalos_model::document::ProfileRef>, FormProblem> {
@@ -82,6 +108,44 @@ impl ExtrudeEditor {
   }
 }
 
+fn object(target: ExtentTarget) -> Extent {
+  Extent::ToObject { target }
+}
+
+/// Puts the extent of a step into the form's values.
+fn load_extent(values: &mut FormValues, extent: &Extent) {
+  let (choice, distance) = match extent {
+    Extent::Distance { distance } => (DISTANCE_EXTENT, distance.as_str().to_string()),
+    Extent::ThroughAll => (THROUGH_ALL, "10 mm".to_string()),
+    Extent::ToObject { target } => {
+      let (field, value) = match target {
+        ExtentTarget::Face { face } => (TO_FACE, RefValue::Face(face.clone())),
+        ExtentTarget::Plane { plane } => (TO_PLANE, RefValue::Plane(plane.clone())),
+        ExtentTarget::Body { body } => (TO_BODY, RefValue::Body(*body)),
+      };
+      values.set(field, FieldValue::Refs(vec![value]));
+      let choice = match target {
+        ExtentTarget::Face { .. } => FACE_EXTENT,
+        ExtentTarget::Plane { .. } => PLANE_EXTENT,
+        ExtentTarget::Body { .. } => BODY_EXTENT,
+      };
+      (choice, "10 mm".to_string())
+    }
+  };
+  values.set(EXTENT, FieldValue::Choice(choice));
+  values.set(DISTANCE, FieldValue::Text(distance));
+}
+
+fn reference_field(id: &'static str, label: &'static str, kind: RefKind, hint: &'static str) -> FieldDesc {
+  FieldDesc {
+    id,
+    label,
+    hint,
+    kind: FieldKind::Reference { kind, multiple: false },
+    range: None,
+  }
+}
+
 impl StepEditor for ExtrudeEditor {
   fn title(&self) -> &'static str {
     "Extrude"
@@ -92,7 +156,7 @@ impl StepEditor for ExtrudeEditor {
   }
 
   fn fields(&self) -> Vec<FieldDesc> {
-    vec![
+    let mut fields = vec![
       FieldDesc {
         id: PROFILE,
         label: "Profile",
@@ -104,12 +168,22 @@ impl StepEditor for ExtrudeEditor {
         range: None,
       },
       FieldDesc {
+        id: EXTENT,
+        label: "Extent",
+        hint: "",
+        kind: FieldKind::Choice(EXTENTS.to_vec()),
+        range: None,
+      },
+      FieldDesc {
         id: DISTANCE,
         label: "Distance",
         hint: "A length or an expression such as height / 2",
         kind: FieldKind::Expression(ExprKind::Length),
         range: Some((-MAX_SIZE, MAX_SIZE)),
       },
+      reference_field(TO_FACE, "Face", RefKind::Face, "The face the extrusion ends at"),
+      reference_field(TO_PLANE, "Plane", RefKind::Plane, "A plane parallel to the sketch"),
+      reference_field(TO_BODY, "Body", RefKind::Body, "The body the extrusion reaches"),
       FieldDesc {
         id: FLIP,
         label: "Flip direction",
@@ -124,24 +198,9 @@ impl StepEditor for ExtrudeEditor {
         kind: FieldKind::Bool,
         range: None,
       },
-      FieldDesc {
-        id: OPERATION,
-        label: "Operation",
-        hint: "",
-        kind: FieldKind::Choice(OPERATIONS.to_vec()),
-        range: None,
-      },
-      FieldDesc {
-        id: TARGET,
-        label: "Target body",
-        hint: "The body to join, cut or intersect",
-        kind: FieldKind::Reference {
-          kind: RefKind::Body,
-          multiple: false,
-        },
-        range: None,
-      },
-    ]
+    ];
+    fields.extend(operation::fields());
+    fields
   }
 
   fn defaults(&self, document: &Document) -> FormValues {
@@ -152,11 +211,14 @@ impl StepEditor for ExtrudeEditor {
       _ => Vec::new(),
     };
     values.set(PROFILE, FieldValue::Refs(preselected));
+    values.set(EXTENT, FieldValue::Choice(DISTANCE_EXTENT));
     values.set(DISTANCE, FieldValue::Text("10 mm".to_string()));
+    for field in [TO_FACE, TO_PLANE, TO_BODY] {
+      values.set(field, FieldValue::Refs(Vec::new()));
+    }
     values.set(FLIP, FieldValue::Bool(false));
     values.set(SYMMETRIC, FieldValue::Bool(false));
-    values.set(OPERATION, FieldValue::Choice(NEW_BODY));
-    values.set(TARGET, FieldValue::Refs(Vec::new()));
+    operation::set_defaults(&mut values);
     values
   }
 
@@ -164,84 +226,78 @@ impl StepEditor for ExtrudeEditor {
     let StepKind::Extrude(step) = kind else {
       return Err("This step is not an extrusion.".to_string());
     };
-    let Extent::Distance { distance } = &step.extent else {
-      return Err("This extrusion ends at an object or goes through everything; its dialog comes with T-38.".into());
-    };
-    let mut values = FormValues::default();
+    let mut values = self.defaults(&Document::new());
     let profiles = step.profiles.iter().cloned().map(RefValue::Profile).collect();
     values.set(PROFILE, FieldValue::Refs(profiles));
-    values.set(DISTANCE, FieldValue::Text(distance.as_str().to_string()));
+    load_extent(&mut values, &step.extent);
     values.set(FLIP, FieldValue::Bool(step.reverse));
     values.set(SYMMETRIC, FieldValue::Bool(step.symmetric));
-    values.set(OPERATION, FieldValue::Choice(operation_index(&step.operation)));
-    let target = target_of(&step.operation).map(RefValue::Body).into_iter().collect();
-    values.set(TARGET, FieldValue::Refs(target));
+    operation::load(&mut values, &step.operation);
     Ok(values)
   }
 
-  fn locked(&self, field: &str, mode: FormMode) -> Option<&'static str> {
-    (field == OPERATION && matches!(mode, FormMode::Edit(_)))
-      .then_some("Fixed while editing: delete the feature and make it again to change it")
-  }
-
   fn is_visible(&self, field: &str, values: &FormValues) -> bool {
-    field != TARGET || values.choice(OPERATION) != NEW_BODY
+    let extent = values.choice(EXTENT);
+    match field {
+      DISTANCE => extent == DISTANCE_EXTENT,
+      TO_FACE => extent == FACE_EXTENT,
+      TO_PLANE => extent == PLANE_EXTENT,
+      TO_BODY => extent == BODY_EXTENT,
+      FLIP => extent == DISTANCE_EXTENT || extent == THROUGH_ALL,
+      SYMMETRIC => extent == DISTANCE_EXTENT || extent == THROUGH_ALL,
+      other => operation::is_visible(other, values),
+    }
   }
 
-  fn candidates(&self, kind: RefKind, _: &FormValues, document: &Document) -> Vec<(String, RefValue)> {
+  fn hint(&self, field: &str, values: &FormValues, _: &Document) -> Option<String> {
+    if field != EXTENT {
+      return None;
+    }
+    Some(
+      match values.choice(EXTENT) {
+        THROUGH_ALL => "Reaches through everything it meets",
+        FACE_EXTENT => {
+          "Ends at a face (pick it in the viewport). A curved face uses the shortest distance to its body; an object behind the sketch makes it go backwards"
+        }
+        PLANE_EXTENT => "Ends at a plane parallel to the sketch",
+        BODY_EXTENT => "Ends at the shortest distance to the body; a body behind the sketch makes it go backwards",
+        _ => "A distance along the sketch normal",
+      }
+      .to_string(),
+    )
+  }
+
+  fn candidates(&self, _: &str, kind: RefKind, _: &FormValues, document: &Document) -> Vec<(String, RefValue)> {
     match kind {
       RefKind::Profile => profiles_of(document)
         .into_iter()
         .map(|info| (info.label(), RefValue::Profile(info.reference)))
         .collect(),
-      RefKind::Body => document
-        .bodies()
-        .iter()
-        .filter(|body| matches!(body.kind, BodyKind::Solid { .. }))
-        .map(|body| (body.name.clone(), RefValue::Body(body.id)))
-        .collect(),
-      RefKind::Face | RefKind::Edge => Vec::new(),
+      RefKind::Body => candidates::bodies(document),
+      RefKind::Plane => candidates::planes(document),
+      _ => Vec::new(),
     }
   }
 
   fn build(&self, values: &FormValues, _: &Document) -> Result<StepKind, FormProblem> {
     let profiles = Self::profiles(values)?;
-    let distance = expression(values.text(DISTANCE).trim())?;
+    let extent = Self::extent(values)?;
+    let on_object = matches!(extent, Extent::ToObject { .. });
     Ok(StepKind::Extrude(ExtrudeStep {
       profiles,
-      extent: Extent::Distance { distance },
-      symmetric: values.flag(SYMMETRIC),
-      reverse: values.flag(FLIP),
-      operation: Self::operation(values)?,
+      extent,
+      symmetric: values.flag(SYMMETRIC) && !on_object,
+      reverse: values.flag(FLIP) && !on_object,
+      operation: operation::from_values(values)?,
     }))
   }
 
   fn add(&self, document: &mut Document, kind: StepKind) -> EditResult<StepId> {
-    let makes_body = matches!(&kind, StepKind::Extrude(step) if step.operation == Operation::NewBody);
-    let id = document.add_step(None, kind).map_err(EditError::from)?;
-    if makes_body {
-      document
-        .add_body(None, BodyKind::Solid { created_by: id })
-        .map_err(EditError::from)?;
-    }
-    Ok(id)
+    operation::add(document, kind)
   }
 
   fn replace(&self, document: &mut Document, id: StepId, kind: StepKind) -> EditResult<()> {
-    let was_new_body = matches!(
-      document.step(id).map(|step| &step.kind),
-      Some(StepKind::Extrude(step)) if step.operation == Operation::NewBody
-    );
-    let is_new_body = matches!(&kind, StepKind::Extrude(step) if step.operation == Operation::NewBody);
-    if was_new_body != is_new_body {
-      return Err(EditError(
-        "Changing between New body and Join, Cut or Intersect is not possible while editing. Delete the feature and make it again."
-          .to_string(),
-      ));
-    }
-    document
-      .edit_step(id, |step| step.kind = kind)
-      .map_err(|error: DocumentError| EditError::from(error))
+    operation::replace(document, id, kind)
   }
 
   fn overlay(&self, values: &FormValues, document: &Document) -> Vec<OverlayItem> {
@@ -251,13 +307,45 @@ impl StepEditor for ExtrudeEditor {
     let Some(info) = find(document, profile) else {
       return Vec::new();
     };
-    let ExprStatus::Value(distance) = check_expression(values.text(DISTANCE), ExprKind::Length, document) else {
-      return Vec::new();
-    };
     let Some(frame) = info.frame else {
       return Vec::new();
     };
-    arrow(&frame, info.centroid, &distance.text, distance.base, values)
+    let centre = Anchor::Sketch {
+      frame,
+      u: info.centroid.0,
+      v: info.centroid.1,
+    };
+    match values.choice(EXTENT) {
+      DISTANCE_EXTENT => {
+        let ExprStatus::Value(distance) = check_expression(values.text(DISTANCE), ExprKind::Length, document) else {
+          return Vec::new();
+        };
+        arrow(&frame, info.centroid, &distance.text, distance.base, values)
+      }
+      THROUGH_ALL => vec![label(centre, "Through all".to_string())],
+      _ => vec![label(centre, extent_text(values, document))],
+    }
+  }
+}
+
+fn label(at: Anchor, text: String) -> OverlayItem {
+  OverlayItem::Label {
+    at,
+    text,
+    stroke: Stroke::Normal,
+  }
+}
+
+/// `Up to XY plane`: the extent's target for the label.
+fn extent_text(values: &FormValues, document: &Document) -> String {
+  let field = match values.choice(EXTENT) {
+    FACE_EXTENT => TO_FACE,
+    PLANE_EXTENT => TO_PLANE,
+    _ => TO_BODY,
+  };
+  match values.refs(field).first() {
+    Some(target) => format!("Up to {}", target.label(document)),
+    None => "Select the target".to_string(),
   }
 }
 

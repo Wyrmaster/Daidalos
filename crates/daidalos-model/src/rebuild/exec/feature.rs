@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use daidalos_kernel::{BodyOperation, BooleanOp, ExtrudeParams, Plane, RevolveParams, Shape};
+use daidalos_kernel::{BodyOperation, BooleanOp, ExtrudeParams, Plane, RevolveParams, Shape, THROUGH_ALL_DISTANCE};
 use daidalos_kernel::{Extent as KernelExtent, LoftMode as KernelLoft, SweepFrame as KernelFrame};
 
 use super::super::context::Exec;
@@ -78,7 +78,7 @@ pub fn extrude(cx: &mut Exec, step: &ExtrudeStep) -> StepResult<()> {
     let face = profile_face(cx, profile)?;
     let plane = profile_plane(cx, profile)?;
     let params = ExtrudeParams {
-      extent: reversed(extent(cx, &step.extent, &plane, &face)?, step.reverse),
+      extent: reversed(extent(cx, &step.extent, &plane, &face)?, step.reverse, step.symmetric),
       symmetric: step.symmetric,
     };
     tools.push(cx.kernel.extrude(&face, &params, BodyOperation::NewBody, None)?);
@@ -90,10 +90,12 @@ pub fn extrude(cx: &mut Exec, step: &ExtrudeStep) -> StepResult<()> {
   finish(cx, tool, &step.operation)
 }
 
-/// A distance goes against the profile normal when the step is reversed.
-fn reversed(extent: KernelExtent, reverse: bool) -> KernelExtent {
+/// A distance goes against the profile normal when the step is reversed. So does "through all", unless it is symmetric: a
+/// symmetric through-all reaches the same distance to both sides, so reversing it changes nothing and its reach stays whole.
+fn reversed(extent: KernelExtent, reverse: bool, symmetric: bool) -> KernelExtent {
   match extent {
     KernelExtent::Distance(distance) if reverse => KernelExtent::Distance(-distance),
+    KernelExtent::ThroughAll if reverse && !symmetric => KernelExtent::Distance(-THROUGH_ALL_DISTANCE),
     other => other,
   }
 }

@@ -109,6 +109,26 @@ mod tests {
     assert_eq!(registry.sections(), ["Solid", "Sketch"]);
   }
 
+  /// Every accelerator is unique, carries a modifier (plain keys belong to text fields), and none is one of the combinations
+  /// that IBus or GTK text entries take for themselves (Ctrl+Shift+E is IBus's emoji entry, Ctrl+Shift+U unicode).
+  #[test]
+  fn the_builtin_accelerators_are_unique_with_modifiers_and_free_of_input_method_keys() {
+    let registry = builtin::registry();
+    let accels: Vec<&str> = registry.defs().iter().filter_map(|def| def.accel).collect();
+    for (index, accel) in accels.iter().enumerate() {
+      assert!(accel.starts_with("<Ctrl>"), "{accel}");
+      assert!(!accels[index + 1..].contains(accel), "{accel} is used twice");
+      assert!(
+        !["<Ctrl><Shift>e", "<Ctrl><Shift>u", "<Ctrl><Shift>i"].contains(accel),
+        "{accel}"
+      );
+    }
+    assert_eq!(
+      registry.get("extrude").and_then(|def| def.accel),
+      Some("<Ctrl><Shift>x")
+    );
+  }
+
   #[test]
   fn the_builtin_extrude_needs_a_profile_and_edits_extrude_steps() {
     use crate::viewport::demo::build_demo;

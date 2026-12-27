@@ -468,7 +468,7 @@ async fn panel_checks(shell: &Shell, report: &Report, ids: (BodyId, BodyId)) {
 }
 
 /// Whether an icon is in the icon theme (compiled into the binary) and is not the missing-icon fallback.
-fn icon_found(name: &str) -> bool {
+pub fn icon_found(name: &str) -> bool {
   gtk::gdk::Display::default().is_some_and(|display| {
     let theme = gtk::IconTheme::for_display(&display);
     let icon = theme.lookup_icon(

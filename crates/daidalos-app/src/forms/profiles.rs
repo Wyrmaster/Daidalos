@@ -3,11 +3,10 @@
 //! the same ids the rebuild uses.
 
 use daidalos_kernel::Plane;
-use daidalos_model::document::OriginPlane;
-use daidalos_model::document::PlaneRef;
-use daidalos_model::document::{Document, ProfileRef, StepId, StepKind};
+use daidalos_model::document::{Document, OriginPlane, PlaneDefinition, PlaneRef, ProfileRef, StepId, StepKind};
 use daidalos_sketch::{ProfileOptions, Sketch};
 
+use super::expr::{ExprKind, ExprStatus, check_expression};
 use crate::tools::overlay::SketchFrame;
 
 /// One profile of one sketch.
@@ -21,7 +20,7 @@ pub struct ProfileInfo {
   pub area: f64,
   /// Where the profile is centred in the sketch plane.
   pub centroid: (f64, f64),
-  /// The sketch plane when it is an origin plane (other planes need the rebuild).
+  /// The sketch plane when it needs no rebuild (an origin plane or an offset of one).
   pub frame: Option<SketchFrame>,
 }
 
@@ -37,15 +36,31 @@ impl ProfileInfo {
   }
 }
 
-fn origin_frame(plane: &PlaneRef) -> Option<SketchFrame> {
-  let PlaneRef::Origin { plane } = plane else {
-    return None;
-  };
-  Some(SketchFrame::from_plane(match plane {
-    OriginPlane::Xy => &Plane::XY,
-    OriginPlane::Xz => &Plane::XZ,
-    OriginPlane::Yz => &Plane::YZ,
-  }))
+/// The frame of a plane that needs no rebuild: an origin plane, or a construction plane that is an offset of one (other
+/// planes need the rebuild).
+pub(super) fn plane_frame(document: &Document, plane: &PlaneRef) -> Option<SketchFrame> {
+  match plane {
+    PlaneRef::Origin { plane } => Some(SketchFrame::from_plane(match plane {
+      OriginPlane::Xy => &Plane::XY,
+      OriginPlane::Xz => &Plane::XZ,
+      OriginPlane::Yz => &Plane::YZ,
+    })),
+    PlaneRef::Construction { step } => {
+      let StepKind::ConstructionPlane(construction) = &document.step(*step)?.kind else {
+        return None;
+      };
+      let PlaneDefinition::Offset { base, distance } = &construction.definition else {
+        return None;
+      };
+      let ExprStatus::Value(distance) = check_expression(distance.as_str(), ExprKind::Length, document) else {
+        return None;
+      };
+      let mut frame = plane_frame(document, base)?;
+      frame.origin += frame.normal() * distance.base;
+      Some(frame)
+    }
+    PlaneRef::Face { .. } => None,
+  }
 }
 
 /// The profiles of one sketch step (none when it is not a sketch or its data cannot be read).
@@ -61,7 +76,7 @@ fn profiles_of_step(document: &Document, id: StepId) -> Vec<ProfileInfo> {
   else {
     return Vec::new();
   };
-  let frame = origin_frame(&sketch_step.plane);
+  let frame = plane_frame(document, &sketch_step.plane);
   profiles
     .iter()
     .enumerate()

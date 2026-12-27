@@ -16,7 +16,7 @@ Builds and tests `daidalos_<version>_amd64.deb` for Debian 13 (trixie) and Ubunt
 
 ```
 packaging/debian/build-deb.sh       # writes dist/daidalos_<version>_amd64.deb (dist/ is gitignored)
-packaging/debian/test-install.sh    # installs it in debian:trixie and ubuntu:24.04, runs --smoke, purges
+packaging/debian/test-install.sh    # installs it in debian:trixie and ubuntu:24.04, runs every `--smoke-part`, purges
 ```
 
 `build-deb.sh` needs podman and network access (apt, crates.io). Environment: `DAIDALOS_BUILD` (build number, default 0),

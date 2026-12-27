@@ -15,6 +15,7 @@ mod projection;
 mod rebuild;
 mod rebuild_kinds;
 mod rebuild_support;
+mod step_bodies;
 mod support;
 mod timeline;
 

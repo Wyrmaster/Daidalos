@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use super::capture::{filter_for, from_selection};
-use super::field::{FieldDesc, FieldKind, RefKind, RefValue};
+use super::field::{FieldDesc, FieldKind, RefKind, RefValue, moved};
 use super::preview::PreviewStatus;
 use super::session::{FieldStatus, FieldView, FormSession, Request};
 use crate::viewport::selection::SelectionEvent;
@@ -77,12 +77,16 @@ fn expression_row(form: &Rc<FormSession>, desc: &FieldDesc) -> Row {
   let target = Rc::clone(form);
   entry.connect_entry_activated(move |_| target.request(Request::Confirm));
   let (error_row, error_text) = error_label();
-  let update_entry = entry.clone();
+  let (update_entry, source) = (entry.clone(), Rc::clone(form));
   Row {
     id,
     rows: vec![entry.clone().upcast(), error_row.clone().upcast()],
     follow: vec![entry.upcast()],
     update: Box::new(move |view| {
+      let text = source.values().text(id).to_string();
+      if update_entry.text() != text {
+        update_entry.set_text(&text);
+      }
       let (shown, message) = match &view.status {
         FieldStatus::Value(text) => (text.as_str(), None),
         FieldStatus::Error { message, .. } => ("", Some(message.as_str())),
@@ -104,11 +108,15 @@ fn switch_row(form: &Rc<FormSession>, desc: &FieldDesc) -> Row {
   row.set_active(form.values().flag(desc.id));
   let (id, target) = (desc.id, Rc::clone(form));
   row.connect_active_notify(move |row| target.set_bool(id, row.is_active()));
+  let (shown, hint, source) = (row.clone(), desc.hint, Rc::clone(form));
   Row {
     id,
     rows: vec![row.clone().upcast()],
     follow: vec![row.upcast()],
-    update: Box::new(|_| {}),
+    update: Box::new(move |view| {
+      shown.set_active(source.values().flag(id));
+      shown.set_subtitle(&subtitle_of(view, hint));
+    }),
   }
 }
 
@@ -124,15 +132,33 @@ fn choice_row(form: &Rc<FormSession>, desc: &FieldDesc, names: &[&'static str]) 
   }
   let (id, target) = (desc.id, Rc::clone(form));
   row.connect_selected_notify(move |row| target.set_choice(id, row.selected() as usize));
+  let (shown, locked, source) = (row.clone(), form.locked(desc.id).is_some(), Rc::clone(form));
   Row {
     id,
     rows: vec![row.clone().upcast()],
     follow: vec![row.upcast()],
-    update: Box::new(|_| {}),
+    update: Box::new(move |view| {
+      // The values can change without the widget (an edit made in code, a form reset): the row follows them.
+      shown.set_selected(source.values().choice(id) as u32);
+      if !locked {
+        shown.set_subtitle(view.hint.as_deref().unwrap_or(""));
+      }
+    }),
   }
 }
 
 // ----- references -----
+
+/// The tallest the list of candidates grows before it scrolls, in pixels.
+const MAX_POPOVER_HEIGHT: i32 = 320;
+
+/// What a reference field holds: its kind, whether it takes several and whether their order counts (a list).
+#[derive(Clone, Copy)]
+struct RefSpec {
+  kind: RefKind,
+  multiple: bool,
+  ordered: bool,
+}
 
 /// The references after toggling `value` in the current ones.
 fn toggled(current: &[RefValue], value: &RefValue, on: bool, multiple: bool) -> Vec<RefValue> {
@@ -142,6 +168,13 @@ fn toggled(current: &[RefValue], value: &RefValue, on: bool, multiple: bool) -> 
     refs.push(value.clone());
   }
   refs
+}
+
+/// Applies a change to the field's references, not inside the click that asked for it: the update replaces the widgets
+/// of the entries, the pressed button among them.
+fn later(form: &Rc<FormSession>, id: &'static str, refs: Vec<RefValue>) {
+  let target = Rc::clone(form);
+  glib::idle_add_local_once(move || target.set_refs(id, refs));
 }
 
 fn chip(form: &Rc<FormSession>, id: &'static str, refs: &[RefValue], index: usize) -> gtk::Button {
@@ -158,9 +191,7 @@ fn chip(form: &Rc<FormSession>, id: &'static str, refs: &[RefValue], index: usiz
   button.connect_clicked(move |_| {
     let mut remaining = remaining.clone();
     remaining.remove(index);
-    let target = Rc::clone(&target);
-    // Not inside the click: the update replaces the chips, this button among them.
-    glib::idle_add_local_once(move || target.set_refs(id, remaining));
+    later(&target, id, remaining);
   });
   button
 }
@@ -173,44 +204,95 @@ fn fill_chips(flow: &gtk::FlowBox, form: &Rc<FormSession>, id: &'static str) {
   }
 }
 
-/// The popover that lists what a reference field can take.
-fn candidate_menu(
-  form: &Rc<FormSession>,
-  id: &'static str,
-  kind: RefKind,
-  multiple: bool,
-) -> Option<(gtk::MenuButton, Rc<dyn Fn()>)> {
-  let candidates = form.candidates(kind);
-  if candidates.is_empty() {
-    return None;
+/// A small flat icon button with a tooltip and an accessible name.
+fn icon_button(icon: &str, label: &str, sensitive: bool) -> gtk::Button {
+  let button = gtk::Button::from_icon_name(icon);
+  button.add_css_class("flat");
+  button.set_tooltip_text(Some(label));
+  button.update_property(&[gtk::accessible::Property::Label(label)]);
+  button.set_sensitive(sensitive);
+  button
+}
+
+/// One entry of an ordered list: its number, its name, and the buttons that move it up or down or remove it.
+fn list_entry(form: &Rc<FormSession>, id: &'static str, refs: &[RefValue], index: usize) -> gtk::Box {
+  let entry = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+  let number = gtk::Label::new(Some(&format!("{}.", index + 1)));
+  number.add_css_class("dim-label");
+  number.add_css_class("numeric");
+  let name = gtk::Label::new(Some(&form.chip_label(&refs[index])));
+  name.set_xalign(0.0);
+  name.set_hexpand(true);
+  name.set_wrap(true);
+  name.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+  name.set_tooltip_text(Some(&form.chip_label(&refs[index])));
+  entry.append(&number);
+  entry.append(&name);
+  let controls = [
+    ("go-up-symbolic", "Move up", index > 0, true),
+    ("go-down-symbolic", "Move down", index + 1 < refs.len(), false),
+  ];
+  for (icon, label, enabled, up) in controls {
+    let button = icon_button(icon, &format!("{label}: {}", form.chip_label(&refs[index])), enabled);
+    let (target, current) = (Rc::clone(form), refs.to_vec());
+    button.connect_clicked(move |_| later(&target, id, moved(&current, index, up)));
+    entry.append(&button);
   }
+  let remove = icon_button(
+    "window-close-symbolic",
+    &format!("Remove {}", form.chip_label(&refs[index])),
+    true,
+  );
+  let (target, current) = (Rc::clone(form), refs.to_vec());
+  remove.connect_clicked(move |_| {
+    let mut remaining = current.clone();
+    remaining.remove(index);
+    later(&target, id, remaining);
+  });
+  entry.append(&remove);
+  entry
+}
+
+fn fill_entries(list: &gtk::Box, form: &Rc<FormSession>, id: &'static str) {
+  while let Some(child) = list.first_child() {
+    list.remove(&child);
+  }
+  let refs = form.values().refs(id).to_vec();
+  for index in 0..refs.len() {
+    list.append(&list_entry(form, id, &refs, index));
+  }
+}
+
+/// The popover that lists what a reference field can take. The list is made again when the candidates change (they can
+/// depend on the other fields); the button is hidden while there is nothing to list.
+fn candidate_menu(form: &Rc<FormSession>, id: &'static str, spec: RefSpec) -> (gtk::MenuButton, Rc<dyn Fn()>) {
   let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
   let syncing = Rc::new(Cell::new(false));
   let checks: Rc<RefCell<Vec<(gtk::CheckButton, RefValue)>>> = Rc::default();
-  for (label, value) in candidates {
-    let check = gtk::CheckButton::with_label(&label);
-    let (target, picked, guard) = (Rc::clone(form), value.clone(), Rc::clone(&syncing));
-    check.connect_toggled(move |check| {
-      if !guard.get() {
-        let refs = toggled(target.values().refs(id), &picked, check.is_active(), multiple);
-        target.set_refs(id, refs);
-      }
-    });
-    list.append(&check);
-    checks.borrow_mut().push((check, value));
-  }
   let button = gtk::MenuButton::new();
   button.set_icon_name("view-list-symbolic");
-  let label = format!("Choose a {}", kind.noun());
+  let label = format!("Choose a {}", spec.kind.noun());
   button.set_tooltip_text(Some(&label));
   button.update_property(&[gtk::accessible::Property::Label(&label)]);
   button.add_css_class("flat");
   button.set_valign(gtk::Align::Center);
   let popover = gtk::Popover::new();
-  popover.set_child(Some(&list));
+  // A long list scrolls instead of making the popover taller than the window.
+  let scrolled = gtk::ScrolledWindow::new();
+  scrolled.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+  scrolled.set_max_content_height(MAX_POPOVER_HEIGHT);
+  scrolled.set_propagate_natural_height(true);
+  scrolled.set_child(Some(&list));
+  popover.set_child(Some(&scrolled));
   button.set_popover(Some(&popover));
-  let sync_form = Rc::clone(form);
+  let (sync_form, shown_button) = (Rc::clone(form), button.clone());
   let sync = move || {
+    let candidates = sync_form.candidates(id, spec.kind);
+    let known: Vec<RefValue> = checks.borrow().iter().map(|(_, value)| value.clone()).collect();
+    if known != candidates.iter().map(|(_, value)| value.clone()).collect::<Vec<_>>() {
+      fill_checks(&sync_form, &list, &checks, &syncing, (id, spec), candidates);
+    }
+    shown_button.set_visible(!checks.borrow().is_empty());
     syncing.set(true);
     let current = sync_form.values().refs(id).to_vec();
     for (check, value) in checks.borrow().iter() {
@@ -218,7 +300,36 @@ fn candidate_menu(
     }
     syncing.set(false);
   };
-  Some((button, Rc::new(sync)))
+  sync();
+  (button, Rc::new(sync))
+}
+
+type Checks = Rc<RefCell<Vec<(gtk::CheckButton, RefValue)>>>;
+
+fn fill_checks(
+  form: &Rc<FormSession>,
+  list: &gtk::Box,
+  checks: &Checks,
+  syncing: &Rc<Cell<bool>>,
+  (id, spec): (&'static str, RefSpec),
+  candidates: Vec<(String, RefValue)>,
+) {
+  while let Some(child) = list.first_child() {
+    list.remove(&child);
+  }
+  checks.borrow_mut().clear();
+  for (label, value) in candidates {
+    let check = gtk::CheckButton::with_label(&label);
+    let (target, picked, guard) = (Rc::clone(form), value.clone(), Rc::clone(syncing));
+    check.connect_toggled(move |check| {
+      if !guard.get() {
+        let refs = toggled(target.values().refs(id), &picked, check.is_active(), spec.multiple);
+        target.set_refs(id, refs);
+      }
+    });
+    list.append(&check);
+    checks.borrow_mut().push((check, value));
+  }
 }
 
 /// The "Select" toggle: while on, picking in the viewport sets the field.
@@ -226,12 +337,12 @@ fn capture_toggle(
   form: &Rc<FormSession>,
   viewport: &Rc<Viewport>,
   note: &adw::ActionRow,
-  (id, kind, multiple): (&'static str, RefKind, bool),
+  (id, spec): (&'static str, RefSpec),
 ) -> Option<gtk::ToggleButton> {
-  let filter = filter_for(kind)?;
+  let filter = filter_for(spec.kind)?;
   let toggle = gtk::ToggleButton::with_label("Select");
   toggle.set_valign(gtk::Align::Center);
-  let label = format!("Pick the {} in the viewport", kind.noun());
+  let label = format!("Pick the {} in the viewport", spec.kind.noun());
   toggle.set_tooltip_text(Some(&label));
   toggle.update_property(&[gtk::accessible::Property::Label(&label)]);
   let handle = Rc::new(Cell::new(None));
@@ -241,9 +352,12 @@ fn capture_toggle(
     if toggle.is_active() {
       viewport.push_pick_filter(filter);
       pushed.set(true);
-      let observer = capture_observer(&form, &viewport, &note, (id, kind, multiple));
+      // Faces and edges are referenced in the real model: the preview is hidden while this is on.
+      form.set_picking(spec.kind.needs_base_model());
+      let observer = capture_observer(&form, &viewport, &note, (id, spec, toggle.downgrade()));
       handle.set(Some(viewport.selection().connect(observer)));
     } else {
+      form.set_picking(false);
       if pushed.replace(false) {
         viewport.pop_pick_filter();
       }
@@ -259,7 +373,7 @@ fn capture_observer(
   form: &Rc<FormSession>,
   viewport: &Rc<Viewport>,
   note: &adw::ActionRow,
-  (id, kind, multiple): (&'static str, RefKind, bool),
+  (id, spec, toggle): (&'static str, RefSpec, glib::WeakRef<gtk::ToggleButton>),
 ) -> impl Fn(&crate::viewport::selection::SelectionStore, SelectionEvent) + 'static {
   let (form, viewport, note) = (Rc::clone(form), Rc::downgrade(viewport), note.clone());
   move |store, event| {
@@ -267,18 +381,52 @@ fn capture_observer(
       return;
     };
     let items = store.items();
-    match from_selection(kind, &items, &|item| viewport.reference_for(item)) {
-      Ok(picked) if !picked.is_empty() => {
-        let refs = if multiple {
-          picked
-        } else {
-          picked.into_iter().take(1).collect()
-        };
-        form.set_refs(id, refs);
-      }
+    match from_selection(spec.kind, &items, &|item| viewport.reference_for(item)) {
+      Ok(picked) if !picked.is_empty() => picked_refs(&form, (id, spec), picked, (&toggle, &note)),
       Ok(_) => {}
       Err(message) => note.set_subtitle(&message),
     }
+  }
+}
+
+/// What the field says when a pick comes from a step after the edited one.
+const NOT_BEFORE_THE_STEP: &str = "That comes after this feature in the timeline and cannot be used by it.";
+
+/// Puts a pick into the field. A face or edge is picked once: select mode ends, so that the preview comes back.
+fn picked_refs(
+  form: &Rc<FormSession>,
+  (id, spec): (&'static str, RefSpec),
+  picked: Vec<RefValue>,
+  (toggle, note): (&glib::WeakRef<gtk::ToggleButton>, &adw::ActionRow),
+) {
+  let current = form.values().refs(id).to_vec();
+  let usable: Vec<RefValue> = picked.into_iter().filter(|value| form.is_available(value)).collect();
+  if usable.is_empty() {
+    note.set_subtitle(NOT_BEFORE_THE_STEP);
+    return;
+  }
+  form.set_refs(id, taken(spec, &current, usable));
+  if !spec.multiple && spec.kind.needs_base_model() {
+    let toggle = toggle.clone();
+    glib::idle_add_local_once(move || {
+      if let Some(toggle) = toggle.upgrade() {
+        toggle.set_active(false);
+      }
+    });
+  }
+}
+
+/// The references a pick gives the field: a single field takes the first, a list adds the new ones at its end and a
+/// multiple field takes what is selected.
+fn taken(spec: RefSpec, current: &[RefValue], picked: Vec<RefValue>) -> Vec<RefValue> {
+  if spec.ordered {
+    let mut refs = current.to_vec();
+    refs.extend(picked.into_iter().filter(|value| !current.contains(value)));
+    refs
+  } else if spec.multiple {
+    picked
+  } else {
+    picked.into_iter().take(1).collect()
   }
 }
 
@@ -286,17 +434,63 @@ fn reference_row(
   form: &Rc<FormSession>,
   viewport: &Rc<Viewport>,
   desc: &FieldDesc,
-  (kind, multiple): (RefKind, bool),
+  spec: RefSpec,
 ) -> (Row, Option<gtk::ToggleButton>) {
   let id = desc.id;
   let row = adw::ActionRow::builder().title(desc.label).subtitle(desc.hint).build();
-  let toggle = capture_toggle(form, viewport, &row, (id, kind, multiple));
-  let menu = candidate_menu(form, id, kind, multiple);
-  if let Some((button, _)) = &menu {
-    row.add_suffix(button);
-  }
+  let toggle = capture_toggle(form, viewport, &row, (id, spec));
+  let (menu, sync) = candidate_menu(form, id, spec);
+  row.add_suffix(&menu);
   if let Some(toggle) = &toggle {
     row.add_suffix(toggle);
+  }
+  let (entries, refill) = entries_widget(form, id, spec.ordered);
+  let entries_row = gtk::ListBoxRow::new();
+  entries_row.set_child(Some(&entries));
+  entries_row.set_activatable(false);
+  entries_row.set_selectable(false);
+  refill();
+  let (target, hint) = (Rc::clone(form), desc.hint);
+  let (shown, shown_row) = (Rc::new(RefCell::new(target.values().refs(id).to_vec())), row.clone());
+  let update = move |view: &FieldView| {
+    let current = target.values().refs(id).to_vec();
+    if *shown.borrow() != current {
+      refill();
+      *shown.borrow_mut() = current;
+    }
+    sync();
+    let missing = matches!(view.status, FieldStatus::Missing(_));
+    set_css(&shown_row, "warning", missing);
+    set_css(&shown_row, "error", matches!(view.status, FieldStatus::Error { .. }));
+    shown_row.set_subtitle(&subtitle_of(view, hint));
+  };
+  let built = Row {
+    id,
+    rows: vec![row.clone().upcast(), entries_row.clone().upcast()],
+    follow: vec![row.upcast(), entries_row.upcast()],
+    update: Box::new(update),
+  };
+  (built, toggle)
+}
+
+/// The line under a field: what is missing or wrong, else the hint that depends on the values, else the fixed hint.
+fn subtitle_of(view: &FieldView, hint: &str) -> String {
+  match &view.status {
+    FieldStatus::Missing(text) => text.clone(),
+    FieldStatus::Error { message, .. } => message.clone(),
+    _ => view.hint.clone().unwrap_or_else(|| hint.to_string()),
+  }
+}
+
+/// The widget that shows a field's references (chips, or the numbered entries of a list) and the function that fills it.
+fn entries_widget(form: &Rc<FormSession>, id: &'static str, ordered: bool) -> (gtk::Widget, Box<dyn Fn()>) {
+  if ordered {
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    list.set_margin_start(12);
+    list.set_margin_end(8);
+    list.set_margin_bottom(8);
+    let (target, shown) = (Rc::clone(form), list.clone());
+    return (list.upcast(), Box::new(move || fill_entries(&shown, &target, id)));
   }
   let flow = gtk::FlowBox::new();
   flow.set_selection_mode(gtk::SelectionMode::None);
@@ -304,37 +498,8 @@ fn reference_row(
   flow.set_margin_start(12);
   flow.set_margin_end(12);
   flow.set_margin_bottom(8);
-  let chips_row = gtk::ListBoxRow::new();
-  chips_row.set_child(Some(&flow));
-  chips_row.set_activatable(false);
-  chips_row.set_selectable(false);
-  fill_chips(&flow, form, id);
-  let (target, hint) = (Rc::clone(form), desc.hint);
-  let (shown, shown_row) = (Rc::new(RefCell::new(target.values().refs(id).to_vec())), row.clone());
-  let update = move |view: &FieldView| {
-    let current = target.values().refs(id).to_vec();
-    if *shown.borrow() != current {
-      fill_chips(&flow, &target, id);
-      *shown.borrow_mut() = current;
-    }
-    if let Some((_, sync)) = &menu {
-      sync();
-    }
-    let missing = matches!(view.status, FieldStatus::Missing(_));
-    set_css(&shown_row, "warning", missing);
-    if let FieldStatus::Missing(text) = &view.status {
-      shown_row.set_subtitle(text);
-    } else {
-      shown_row.set_subtitle(hint);
-    }
-  };
-  let built = Row {
-    id,
-    rows: vec![row.clone().upcast(), chips_row.clone().upcast()],
-    follow: vec![row.upcast(), chips_row.upcast()],
-    update: Box::new(update),
-  };
-  (built, toggle)
+  let (target, shown) = (Rc::clone(form), flow.clone());
+  (flow.upcast(), Box::new(move || fill_chips(&shown, &target, id)))
 }
 
 // ----- the panel -----
@@ -516,7 +681,26 @@ fn build_row(form: &Rc<FormSession>, viewport: &Rc<Viewport>, desc: &FieldDesc) 
     FieldKind::Expression(_) => (expression_row(form, desc), None),
     FieldKind::Bool => (switch_row(form, desc), None),
     FieldKind::Choice(names) => (choice_row(form, desc, names), None),
-    FieldKind::Reference { kind, multiple } => reference_row(form, viewport, desc, (*kind, *multiple)),
+    FieldKind::Reference { kind, multiple } => reference_row(
+      form,
+      viewport,
+      desc,
+      RefSpec {
+        kind: *kind,
+        multiple: *multiple,
+        ordered: false,
+      },
+    ),
+    FieldKind::List { kind, .. } => reference_row(
+      form,
+      viewport,
+      desc,
+      RefSpec {
+        kind: *kind,
+        multiple: true,
+        ordered: true,
+      },
+    ),
   }
 }
 

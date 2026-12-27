@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Daidalos in the Ubuntu 24.04 build image (GTK 4.14, libadwaita 1.5) and runs `daidalos --smoke` under Xvfb with
+# Builds Daidalos in the Ubuntu 24.04 build image (GTK 4.14, libadwaita 1.5) and runs `daidalos --smoke-part <part>` for every part (each with `timeout 300`) under Xvfb with
 # Mesa's software renderer (llvmpipe), either in that image or in a clean runtime container of another distribution
 # (T-50, T-51).
 #
@@ -21,7 +21,7 @@ mkdir -p "$target" "$cargo_home"
 # LD_LIBRARY_PATH: the OCCT libraries carry no run path of their own, so their dependencies are only found this way
 # (the package of T-51 gives them one).
 smoke_command='LD_LIBRARY_PATH=/opt/occt/lib LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x1000x24" \
-  dbus-run-session -- sh -c "timeout 170 /target/debug/daidalos --smoke; echo exit code \$?"'
+  dbus-run-session -- sh -c "rc=0; for part in window viewport panels tools features sketch constraints edit; do timeout 300 /target/debug/daidalos --smoke-part \$part || rc=1; done; echo exit code \$rc"'
 
 build() {
   podman run --rm --security-opt label=disable -v "$repo":/src:ro -v "$target":/target -v "$cargo_home":/opt/cargo/registry \

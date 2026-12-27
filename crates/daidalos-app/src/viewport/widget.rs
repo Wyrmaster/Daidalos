@@ -831,6 +831,15 @@ impl Viewport {
     }
   }
 
+  /// Multiplies the camera distance by `factor` about the centre of the view (below 1 zooms in); the smoke run frames its
+  /// sketches with it, so that the pick radius does not depend on what an earlier part left behind.
+  pub fn zoom_by(&self, factor: f32) {
+    self.user_moved();
+    self.state.borrow_mut().camera.zoom(factor, None);
+    self.ensure_tick();
+    self.queue_render();
+  }
+
   pub fn fit_all(&self, animate: bool) {
     self.user_moved();
     Self::fit_state(&mut self.state.borrow_mut(), animate);

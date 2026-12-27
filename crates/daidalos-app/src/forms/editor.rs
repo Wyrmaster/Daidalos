@@ -23,10 +23,21 @@ pub trait StepEditor {
   fn is_visible(&self, _field: &str, _values: &FormValues) -> bool {
     true
   }
-  /// The things a list picker offers for a reference field (the label with the reference). The current values are
-  /// given so a list can depend on another field (the faces of the chosen body).
-  fn candidates(&self, _kind: RefKind, _values: &FormValues, _document: &Document) -> Vec<(String, RefValue)> {
+  /// The things a list picker offers for a reference field (the label with the reference). The field and the current
+  /// values are given so a list can depend on another field (the tools are not the target).
+  fn candidates(
+    &self,
+    _field: &str,
+    _kind: RefKind,
+    _values: &FormValues,
+    _document: &Document,
+  ) -> Vec<(String, RefValue)> {
     Vec::new()
+  }
+  /// A line under the field that depends on the values (the unit a distance is in, what the extent reaches); `None`
+  /// keeps the descriptor's hint.
+  fn hint(&self, _field: &str, _values: &FormValues, _document: &Document) -> Option<String> {
+    None
   }
   /// Why a field cannot be changed in this mode (shown under it, the field is disabled); `None` when it can.
   fn locked(&self, _field: &str, _mode: FormMode) -> Option<&'static str> {

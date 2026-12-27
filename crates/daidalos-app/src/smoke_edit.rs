@@ -96,7 +96,20 @@ async fn shots(shell: &Shell, report: &Report, what: &str) {
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 
+/// Zooms to a fixed scale (0.08 mm per pixel), so that the pick radius is the same whatever the camera was before.
+fn frame_sketch(shell: &Shell) {
+  let scale = shell.viewport.camera().pixel_size();
+  if scale > 0.0 {
+    shell.viewport.zoom_by(0.08 / scale);
+    shell.viewport.settle_camera();
+  }
+}
+
 async fn start(shell: &Shell, report: &Report) -> Option<StepId> {
+  if !crate::smoke::fresh_demo(shell, "sketch").await {
+    report.borrow_mut().check("edit: the sketch demo is loaded", false);
+    return None;
+  }
   if let Some(model) = shell.session.model() {
     for id in model.bodies().keys() {
       shell.session.set_visible(&RowKey::Body(*id), false);
@@ -110,6 +123,7 @@ async fn start(shell: &Shell, report: &Report) -> Option<StepId> {
     .start_boxed(SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }));
   let active = wait_for(|| shell.tools.active_tool() == Some("sketch")).await;
   shell.viewport.settle_camera();
+  frame_sketch(shell);
   sleep(50).await;
   action(shell, "grid");
   let step = shell.session.document().timeline().last().map(|step| step.id);
@@ -238,7 +252,8 @@ fn preview_shown(shell: &Shell) -> bool {
 /// Opens the pattern panel on the circle, sets two rows 4.5 mm apart and says whether the preview curve shows.
 async fn pattern_preview(shell: &Shell, report: &Report) -> Option<bool> {
   action(shell, "pattern-rect");
-  click(shell, (-4.0, 0.0));
+  // The top of the circle (the zoom of `start` keeps the pick radius under the circle's radius).
+  click(shell, (-6.0, 2.0));
   key(shell, ToolKey::Enter);
   let opened = wait_for(|| shell.tools.form().is_some()).await;
   let Some(form) = shell.tools.form().filter(|_| opened) else {

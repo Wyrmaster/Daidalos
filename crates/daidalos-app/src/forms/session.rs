@@ -5,14 +5,14 @@
 //! The real history and document are never touched here: the preview works on a clone with its own engine, and the
 //! document changes only when the command is executed by the host.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use daidalos_model::document::{Document, StepId};
+use daidalos_model::document::{BodyId, Document, StepId, StepKind};
 
 use super::editor::StepEditor;
-use super::expr::{ExprStatus, check_expression};
+use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
 use super::preview::{PreviewBackend, PreviewController, PreviewStatus};
 use crate::tools::command::Command;
@@ -58,6 +58,8 @@ pub struct FieldView {
   pub id: &'static str,
   pub visible: bool,
   pub status: FieldStatus,
+  /// A line under the field that depends on the values (`StepEditor::hint`); the descriptor's hint when none.
+  pub hint: Option<String>,
 }
 
 /// Everything a widget needs to draw the form's state.
@@ -91,6 +93,8 @@ pub struct FormSession {
   mode: FormMode,
   descs: Vec<FieldDesc>,
   state: RefCell<State>,
+  /// A face or edge field is in select mode: the viewport shows the real model so that picks resolve against it.
+  picking: Cell<bool>,
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
@@ -99,7 +103,7 @@ fn field_status(desc: &FieldDesc, values: &FormValues, document: &Document) -> F
   match &desc.kind {
     FieldKind::Expression(kind) => match check_expression(values.text(desc.id), *kind, document) {
       ExprStatus::Empty => FieldStatus::Missing("Enter a value or an expression.".to_string()),
-      ExprStatus::Value(value) => in_range(desc, value),
+      ExprStatus::Value(value) => in_range(desc, *kind, value),
       ExprStatus::Error(problem) => FieldStatus::Error {
         message: problem.message,
         span: problem.span,
@@ -108,22 +112,36 @@ fn field_status(desc: &FieldDesc, values: &FormValues, document: &Document) -> F
     FieldKind::Reference { kind, .. } if values.refs(desc.id).is_empty() => {
       FieldStatus::Missing(format!("Select a {}.", kind.noun()))
     }
+    FieldKind::List { kind, min } if values.refs(desc.id).len() < *min => FieldStatus::Missing(format!(
+      "Add at least {min} {}s (now {}).",
+      kind.noun(),
+      values.refs(desc.id).len()
+    )),
     _ => FieldStatus::Fine,
   }
 }
 
 /// A value outside the field's range is an error that names the limits.
-fn in_range(desc: &FieldDesc, value: super::expr::ExprValue) -> FieldStatus {
+fn in_range(desc: &FieldDesc, kind: ExprKind, value: super::expr::ExprValue) -> FieldStatus {
   match desc.range {
     Some((low, high)) if value.base < low || value.base > high => FieldStatus::Error {
       message: format!(
         "The value is outside the allowed range ({} to {}).",
-        super::expr::format_number(low),
-        super::expr::format_number(high)
+        limit_text(kind, low),
+        limit_text(kind, high)
       ),
       span: None,
     },
     _ => FieldStatus::Value(value.text),
+  }
+}
+
+/// A limit of a range for the message: degrees for an angle, mm for a length.
+fn limit_text(kind: ExprKind, base: f64) -> String {
+  match kind {
+    ExprKind::Angle => format!("{} deg", super::expr::format_number(base.to_degrees())),
+    ExprKind::Length => format!("{} mm", super::expr::format_number(base)),
+    ExprKind::Count | ExprKind::Number => super::expr::format_number(base),
   }
 }
 
@@ -160,6 +178,7 @@ impl FormSession {
         checked: None,
       }),
       observers: RefCell::default(),
+      picking: Cell::new(false),
     }))
   }
 
@@ -235,10 +254,41 @@ impl FormSession {
     self.set(id, FieldValue::Refs(refs));
   }
 
+  /// Select mode of a face or edge field: while it is on the viewport shows the real model instead of the preview.
+  pub fn set_picking(&self, on: bool) {
+    if self.picking.replace(on) != on {
+      self.notify();
+    }
+  }
+
+  pub fn is_picking(&self) -> bool {
+    self.picking.get()
+  }
+
   /// What a list picker offers for a reference field.
-  pub fn candidates(&self, kind: RefKind) -> Vec<(String, RefValue)> {
+  pub fn candidates(&self, field: &str, kind: RefKind) -> Vec<(String, RefValue)> {
     let values = self.values();
-    self.editor.candidates(kind, &values, &self.base)
+    let mut found = self.editor.candidates(field, kind, &values, &self.base);
+    found.retain(|(_, value)| self.is_available(value));
+    found
+  }
+
+  /// Whether the reference can be used by this form: an edited step can only use what comes before it, and a body that an
+  /// earlier combine used up (without keeping its tools) is gone.
+  pub fn is_available(&self, value: &RefValue) -> bool {
+    let own = match self.mode {
+      FormMode::Create => self.base.timeline().len(),
+      FormMode::Edit(id) => self.base.step_index(id).unwrap_or(0),
+    };
+    let from = value.made_by(&self.base).and_then(|step| self.base.step_index(step));
+    let before = matches!(self.mode, FormMode::Create) || from.is_none_or(|from| from < own);
+    before && !matches!(value, RefValue::Body(id) if self.consumed_before(*id, own))
+  }
+
+  fn consumed_before(&self, body: BodyId, position: usize) -> bool {
+    self.base.timeline().iter().take(position).any(
+      |step| matches!(&step.kind, StepKind::Combine(combine) if !combine.keep_tools && combine.tools.contains(&body)),
+    )
   }
 
   /// Why the field is fixed in this mode, if it is.
@@ -271,8 +321,8 @@ impl FormSession {
       .as_ref()
       .is_none_or(|(revision, ..)| *revision != state.revision);
     if stale {
-      let fields = self.check_fields(&state.values);
-      let problem = self.build_problem(&state.values, &fields);
+      let mut fields = self.check_fields(&state.values);
+      let problem = self.find_problems(&state.values, &mut fields);
       state.checked = Some((state.revision, fields, problem));
     }
     let (_, fields, problem) = state.checked.clone().unwrap_or_default();
@@ -302,24 +352,39 @@ impl FormSession {
           } else {
             FieldStatus::Fine
           },
+          hint: self.editor.hint(desc.id, values, &self.base),
         }
       })
       .collect()
   }
 
-  /// A problem of building the step that no field check caught (only looked for when every field is fine).
-  fn build_problem(&self, values: &FormValues, fields: &[FieldView]) -> Option<String> {
+  /// The problems that no field check caught: the editor's cross-field checks and the failure of making the step in a
+  /// copy of the document (only looked for when every field is fine). A problem that names a visible field is shown on
+  /// it; the first one that does not is returned for the form.
+  fn find_problems(&self, values: &FormValues, fields: &mut [FieldView]) -> Option<String> {
     if fields.iter().any(|field| field.status.is_problem()) {
       return None;
     }
-    if let Some(problem) = self.editor.validate(values, &self.base).into_iter().next() {
-      return Some(problem.message);
+    let mut problems = self.editor.validate(values, &self.base);
+    if problems.is_empty() {
+      problems.extend(self.scratch(values).err());
     }
-    self
-      .editor
-      .build(values, &self.base)
-      .err()
-      .map(|problem| problem.message)
+    let mut general = None;
+    for problem in problems {
+      let field = problem
+        .field
+        .and_then(|id| fields.iter_mut().find(|field| field.id == id && field.visible));
+      match field {
+        Some(field) => {
+          field.status = FieldStatus::Error {
+            message: problem.message,
+            span: None,
+          }
+        }
+        None => general = general.or(Some(problem.message)),
+      }
+    }
+    general
   }
 
   // ----- the preview -----

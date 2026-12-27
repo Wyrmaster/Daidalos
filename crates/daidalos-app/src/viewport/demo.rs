@@ -1,5 +1,6 @@
 //! Demo documents for `daidalos --demo <name>`: a document built in code and rebuilt, so the viewport can be used
-//! before file open exists (T-42): `bracket`, `block` and `heavy` (the benchmark scene of T-33).
+//! before file open exists (T-42): `bracket`, `block`, `sketch`, `solids` (the sketches of the solid feature dialogs, T-38)
+//! and `heavy` (the benchmark scene of T-33).
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -7,9 +8,9 @@ use std::sync::atomic::AtomicBool;
 
 use daidalos_kernel::Kernel;
 use daidalos_model::document::{
-  BodyId, BodyKind, DimensionBinding, Document, DocumentBuilder, EdgeDressUp, EdgeRef, Expression, Extent, ExtrudeStep,
-  FaceRef, GeometryKind, HoleDepth, HoleKind, HoleStep, Operation, OriginPlane, PlaneRef, ProfileRef, SketchStep,
-  StepId, StepKind,
+  BodyId, BodyKind, ConstructionPlaneStep, DimensionBinding, Document, DocumentBuilder, EdgeDressUp, EdgeRef,
+  Expression, Extent, ExtrudeStep, FaceRef, GeometryKind, HoleDepth, HoleKind, HoleStep, Operation, OriginPlane,
+  PlaneDefinition, PlaneRef, ProfileRef, SketchStep, StepId, StepKind,
 };
 use daidalos_model::expr::Unit;
 use daidalos_model::naming::BodyTopology;
@@ -18,7 +19,7 @@ use daidalos_model::rebuild::{Engine, Model};
 use daidalos_sketch::{Dimension, Orientation, Position, ProfileOptions, Sketch};
 
 /// Names `--demo` accepts.
-pub const DEMOS: [&str; 4] = ["bracket", "block", "heavy", "sketch"];
+pub const DEMOS: [&str; 5] = ["bracket", "block", "heavy", "sketch", "solids"];
 
 pub(super) type DemoResult<T> = Result<T, String>;
 
@@ -46,7 +47,7 @@ pub(super) fn parameter(name: &str, expression: &str) -> Parameter {
 }
 
 /// A rectangle with its lower left corner fixed; constraints 5 and 6 are width and height.
-fn rectangle(x: f64, y: f64, width: f64, height: f64) -> DemoResult<Sketch> {
+pub(crate) fn rectangle(x: f64, y: f64, width: f64, height: f64) -> DemoResult<Sketch> {
   let mut sketch = Sketch::new();
   let corners = [(x, y), (x + width, y), (x + width, y + height), (x, y + height)];
   let mut points = Vec::new();
@@ -291,6 +292,76 @@ fn sketch() -> DemoResult<(Arc<Model>, Engine)> {
   Ok((model, engine))
 }
 
+/// A circle sketch of radius `radius` about the origin of `plane`.
+fn circle_step(builder: &mut DocumentBuilder, plane: PlaneRef, radius: f64, name: &str) -> DemoResult<StepId> {
+  let mut sketch = Sketch::new();
+  let centre = sketch.add_point(0.0, 0.0).context("point")?;
+  sketch.add_circle(centre, radius).context("circle")?;
+  sketch
+    .add_constraint(Position::Fix {
+      point: centre,
+      x: 0.0,
+      y: 0.0,
+    })
+    .context("fix")?;
+  let step = StepKind::Sketch(SketchStep {
+    plane,
+    sketch: sketch.to_data(),
+    bindings: Vec::new(),
+    projected_edges: Vec::new(),
+  });
+  builder.step(Some(name.into()), step).context("circle sketch")
+}
+
+/// A line from (0, 0) to (0, `length`) in the sketch plane (the sweep path of the `solids` demo).
+fn line_step(builder: &mut DocumentBuilder, plane: PlaneRef, length: f64, name: &str) -> DemoResult<StepId> {
+  let mut sketch = Sketch::new();
+  let a = sketch.add_point(0.0, 0.0).context("point")?;
+  let b = sketch.add_point(0.0, length).context("point")?;
+  sketch.add_line(a, b).context("line")?;
+  let step = StepKind::Sketch(SketchStep {
+    plane,
+    sketch: sketch.to_data(),
+    bindings: Vec::new(),
+    projected_edges: Vec::new(),
+  });
+  builder.step(Some(name.into()), step).context("line sketch")
+}
+
+/// The sketches the solid feature dialogs work on, no body yet (`--demo solids`): a 40 x 20 base rectangle, a 10 x 10
+/// ring profile to revolve about the Y axis, a circle (radius 5) and a vertical 40 mm line on XZ to sweep, a plane 30 mm
+/// above XY with a 10 x 10 rectangle on it to loft to the base.
+fn solids() -> DemoResult<(Arc<Model>, Engine)> {
+  let mut builder = Document::builder();
+  builder.parameter(parameter("height", "5 mm"));
+  let xy = PlaneRef::Origin { plane: OriginPlane::Xy };
+  rectangle_step(&mut builder, (-20.0, -10.0), (40.0, 20.0), "Base sketch")?;
+  rectangle_step(&mut builder, (30.0, 0.0), (10.0, 10.0), "Ring sketch")?;
+  circle_step(&mut builder, xy.clone(), 5.0, "Circle sketch")?;
+  let xz = PlaneRef::Origin { plane: OriginPlane::Xz };
+  line_step(&mut builder, xz, 40.0, "Path sketch")?;
+  let plane = StepKind::ConstructionPlane(ConstructionPlaneStep {
+    definition: PlaneDefinition::Offset {
+      base: xy,
+      distance: expr("30 mm")?,
+    },
+  });
+  let top = builder.step(Some("Top plane".into()), plane).context("plane")?;
+  let top_rect = StepKind::Sketch(SketchStep {
+    plane: PlaneRef::Construction { step: top },
+    sketch: rectangle(-5.0, -5.0, 10.0, 10.0)?.to_data(),
+    bindings: Vec::new(),
+    projected_edges: Vec::new(),
+  });
+  builder
+    .step(Some("Top sketch".into()), top_rect)
+    .context("top sketch")?;
+  let engine = Engine::new();
+  let model = rebuild(&engine, &builder.snapshot().context("document")?);
+  built(&model)?;
+  Ok((model, engine))
+}
+
 /// Builds and rebuilds the named demo document with the engine that built it (takes a moment; call it off the UI
 /// thread).
 pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
@@ -299,6 +370,7 @@ pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
     "block" => block(),
     "heavy" => super::demo_heavy::heavy(),
     "sketch" => sketch(),
+    "solids" => solids(),
     other => Err(format!("unknown demo '{other}' (available: {})", DEMOS.join(", "))),
   }
 }

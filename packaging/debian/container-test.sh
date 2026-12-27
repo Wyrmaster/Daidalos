@@ -55,9 +55,9 @@ apt-get install -y -qq --no-install-recommends xvfb xauth libgl1-mesa-dri libegl
 gsettings list-schemas | grep -qx io.github.Wyrmaster.Daidalos && result schema-after-harness PASS || result schema-after-harness FAIL
 # The installed schema must be what the app finds: no GSETTINGS_SCHEMA_DIR, release build.
 out=$(LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
-  sh -c 'timeout 170 daidalos --smoke; echo exit code $?' 2>&1)
+  sh -c 'rc=0; for part in window viewport panels tools features sketch constraints edit; do timeout 300 daidalos --smoke-part $part || rc=1; done; echo exit code $rc' 2>&1)
 echo "$out" | tail -n 8
-echo "$out" | grep -q 'exit code 0' && echo "$out" | grep -q 'PASSED' && result smoke PASS || result smoke FAIL
+[ "$(echo "$out" | grep -c 'smoke: PASSED')" = 8 ] && echo "$out" | grep -q 'exit code 0' && result smoke PASS || result smoke FAIL
 
 apt-get remove --purge -y daidalos >/dev/null 2>&1 && apt-get autoremove -y --purge >/dev/null 2>&1 \
   && result remove PASS || result remove FAIL

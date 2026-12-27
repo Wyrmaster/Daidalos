@@ -19,7 +19,7 @@ use crate::tools::tool::ToolState;
 use crate::window::Shell;
 use std::rc::Rc;
 
-fn volume_of_only_body(shell: &Shell) -> Option<f64> {
+pub fn volume_of_only_body(shell: &Shell) -> Option<f64> {
   let model = shell.session.model()?;
   let id = *model.bodies().keys().next()?;
   let kernel = Kernel::lock();
@@ -38,14 +38,14 @@ async fn open_dialog(shell: &Shell) -> Option<(Rc<FormPanel>, Rc<FormSession>)> 
   Some((panel, form))
 }
 
-fn press_escape(shell: &Shell) {
+pub fn press_escape(shell: &Shell) {
   shell.tools.dispatch(&ToolEvent::Key {
     key: ToolKey::Escape,
     modifiers: Modifiers::default(),
   });
 }
 
-async fn wait_idle(shell: &Shell) {
+pub async fn wait_idle(shell: &Shell) {
   wait_for(|| !shell.session.is_rebuilding()).await;
   sleep(100).await;
 }

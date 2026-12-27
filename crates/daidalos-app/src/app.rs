@@ -16,6 +16,8 @@ pub const APP_ID: &str = crate::settings::SCHEMA_ID;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
   pub smoke: bool,
+  /// `--smoke-part <name>`: only that part of the smoke run (implies `--smoke`); see `smoke::Part`.
+  pub smoke_part: Option<String>,
   /// `--version`: print `major.minor.patch` and exit (AC-9.3).
   pub version: bool,
   /// `--demo <name>`: show a demo document built in code (see `viewport::demo`).
@@ -57,6 +59,7 @@ fn take_bench_option(options: &mut Options, name: &str, args: &mut impl Iterator
 pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   let mut options = Options {
     smoke: false,
+    smoke_part: None,
     version: false,
     demo: None,
     bench: None,
@@ -66,6 +69,10 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   while let Some(arg) = args.next() {
     match arg.as_str() {
       "--smoke" => options.smoke = true,
+      "--smoke-part" => {
+        options.smoke = true;
+        options.smoke_part = args.next();
+      }
       "--version" => options.version = true,
       "--demo" => options.demo = args.next(),
       "--bench" | "--bench-frames" | "--bench-json" => take_bench_option(&mut options, &arg, &mut args),
@@ -145,6 +152,7 @@ fn add_app_actions(app: &adw::Application) {
 /// What this run is for, besides showing a window.
 struct Launch {
   smoke: bool,
+  smoke_part: Option<String>,
   bench: Option<BenchOptions>,
   demo: Option<String>,
 }
@@ -164,7 +172,7 @@ fn activate(app: &adw::Application, launch: &Launch) {
   if let Some(options) = &launch.bench {
     bench::start(app, shell, options.clone());
   } else if launch.smoke {
-    smoke::start(app, shell);
+    smoke::start(app, shell, launch.smoke_part.as_deref());
   }
 }
 
@@ -197,6 +205,7 @@ pub fn run() -> ExitCode {
   app.connect_startup(add_app_actions);
   let launch = Launch {
     smoke: options.smoke,
+    smoke_part: options.smoke_part,
     bench: options.bench,
     demo: options.demo,
   };
@@ -222,6 +231,15 @@ mod tests {
     let options = parse_options(args(&["daidalos", "--smoke", "--gapplication-service"]));
     assert!(options.smoke);
     assert_eq!(options.rest, args(&["daidalos", "--gapplication-service"]));
+  }
+
+  #[test]
+  fn smoke_part_takes_a_name_and_implies_smoke() {
+    let options = parse_options(args(&["daidalos", "--smoke-part", "tools"]));
+    assert!(options.smoke);
+    assert_eq!(options.smoke_part.as_deref(), Some("tools"));
+    assert_eq!(options.rest, args(&["daidalos"]));
+    assert_eq!(parse_options(args(&["daidalos", "--smoke"])).smoke_part, None);
   }
 
   #[test]

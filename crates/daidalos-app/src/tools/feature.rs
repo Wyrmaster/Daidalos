@@ -53,7 +53,8 @@ impl FeatureTool {
 
   /// Keeps the viewport in step with the form's preview model.
   fn follow_preview(&mut self, form: &FormSession, host: &mut dyn ToolHost) {
-    let model = form.preview_model();
+    // While a face or edge field is in select mode the real model is shown, so that a pick resolves against it.
+    let model = if form.is_picking() { None } else { form.preview_model() };
     let same = match (&model, &self.shown) {
       (Some(new), Some(old)) => Arc::ptr_eq(new, old),
       (None, None) => true,
@@ -91,14 +92,18 @@ fn preselect_profiles(form: &FormSession, items: &[SelectionItem]) {
     return;
   }
   for desc in form.descs() {
-    if let FieldKind::Reference {
-      kind: RefKind::Profile,
-      multiple,
-    } = desc.kind
-    {
-      let take = if multiple { picked.len() } else { 1 };
-      form.set_refs(desc.id, picked.iter().take(take).cloned().collect());
-    }
+    let multiple = match desc.kind {
+      FieldKind::Reference {
+        kind: RefKind::Profile,
+        multiple,
+      } => multiple,
+      FieldKind::List {
+        kind: RefKind::Profile, ..
+      } => true,
+      _ => continue,
+    };
+    let take = if multiple { picked.len() } else { 1 };
+    form.set_refs(desc.id, picked.iter().take(take).cloned().collect());
   }
 }
 
