@@ -12,6 +12,7 @@ mod limits;
 mod mirror;
 mod offset;
 mod profiles;
+mod projected;
 mod residuals;
 mod snap;
 mod solver;

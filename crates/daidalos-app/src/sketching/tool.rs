@@ -13,6 +13,8 @@ use super::commit::{add_sketch, load};
 use super::constrain::kind::ConstraintTool;
 use super::dimension::plan::DimTool;
 use super::draw::{Input, buttons};
+use super::edit::EDIT_TOOLS;
+use super::snap::{SOURCES, remember};
 use super::work::Work;
 use crate::tools::command::Command;
 use crate::tools::event::{PointerPhase, ToolEvent, ToolKey};
@@ -49,7 +51,7 @@ pub struct SketchTool {
 const TOOL_GROUPS: [usize; 5] = [1, 2, 2, 2, 4];
 
 /// The keys of the drawing tools.
-const SHORTCUTS: [(char, &str); 8] = [
+const SHORTCUTS: [(char, &str); 14] = [
   ('l', "line"),
   ('r', "rectangle"),
   ('c', "circle"),
@@ -58,6 +60,12 @@ const SHORTCUTS: [(char, &str); 8] = [
   ('g', "polygon"),
   ('p', "point"),
   ('s', "spline"),
+  ('t', "trim"),
+  ('w', "extend"),
+  ('o', "offset"),
+  ('i', "mirror"),
+  ('f', "fillet"),
+  ('j', "project"),
 ];
 
 fn origin_plane(plane: OriginPlane) -> Plane {
@@ -276,7 +284,9 @@ impl SketchTool {
   /// The pointer moved: a drawing follows it, a constraint or dimension tool hovers, a drag with the button down pulls
   /// geometry, else the thing under the pointer is highlighted.
   fn moved(work: &mut Work, p: super::geom::Pt, dragged: bool, host: &mut dyn ToolHost) {
-    if work.drawing.is_some() {
+    if work.is_project() {
+      work.project_hover(host);
+    } else if work.drawing.is_some() {
       work.drive(Input::Move(p), host);
     } else if work.constrain.is_some() || work.dimension.is_some() {
       work.tool_move(p, host);
@@ -295,6 +305,12 @@ impl SketchTool {
   }
 
   fn press(work: &mut Work, (p, clicks, ctrl): (super::geom::Pt, u32, bool), host: &mut dyn ToolHost) -> bool {
+    if work.panel.is_some() {
+      return true;
+    }
+    if work.is_project() {
+      return work.project_click(host);
+    }
     if work.drawing.is_none() {
       if !work.tool_click(p, host) {
         work.press_select((p, clicks, ctrl), host);
@@ -315,10 +331,13 @@ impl SketchTool {
     let Some(work) = self.work.as_mut() else {
       return false;
     };
+    if work.panel_key(key) {
+      return true;
+    }
     match key {
       ToolKey::Escape => Self::escape(work, &document, host),
       ToolKey::Enter => Self::enter_key(work, &document, host),
-      ToolKey::Delete => work.delete_selected(host),
+      ToolKey::Delete => work.delete_projection(host) || work.delete_selected(host),
       other => {
         work.dimension_key(other, &document, host) == Some(true)
           || work.drive(Input::Key(other), host)
@@ -391,37 +410,38 @@ impl SketchTool {
   }
 
   fn action(&mut self, name: &str, host: &mut dyn ToolHost) -> bool {
-    match (self.work.as_mut(), name) {
-      (None, _) => self.pick_plane(name, host),
-      (Some(_), "finish") => {
-        self.state = ToolState::Committed;
-        true
-      }
-      (Some(work), "construction") => {
-        work.construction = !work.construction;
-        true
-      }
-      (Some(work), "grid") => {
-        work.grid_snap = !work.grid_snap;
-        true
-      }
-      (Some(work), "look-at") => {
-        host.look_at_plane(&work.frame);
-        true
-      }
-      (Some(work), "glyphs") => {
+    if name == "finish" && self.work.is_some() {
+      self.state = ToolState::Committed;
+      return true;
+    }
+    match self.work.as_mut() {
+      None => self.pick_plane(name, host),
+      Some(work) => Self::work_action(work, name, host),
+    }
+  }
+
+  /// A button of the palette while a sketch is edited: the switches, the views, else a tool.
+  fn work_action(work: &mut Work, name: &str, host: &mut dyn ToolHost) -> bool {
+    match name {
+      "construction" => work.construction = !work.construction,
+      "grid" => work.grid_snap = !work.grid_snap,
+      "look-at" => host.look_at_plane(&work.frame),
+      "glyphs" => {
         work.show_constraints = !work.show_constraints;
         work.touch_view();
-        true
       }
-      (Some(work), "status") => work.select_offenders(host),
-      (Some(work), id) => {
+      "status" => return work.select_offenders(host),
+      id if id.starts_with("snap-") => {
+        work.env.sources.toggle(&id["snap-".len()..]);
+        remember(work.env.sources);
+      }
+      id => {
         if !work.start_tool(id, host) {
           work.select_drawing(id);
         }
-        true
       }
     }
+    true
   }
 
   fn pick_plane(&mut self, name: &str, host: &mut dyn ToolHost) -> bool {
@@ -450,12 +470,14 @@ impl SketchTool {
       .collect();
   }
 
-  fn sync(&mut self, host: &mut dyn ToolHost) {
+  fn sync(&mut self, host: &mut dyn ToolHost, now: Option<u64>) {
     let Some(work) = self.work.as_mut() else {
       self.refresh_planes(host);
       return;
     };
     work.scale(f64::from(host.pixel_size()));
+    work.sync_references(host);
+    work.panel_tick(host, now);
     let document = host.document();
     match work.sync(&document) {
       Err(()) => self.state = ToolState::Cancelled,
@@ -479,15 +501,7 @@ impl Tool for SketchTool {
   fn hint(&self) -> String {
     match &self.work {
       None => "Click a planar face, or choose a plane with the buttons.".into(),
-      Some(work) if work.leave_armed => "Press Esc again or Enter to finish the sketch.".into(),
-      Some(work) if work.notice.is_some() => work.notice.clone().unwrap_or_default(),
-      Some(work) => match &work.drawing {
-        Some(drawing) => drawing.hint(),
-        None => work
-          .constrain_hint()
-          .or_else(|| work.dimension_hint())
-          .unwrap_or_else(|| "Pick a tool, or click to select and drag. Enter finishes the sketch.".into()),
-      },
+      Some(work) => Self::work_hint(work),
     }
   }
 
@@ -558,6 +572,11 @@ impl Tool for SketchTool {
     groups.push(vec![
       icon_button("construction", "Construction geometry (X)", Some(work.construction)),
       icon_button("grid", "Snap to the grid", Some(work.grid_snap)),
+      icon_button(
+        "project",
+        &tool_tip("project", EDIT_TOOLS[8].2),
+        Some(active == Some("project")),
+      ),
     ]);
     groups.push(vec![
       icon_button("dimension", &DimTool::Smart.tip(), Some(active == Some("dimension"))),
@@ -570,7 +589,7 @@ impl Tool for SketchTool {
     groups.push(vec![icon_button("look-at", "Look at the sketch plane", None)]);
     Some(Palette {
       groups,
-      popovers: Self::popovers(active),
+      popovers: Self::popovers(active, work),
       finish: Some("Finish Sketch".into()),
     })
   }
@@ -585,7 +604,7 @@ impl Tool for SketchTool {
   }
 
   fn event(&mut self, event: &ToolEvent, host: &mut dyn ToolHost) -> bool {
-    self.sync(host);
+    self.sync(host, None);
     if self.state.is_over() {
       return false;
     }
@@ -606,8 +625,8 @@ impl Tool for SketchTool {
     used
   }
 
-  fn tick(&mut self, _: u64, host: &mut dyn ToolHost) {
-    self.sync(host);
+  fn tick(&mut self, now: u64, host: &mut dyn ToolHost) {
+    self.sync(host, Some(now));
     self.refresh_overlay(host);
   }
 
@@ -626,8 +645,28 @@ impl Tool for SketchTool {
 }
 
 impl SketchTool {
+  /// The hint while a sketch is edited: a panel, a pending Escape, a refusal, the tool in use, else the general one.
+  fn work_hint(work: &Work) -> String {
+    if work.panel.is_some() {
+      return "Pattern: set the values in the panel on the right. Enter confirms, Esc cancels.".into();
+    }
+    if work.leave_armed {
+      return "Press Esc again or Enter to finish the sketch.".into();
+    }
+    if let Some(notice) = &work.notice {
+      return notice.clone();
+    }
+    match &work.drawing {
+      Some(drawing) => drawing.hint(),
+      None => work
+        .constrain_hint()
+        .or_else(|| work.dimension_hint())
+        .unwrap_or_else(|| "Pick a tool, or click to select and drag. Enter finishes the sketch.".into()),
+    }
+  }
+
   /// The constraint tools and the other dimension tools, each in a popover.
-  fn popovers(active: Option<&str>) -> Vec<PopoverGroup> {
+  fn popovers(active: Option<&str>, work: &Work) -> Vec<PopoverGroup> {
     let constraints = ConstraintTool::ALL
       .iter()
       .map(|tool| icon_button(tool.id(), &tool.tip(), Some(active == Some(tool.id()))))
@@ -642,14 +681,52 @@ impl SketchTool {
         tip: "Constraints: select entities first, or press one and pick them".into(),
         buttons: constraints,
         columns: 4,
+        keep_open: false,
       },
       PopoverGroup {
         icon: "dimensions".into(),
         tip: "More dimensions: distance, radius, diameter, angle".into(),
         buttons: dimensions,
         columns: 4,
+        keep_open: false,
+      },
+      PopoverGroup {
+        icon: "modify".into(),
+        tip: "Modify: trim, extend, offset, mirror, patterns, fillet, chamfer".into(),
+        buttons: Self::modify_buttons(active),
+        columns: 4,
+        keep_open: false,
+      },
+      PopoverGroup {
+        icon: "snap".into(),
+        tip: "Snapping: what the pointer snaps to (hold Alt to switch snapping off)".into(),
+        buttons: Self::snap_buttons(work),
+        columns: 1,
+        keep_open: true,
       },
     ]
+  }
+
+  /// The edit tools (the last of them, Project, has a button of its own in the bar).
+  fn modify_buttons(active: Option<&str>) -> Vec<PaletteButton> {
+    EDIT_TOOLS[..EDIT_TOOLS.len() - 1]
+      .iter()
+      .map(|(id, _, tip, _)| icon_button(id, &tool_tip(id, tip), Some(active == Some(*id))))
+      .collect()
+  }
+
+  /// One toggle per snap source, with its name.
+  fn snap_buttons(work: &Work) -> Vec<PaletteButton> {
+    SOURCES
+      .iter()
+      .map(|source| PaletteButton {
+        action: format!("snap-{}", source.id),
+        label: source.label.to_string(),
+        tip: format!("Snap to {}", source.label.to_lowercase()),
+        icon: None,
+        kind: ButtonKind::Toggle(work.env.sources.is_on(source.id)),
+      })
+      .collect()
   }
 
   /// A click or a key ends the explanation of a refusal that the hint showed.

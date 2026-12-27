@@ -7,6 +7,7 @@ mod feature;
 mod path;
 mod pattern;
 mod profile;
+mod project;
 mod sketch;
 mod transform;
 

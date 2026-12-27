@@ -38,6 +38,20 @@ pub trait StepEditor {
   }
   /// Builds the step from values that passed the field checks; problems are shown in the form.
   fn build(&self, values: &FormValues, document: &Document) -> Result<StepKind, FormProblem>;
+  /// The title over the form's fields.
+  fn heading(&self, mode: FormMode) -> String {
+    match mode {
+      FormMode::Create => self.title().to_string(),
+      FormMode::Edit(_) => format!("Edit {}", self.title()),
+    }
+  }
+  /// The name of the undo entry the form's command makes.
+  fn undo_label(&self, mode: FormMode) -> String {
+    match mode {
+      FormMode::Create => self.title().to_string(),
+      FormMode::Edit(_) => format!("Edit {}", self.title()),
+    }
+  }
   /// Adds the step (and what goes with it, such as the body it makes) to the document.
   fn add(&self, document: &mut Document, kind: StepKind) -> EditResult<StepId> {
     document.add_step(None, kind).map_err(EditError::from)

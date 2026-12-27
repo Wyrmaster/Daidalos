@@ -10,7 +10,7 @@ use daidalos_sketch::{ConstraintId, Dimension, EntityId, Sketch, SketchError};
 
 use super::geom::Pt;
 use super::numeric::NumericInput;
-use super::snap::{SnapSettings, Snapped, resolve};
+use super::snap::{SnapEnv, SnapSettings, Snapped, resolve};
 use crate::tools::event::ToolKey;
 use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
 
@@ -89,11 +89,22 @@ pub struct Ctx<'a> {
   /// The dimensions this input made from a typed expression (`width / 2`, not a plain number): the constraint and the
   /// text. The sketch tool keeps them with the step, so a parameter that changes drives the sketch.
   pub expressions: &'a mut Vec<(ConstraintId, String)>,
+  /// What the snapping looks at besides the sketch: switches, projected geometry, bodies (T-37).
+  pub env: &'a SnapEnv,
+  /// The selected entities; the edit tools (offset, mirror, patterns) take them as their input and may select more.
+  pub selected: &'a mut Vec<EntityId>,
+  /// Things to tell the user after the input (the constraints a trim had to drop), shown as a toast.
+  pub notes: &'a mut Vec<String>,
+  /// Counts the changes of the working sketch (and of what is drawn of it): a preview made for one value is still good.
+  pub rev: u64,
 }
 
 impl Ctx<'_> {
-  /// Where the pointer at `raw` snaps to, with `from` as the start of what is being drawn.
+  /// Where the pointer at `raw` snaps to, with `from` as the start of what is being drawn. With Alt held nothing snaps.
   pub fn snap(&self, raw: Pt, from: Option<Pt>) -> Snapped {
+    if self.no_inference {
+      return Snapped::free(raw);
+    }
     resolve(
       self.sketch,
       raw,
@@ -101,6 +112,7 @@ impl Ctx<'_> {
         tolerance: self.tolerance,
         grid: self.grid,
         from,
+        env: self.env,
       },
     )
   }
@@ -150,6 +162,17 @@ impl Ctx<'_> {
   }
 }
 
+/// What a drawing asks the sketch tool to do besides changing the sketch.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+  /// Open the panel of a pattern for these entities (a circular one around `center`).
+  Pattern {
+    circular: bool,
+    entities: Vec<EntityId>,
+    center: Pt,
+  },
+}
+
 /// A drawing tool.
 pub trait Drawing {
   /// The name of its button.
@@ -167,6 +190,10 @@ pub trait Drawing {
   fn pointer(&self) -> Option<&Snapped>;
   /// Forgets what is in progress (the document changed under it).
   fn reset(&mut self);
+  /// A request for the sketch tool that the last input made, taken once.
+  fn take_request(&mut self) -> Option<Request> {
+    None
+  }
 }
 
 type Maker = fn() -> Box<dyn Drawing>;
@@ -200,7 +227,8 @@ const TOOLS: [(&str, &str, &str, Maker); 11] = [
 
 /// Makes the drawing of a palette button.
 pub fn drawing(id: &str) -> Option<Box<dyn Drawing>> {
-  TOOLS.iter().find(|tool| tool.0 == id).map(|tool| tool.3())
+  let own = TOOLS.iter().find(|tool| tool.0 == id).map(|tool| tool.3());
+  own.or_else(|| super::edit::edit_tool(id))
 }
 
 /// The buttons of the palette in order: id, short label and tip.
@@ -210,7 +238,15 @@ pub fn buttons() -> impl Iterator<Item = (&'static str, &'static str, &'static s
 
 /// The name of a drawing for the undo label.
 pub fn name_of(id: &str) -> &'static str {
-  TOOLS.iter().find(|tool| tool.0 == id).map_or("Sketch", |tool| tool.2)
+  let own = TOOLS.iter().find(|tool| tool.0 == id).map(|tool| tool.2);
+  own
+    .or_else(|| {
+      super::edit::EDIT_TOOLS
+        .iter()
+        .find(|tool| tool.0 == id)
+        .map(|tool| tool.1)
+    })
+    .unwrap_or("Sketch")
 }
 
 /// Escape while a number is being typed clears the number first.

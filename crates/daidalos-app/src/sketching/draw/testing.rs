@@ -5,6 +5,7 @@ use daidalos_sketch::{Constraint, ConstraintId, EntityId, EntityKind, Orientatio
 
 use super::{Ctx, Drawing, Failure, Input, Outcome};
 use crate::sketching::geom::Pt;
+use crate::sketching::snap::SnapEnv;
 use crate::tools::event::ToolKey;
 use crate::tools::overlay::SketchFrame;
 
@@ -19,6 +20,12 @@ pub struct Rig {
   pub commits: usize,
   /// The expressions the drawings kept with their dimensions.
   pub expressions: Vec<(ConstraintId, String)>,
+  pub env: SnapEnv,
+  pub selected: Vec<EntityId>,
+  /// What the drawings told the user (the toasts).
+  pub notes: Vec<String>,
+  /// Stands for `Work::rev`: counts the inputs.
+  pub rev: u64,
 }
 
 impl Default for Rig {
@@ -32,6 +39,10 @@ impl Default for Rig {
       no_inference: false,
       commits: 0,
       expressions: Vec::new(),
+      env: SnapEnv::default(),
+      selected: Vec::new(),
+      notes: Vec::new(),
+      rev: 0,
     }
   }
 }
@@ -47,8 +58,13 @@ impl Rig {
       grid: self.grid,
       no_inference: self.no_inference,
       expressions: &mut self.expressions,
+      env: &self.env,
+      selected: &mut self.selected,
+      notes: &mut self.notes,
+      rev: self.rev,
     };
     let outcome = drawing.input(input, &mut ctx);
+    self.rev += 1;
     if outcome == Ok(Outcome::Committed) {
       self.commits += 1;
     }
@@ -82,8 +98,32 @@ impl Rig {
       grid: self.grid,
       no_inference: self.no_inference,
       expressions: &mut unused,
+      env: &self.env,
+      selected: &mut self.selected.clone(),
+      notes: &mut Vec::new(),
+      rev: self.rev,
     };
     drawing.readout(&ctx)
+  }
+
+  /// What the drawing draws for the rig's sketch.
+  pub fn overlay(&self, drawing: &dyn Drawing) -> Vec<crate::tools::overlay::OverlayItem> {
+    let mut unused = Vec::new();
+    let ctx = Ctx {
+      sketch: &mut self.sketch.clone(),
+      document: &self.document,
+      frame: SketchFrame::from_plane(&daidalos_kernel::Plane::XY),
+      construction: self.construction,
+      tolerance: self.tolerance,
+      grid: self.grid,
+      no_inference: self.no_inference,
+      expressions: &mut unused,
+      env: &self.env,
+      selected: &mut self.selected.clone(),
+      notes: &mut Vec::new(),
+      rev: self.rev,
+    };
+    drawing.overlay(&ctx)
   }
 
   pub fn count(&self, matcher: impl Fn(&EntityKind) -> bool) -> usize {

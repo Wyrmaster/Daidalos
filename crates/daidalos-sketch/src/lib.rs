@@ -15,6 +15,7 @@ mod geometry;
 mod linalg;
 mod lm;
 mod profile;
+mod projected;
 mod residual;
 mod resolve;
 mod sketch;
@@ -34,6 +35,7 @@ pub use edit::{
 pub use entity::{Entity, EntityId, EntityKind, SplineKind};
 pub use error::{SketchError, SketchResult};
 pub use profile::{MAX_PROFILE_PIECES, Profile, ProfileCurve, ProfileId, ProfileLoop, ProfileOptions, ProfileShape};
+pub use projected::{PROJECTED_BASE, ProjectedCurve};
 pub use sketch::{JacobianRow, MAX_CONSTRAINTS, MAX_ENTITIES, MAX_SPLINE_DEGREE, MAX_SPLINE_POINTS, Removal, Sketch};
 pub use solve::{ClusterReport, MAX_CLUSTER_VARIABLES, SolveOptions, SolveReport, SolveStatus};
 

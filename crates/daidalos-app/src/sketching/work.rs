@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use daidalos_model::document::{Document, Step, StepId};
+use daidalos_model::rebuild::{Projection, SketchOutput};
 use daidalos_sketch::{
   ConstraintId, EntityId, EntityState, Profile, ProfileOptions, Sketch, SketchAnalysis, SolveOptions, SolveStatus,
 };
@@ -14,13 +15,14 @@ use super::commit::{bindings_of, follow_parameters, load, set_sketch};
 use super::constrain::apply::analyse;
 use super::constrain::kind::ConstraintTool;
 use super::dimension::flow::DimFlow;
-use super::draw::{Ctx, DrawResult, Drawing, Input, Outcome, drawing};
+use super::draw::{Ctx, DrawResult, Drawing, Input, Outcome, Request, drawing};
 use super::geom::Pt;
 use super::glyphs::{Placed, place_glyphs};
 use super::grid::{GRID_CELLS, grid_spacing};
 use super::pick::nearest;
+use super::reference::{combine, items as projected_items};
 use super::render::{Marks, profile_fills, sketch_items};
-use super::snap::Target;
+use super::snap::{SnapEnv, Target};
 use super::status::{entity_states, issue_strokes};
 use crate::tools::command::Command;
 use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
@@ -102,6 +104,26 @@ pub struct Work {
   pub armed: bool,
   /// Escape was pressed with nothing to step back from: a second one finishes the sketch.
   pub leave_armed: bool,
+  /// What the snapping looks at besides the sketch (T-37): the switches of the sources, the projected curves and the
+  /// bodies on screen.
+  pub env: SnapEnv,
+  /// The projected edges of the model's result for this sketch, and the result they came from.
+  pub projections: Vec<Projection>,
+  pub output: Option<Arc<SketchOutput>>,
+  /// The projected edge that is selected or under the pointer (its position in the step's list).
+  pub lit_projection: Option<(usize, bool)>,
+  /// The key of the selected projected edge as the document has it, so a stale position is never removed.
+  pub projection_key: Option<String>,
+  /// What the body geometry the corner lines were made from looked like.
+  pub bodies_seen: Vec<(usize, u64)>,
+  /// The part of a body the Project tool would take (highlight), and the pixel it was picked at.
+  pub project_hover: Vec<OverlayItem>,
+  pub project_pixel: Option<glam::Vec2>,
+  /// The profiles that are selected (by id) and the one under the pointer (T-37, AC-3.9).
+  pub profile_selected: Vec<u64>,
+  pub profile_hover: Option<u64>,
+  /// The pattern panel that is open.
+  pub panel: Option<super::edit::pattern::Panel>,
   /// Counts the changes of the sketch (the cache of the backdrop looks at it).
   rev: u64,
   /// Counts the changes of the sketch only (not of selections and hovers): what the dimension shapes are built for.
@@ -114,6 +136,14 @@ pub struct Work {
   backdrop_key: Option<BackdropKey>,
   #[cfg(test)]
   pub backdrop_builds: u32,
+}
+
+/// What a drawing did with an input.
+struct Fed {
+  result: DrawResult,
+  expressions: Vec<(ConstraintId, String)>,
+  notes: Vec<String>,
+  request: Option<Request>,
 }
 
 /// Solves the sketch after an edit; a sketch that does not converge is refused.
@@ -162,6 +192,17 @@ impl Work {
       pixel: None,
       armed: false,
       leave_armed: false,
+      env: SnapEnv::remembered(),
+      projections: Vec::new(),
+      output: None,
+      lit_projection: None,
+      projection_key: None,
+      bodies_seen: Vec::new(),
+      project_hover: Vec::new(),
+      project_pixel: None,
+      profile_selected: Vec::new(),
+      profile_hover: None,
+      panel: None,
       rev: 0,
       geo_rev: 0,
       shapes: std::cell::RefCell::default(),
@@ -189,7 +230,9 @@ impl Work {
 
   pub fn refresh_profiles(&mut self) {
     self.touch();
-    self.profiles = self.sketch.profiles(&ProfileOptions::default()).unwrap_or_default();
+    self.profiles = combine(&self.sketch, &self.projections)
+      .profiles(&ProfileOptions::default())
+      .unwrap_or_default();
     self.refresh_analysis();
   }
 
@@ -257,11 +300,15 @@ impl Work {
   pub fn select_drawing(&mut self, id: &str) {
     self.leave_modes();
     self.drawing = drawing(id);
-    self.selected.clear();
+    // The edit tools (mirror, offset, patterns) work on the entities that are selected when they start.
+    if !super::edit::is_edit_tool(id) {
+      self.selected.clear();
+    }
+    self.lit_projection = None;
     self.armed = false;
   }
 
-  fn feed(&mut self, document: &Document, input: Input) -> Option<(DrawResult, Vec<(ConstraintId, String)>)> {
+  fn feed(&mut self, document: &Document, input: Input) -> Option<Fed> {
     let Self {
       sketch,
       drawing,
@@ -271,10 +318,13 @@ impl Work {
       spacing,
       grid_snap,
       no_inference,
+      env,
+      selected,
+      rev,
       ..
     } = self;
     let drawing = drawing.as_mut()?;
-    let mut expressions = Vec::new();
+    let (mut expressions, mut notes) = (Vec::new(), Vec::new());
     let mut ctx = Ctx {
       sketch,
       document,
@@ -284,9 +334,18 @@ impl Work {
       grid: grid_snap.then_some(*spacing),
       no_inference: *no_inference,
       expressions: &mut expressions,
+      env,
+      selected,
+      notes: &mut notes,
+      rev: *rev,
     };
     let result = drawing.input(input, &mut ctx);
-    Some((result, expressions))
+    Some(Fed {
+      result,
+      expressions,
+      notes,
+      request: drawing.take_request(),
+    })
   }
 
   pub fn is_drawing_busy(&self) -> bool {
@@ -301,19 +360,42 @@ impl Work {
       Input::Click(_) | Input::DoubleClick(_) | Input::Finish | Input::Accept
     );
     let backup = if may_change { self.sketch.clone() } else { Sketch::new() };
+    let selection = self.selected.clone();
     let document = host.document();
-    match self.feed(&document, input) {
-      None | Some((Ok(Outcome::Ignored), _)) => false,
-      Some((Ok(Outcome::Handled), _)) => true,
-      Some((Ok(Outcome::Committed), expressions)) => {
+    let Some(fed) = self.feed(&document, input) else {
+      return false;
+    };
+    if self.selected != selection {
+      self.mirror_selection(host);
+      self.touch_view();
+    }
+    if let Some(request) = fed.request {
+      self.open_panel(request, host);
+    }
+    self.conclude(fed.result, (fed.expressions, fed.notes), backup, host)
+  }
+
+  /// What follows an input: store a completed piece, take back a refused one.
+  fn conclude(
+    &mut self,
+    result: DrawResult,
+    (expressions, notes): (Vec<(ConstraintId, String)>, Vec<String>),
+    backup: Sketch,
+    host: &mut dyn ToolHost,
+  ) -> bool {
+    match result {
+      Ok(Outcome::Ignored) => false,
+      Ok(Outcome::Handled) => true,
+      Ok(Outcome::Committed) => {
         let label = self.drawing.as_ref().map_or("Sketch", |d| super::draw::name_of(d.id()));
         self
           .bindings
           .extend(expressions.into_iter().map(|(id, text)| (id.index(), text)));
         self.store(host, backup, label);
+        notes.iter().for_each(|note| host.report_error(note));
         true
       }
-      Some((Err(failure), _)) => {
+      Err(failure) => {
         self.undo_attempt(backup);
         host.report_error(&failure.0);
         true
@@ -382,25 +464,27 @@ impl Work {
   }
 
   pub fn clear_selection(&mut self, host: &mut dyn ToolHost) -> bool {
-    let had = !self.selected.is_empty();
+    let had = !self.selected.is_empty() || !self.profile_selected.is_empty();
     self.selected.clear();
+    self.profile_selected.clear();
     if had {
       self.mirror_selection(host);
+      self.touch_view();
     }
     had
   }
 
   /// Shows the selected entities in the viewport's selection (the properties panel and later tools read it there).
   pub fn mirror_selection(&self, host: &mut dyn ToolHost) {
-    let items = self
-      .selected
-      .iter()
-      .map(|id| SelectionItem::SketchElement {
-        sketch: self.step.0,
-        element: id.index() as u64,
-      })
-      .collect();
-    host.set_selection(items);
+    let entities = self.selected.iter().map(|id| SelectionItem::SketchElement {
+      sketch: self.step.0,
+      element: id.index() as u64,
+    });
+    let profiles = self.profile_selected.iter().map(|profile| SelectionItem::Profile {
+      sketch: self.step.0,
+      profile: *profile,
+    });
+    host.set_selection(entities.chain(profiles).collect());
   }
 
   /// Deletes the selected entities with everything that depends on them, and the end points nothing else uses.
@@ -498,8 +582,12 @@ impl Work {
       highlight: &highlight,
       states: Some(&self.states),
     };
-    let mut items = profile_fills(&self.profiles, self.frame);
+    let mut items = profile_fills(&self.profiles, self.frame, &self.profile_selected, self.profile_hover);
     items.extend(sketch_items(&self.sketch, self.frame, true, &marks));
+    let lit = self
+      .lit_projection
+      .map(|(source, selected)| (source, if selected { Stroke::Selected } else { Stroke::Hover }));
+    items.extend(projected_items(&self.projections, self.frame, lit));
     items.extend(self.constraint_items());
     items
   }
@@ -529,6 +617,10 @@ impl Work {
     ];
     items.extend(self.drawing_items(document));
     items.extend(self.dimension_preview(document));
+    items.extend(self.panel_items());
+    if self.is_project() {
+      items.extend(self.project_hover.iter().cloned());
+    }
     items
   }
 
@@ -543,6 +635,9 @@ impl Work {
       grid_snap,
       pixel,
       no_inference,
+      env,
+      selected,
+      rev,
       ..
     } = self;
     let Some(drawing) = drawing.as_ref() else {
@@ -558,6 +653,10 @@ impl Work {
       grid: grid_snap.then_some(*spacing),
       no_inference: *no_inference,
       expressions: &mut unused,
+      env,
+      selected: &mut selected.clone(),
+      notes: &mut Vec::new(),
+      rev: *rev,
     };
     let mut items = drawing.overlay(&ctx);
     items.extend(marker_items(drawing.as_ref(), &ctx));

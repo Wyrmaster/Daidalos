@@ -36,5 +36,16 @@
     <file>icons/scalable/actions/daidalos-sketch-constraints-symbolic.svg</file>
     <file>icons/scalable/actions/daidalos-sketch-dimensions-symbolic.svg</file>
     <file>icons/scalable/actions/daidalos-sketch-glyphs-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-trim-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-extend-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-offset-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-mirror-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-pattern-rect-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-pattern-circ-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-fillet-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-chamfer-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-project-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-modify-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-snap-symbolic.svg</file>
   </gresource>
 </gresources>

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use daidalos_kernel::MeshQuality;
-use daidalos_model::document::{BodyId, EdgeRef, FaceRef};
+use daidalos_model::document::{BodyId, EdgeRef, FaceRef, StepId};
 use daidalos_model::rebuild::Model;
 use glam::Vec2;
 use gtk::{gdk, glib};
@@ -23,6 +23,7 @@ use super::gl::renderer::{Frame, Renderer};
 use super::job::{JobShared, run_job};
 use super::picking::{Candidates, CpuPick, exposed_within, pick_cpu, resolve};
 use super::pose::{Pose, StandardView, orientation_for_direction};
+use super::profile_pick::pick_profile;
 use super::scene::{DisplayOptions, Scene, SceneUpdate, ShadingMode};
 use super::selection::{ClickMode, PickFilter, SelectionItem, SelectionStore};
 use crate::style::Palette;
@@ -93,6 +94,8 @@ pub struct Viewport {
   scene_observers: RefCell<Vec<Rc<dyn Fn()>>>,
   /// The filters that were active before each `push_pick_filter` (the top is the newest).
   filter_stack: RefCell<Vec<PickFilter>>,
+  /// The sketches whose profiles the `Profiles` filter can pick.
+  pickable_sketches: RefCell<Vec<StepId>>,
   /// A preview model is shown: references made now would resolve against the wrong model (see `reference_for`).
   previewing: Cell<bool>,
 }
@@ -152,6 +155,7 @@ impl Viewport {
       probe: RefCell::new(None),
       scene_observers: RefCell::default(),
       filter_stack: RefCell::default(),
+      pickable_sketches: RefCell::default(),
       previewing: Cell::new(false),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
@@ -690,9 +694,38 @@ impl Viewport {
 
   /// The item a click or hover at `at` selects with the current filter; `whole_body` (Alt, double click) takes the body.
   pub fn item_at(&self, at: Vec2, whole_body: bool) -> Option<SelectionItem> {
+    if self.state.borrow().filter == PickFilter::Profiles {
+      return self.profile_at(at);
+    }
     let candidates = self.candidates_at(at);
     let state = self.state.borrow();
     resolve(state.filter, whole_body, &candidates, &state.scene)
+  }
+
+  /// The sketches whose profiles can be picked (the visible, finished ones; set by the tool layer).
+  pub fn set_pickable_sketches(&self, sketches: Vec<StepId>) {
+    *self.pickable_sketches.borrow_mut() = sketches;
+  }
+
+  /// The profile of a finished sketch under the pixel (the `Profiles` filter).
+  pub fn profile_at(&self, at: Vec2) -> Option<SelectionItem> {
+    let mut guard = self.state.borrow_mut();
+    let state = &mut *guard;
+    state
+      .camera
+      .set_size(self.area.width() as f32, self.area.height() as f32);
+    let ray = state.camera.ray(at);
+    let model = state.model.clone()?;
+    drop(guard);
+    let pickable = self.pickable_sketches.borrow().clone();
+    pick_profile(&model, &pickable, ray.origin, ray.direction)
+  }
+
+  /// What is at `at` with the given filter instead of the user's (a tool that picks body geometry in `Tool` mode).
+  pub fn item_with_filter(&self, at: Vec2, filter: PickFilter) -> Option<SelectionItem> {
+    let candidates = self.candidates_at(at);
+    let state = self.state.borrow();
+    resolve(filter, false, &candidates, &state.scene)
   }
 
   /// A click at `at`: picks and changes the selection (`ClickMode`); returns whether the selection changed.

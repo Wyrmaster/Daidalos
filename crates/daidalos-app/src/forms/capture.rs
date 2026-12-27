@@ -1,6 +1,8 @@
 //! A reference field in "select" mode takes what the user picks in the viewport: this turns the selection into the
 //! references the field wants (pure; the lookup of face and edge references is passed in).
 
+use daidalos_model::document::{ProfileRef, StepId};
+
 use super::field::{RefKind, RefValue};
 use crate::viewport::selection::{ItemKind, SelectionItem};
 use crate::viewport::widget::ItemReference;
@@ -12,7 +14,7 @@ pub fn filter_for(kind: RefKind) -> Option<crate::viewport::selection::PickFilte
     RefKind::Face => Some(PickFilter::Faces),
     RefKind::Edge => Some(PickFilter::Edges),
     RefKind::Body => Some(PickFilter::Bodies),
-    RefKind::Profile => None,
+    RefKind::Profile => Some(PickFilter::Profiles),
   }
 }
 
@@ -23,6 +25,12 @@ fn reference(
 ) -> Result<Option<RefValue>, String> {
   match (kind, item.kind(), item) {
     (RefKind::Body, ItemKind::Body, SelectionItem::Body(id)) => Ok(Some(RefValue::Body(*id))),
+    (RefKind::Profile, ItemKind::Profile, SelectionItem::Profile { sketch, profile }) => {
+      Ok(Some(RefValue::Profile(ProfileRef {
+        sketch: StepId(*sketch),
+        profile: *profile,
+      })))
+    }
     (RefKind::Face, ItemKind::Face, _) | (RefKind::Edge, ItemKind::Edge, _) => match lookup(item)? {
       ItemReference::Face(face) => Ok(Some(RefValue::Face(face))),
       ItemReference::Edge(edge) => Ok(Some(RefValue::Edge(edge))),
@@ -78,9 +86,29 @@ mod tests {
   }
 
   #[test]
-  fn a_profile_cannot_be_picked_in_the_viewport_yet() {
-    let items = [SelectionItem::Body(BodyId(1))];
-    assert_eq!(from_selection(RefKind::Profile, &items, &lookup), Ok(Vec::new()));
-    assert_eq!(filter_for(RefKind::Profile), None);
+  fn profiles_are_picked_with_the_profile_filter_and_other_items_are_skipped() {
+    let items = [
+      SelectionItem::Body(BodyId(1)),
+      SelectionItem::Profile { sketch: 4, profile: 99 },
+      SelectionItem::Profile { sketch: 4, profile: 7 },
+    ];
+    assert_eq!(
+      from_selection(RefKind::Profile, &items, &lookup),
+      Ok(vec![
+        RefValue::Profile(ProfileRef {
+          sketch: StepId(4),
+          profile: 99
+        }),
+        RefValue::Profile(ProfileRef {
+          sketch: StepId(4),
+          profile: 7
+        })
+      ])
+    );
+    assert_eq!(
+      filter_for(RefKind::Profile),
+      Some(crate::viewport::selection::PickFilter::Profiles)
+    );
+    assert_eq!(from_selection(RefKind::Body, &items[1..], &lookup), Ok(Vec::new()));
   }
 }

@@ -163,16 +163,18 @@ impl FormSession {
     }))
   }
 
+  #[cfg(test)]
   pub fn title(&self) -> &'static str {
     self.editor.title()
   }
 
-  pub fn icon(&self) -> &'static str {
-    self.editor.icon()
+  /// The title over the form: `Extrude`, `Edit Extrude`.
+  pub fn heading(&self) -> String {
+    self.editor.heading(self.mode)
   }
 
-  pub fn mode(&self) -> FormMode {
-    self.mode
+  pub fn icon(&self) -> &'static str {
+    self.editor.icon()
   }
 
   pub fn descs(&self) -> &[FieldDesc] {
@@ -439,10 +441,10 @@ impl FormSession {
       .build(&values, &self.base)
       .map_err(|problem| problem.message)?;
     let editor = Rc::clone(&self.editor);
-    let title = self.editor.title();
+    let label = self.editor.undo_label(self.mode);
     Ok(match self.mode {
-      FormMode::Create => Command::new(title, move |document| editor.add(document, kind).map(Some)),
-      FormMode::Edit(id) => Command::new(format!("Edit {title}"), move |document| {
+      FormMode::Create => Command::new(label, move |document| editor.add(document, kind).map(Some)),
+      FormMode::Edit(id) => Command::new(label, move |document| {
         editor.replace(document, id, kind).map(|()| Some(id))
       }),
     })

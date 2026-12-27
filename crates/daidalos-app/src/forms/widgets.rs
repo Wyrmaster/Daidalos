@@ -12,7 +12,7 @@ use gtk::glib;
 use super::capture::{filter_for, from_selection};
 use super::field::{FieldDesc, FieldKind, RefKind, RefValue};
 use super::preview::PreviewStatus;
-use super::session::{FieldStatus, FieldView, FormMode, FormSession, Request};
+use super::session::{FieldStatus, FieldView, FormSession, Request};
 use crate::viewport::selection::SelectionEvent;
 use crate::viewport::widget::Viewport;
 
@@ -353,11 +353,7 @@ fn focus_in_popover(controller: &gtk::EventControllerKey) -> bool {
 fn header(form: &FormSession) -> gtk::Box {
   let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
   header.append(&gtk::Image::from_icon_name(form.icon()));
-  let title = match form.mode() {
-    FormMode::Create => form.title().to_string(),
-    FormMode::Edit(_) => format!("Edit {}", form.title()),
-  };
-  let label = gtk::Label::new(Some(&title));
+  let label = gtk::Label::new(Some(&form.heading()));
   label.add_css_class("title-3");
   label.set_xalign(0.0);
   header.append(&label);

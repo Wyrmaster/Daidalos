@@ -13,6 +13,7 @@ pub mod job;
 pub mod picking;
 pub mod pose;
 pub mod probe;
+pub mod profile_pick;
 pub mod scene;
 pub mod selection;
 pub mod widget;

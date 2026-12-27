@@ -8,7 +8,7 @@ use gtk::gio::prelude::FileExt;
 
 use crate::browser::rows::BadgeKind;
 use crate::session::{Group, RowKey};
-use crate::smoke::{Report, screenshot, sleep};
+use crate::smoke::{Report, screenshot_retry, sleep};
 use crate::viewport::geometry::BodyGeometry;
 use crate::viewport::pose::StandardView;
 use crate::viewport::selection::SelectionItem;
@@ -401,11 +401,11 @@ async fn screenshots(shell: &Shell, report: &Report, (plate, block): (BodyId, Bo
     use_scheme(scheme).await;
     shell.viewport.selection().clear();
     sleep(300).await;
-    screenshot(shell, report, &format!("panels-demo-{name}"));
+    screenshot_retry(shell, report, &format!("panels-demo-{name}")).await;
     shell.viewport.selection().set([SelectionItem::Body(plate)]);
     wait_for(|| shown_line(shell, "Volume").is_some_and(|text| !text.contains('\u{2026}'))).await;
     sleep(300).await;
-    screenshot(shell, report, &format!("panels-selected-{name}"));
+    screenshot_retry(shell, report, &format!("panels-selected-{name}")).await;
     measure_shot(shell, report, block, name).await;
   }
 }
@@ -437,7 +437,7 @@ async fn measure_shot(shell: &Shell, report: &Report, block: BodyId, name: &str)
   ]);
   wait_for(|| measured(shell, "Distance").is_some()).await;
   sleep(400).await;
-  screenshot(shell, report, &format!("panels-measure-{name}"));
+  screenshot_retry(shell, report, &format!("panels-measure-{name}")).await;
   shell.measure.set_active(false);
   shell.viewport.selection().clear();
 }
@@ -523,13 +523,24 @@ fn check_icon(report: &Report) {
     "constraints",
     "dimensions",
     "glyphs",
+    "trim",
+    "extend",
+    "offset",
+    "mirror",
+    "pattern-rect",
+    "pattern-circ",
+    "fillet",
+    "chamfer",
+    "project",
+    "modify",
+    "snap",
   ];
   let missing: Vec<&str> = names
     .into_iter()
     .filter(|name| !icon_found(&format!("daidalos-sketch-{name}-symbolic")))
     .collect();
   report.borrow_mut().check(
-    "icons: all 33 sketch palette icons (drawing, constraint and dimension tools) are in the icon theme",
+    "icons: all 44 sketch palette icons (drawing, constraint, dimension and edit tools) are in the icon theme",
     missing.is_empty(),
   );
 }

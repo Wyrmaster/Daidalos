@@ -24,7 +24,7 @@ use super::tool::{
 };
 use crate::properties::PropertiesPanel;
 use crate::session::{Change, Session};
-use crate::sketching::layer::sketch_layer;
+use crate::sketching::layer::{ProfileMarks, sketch_layer, visible_sketches};
 use crate::viewport::controls::ViewportMode;
 use crate::viewport::selection::SelectionEvent;
 use crate::viewport::widget::Viewport;
@@ -165,6 +165,8 @@ pub struct ToolsUi {
   layer: RefCell<Rc<Vec<OverlayItem>>>,
   /// The sketch the layer leaves out because the tool draws it.
   layer_skips: Cell<Option<StepId>>,
+  /// The profile marks the layer was built with.
+  layer_marks: RefCell<ProfileMarks>,
   /// The camera of the last drawn frame: the overlay is drawn again when it moved.
   drawn_pose: Cell<Option<crate::viewport::pose::Pose>>,
   /// The bar of buttons over the viewport and what it shows.
@@ -231,6 +233,7 @@ impl ToolsUi {
       pointer_at: Cell::new(None),
       layer: RefCell::default(),
       layer_skips: Cell::new(None),
+      layer_marks: RefCell::default(),
       drawn_pose: Cell::new(None),
       bar,
       finish,
@@ -586,6 +589,12 @@ impl ToolsUi {
     }
   }
 
+  /// What the viewport says about profiles now: can they be picked, which is hovered, which are selected.
+  fn profile_marks(&self) -> ProfileMarks {
+    let selection = self.viewport.selection();
+    ProfileMarks::of(self.viewport.pick_filter(), selection.hover(), &selection.items())
+  }
+
   /// Rebuilds the layer of finished sketches (they change with the model, the eyes and the sketch being edited).
   fn refresh_layer(&self) {
     let skip = self
@@ -594,12 +603,17 @@ impl ToolsUi {
       .ok()
       .and_then(|controller| controller.active_sketch());
     self.layer_skips.set(skip);
+    let marks = self.profile_marks();
     let snapshot = self.session.snapshot();
+    self
+      .viewport
+      .set_pickable_sketches(visible_sketches(&snapshot.document, &snapshot.view, skip));
     let items = snapshot
       .model
       .as_ref()
-      .map(|model| sketch_layer(&snapshot.document, model, &snapshot.view, skip))
+      .map(|model| sketch_layer(&snapshot.document, model, &snapshot.view, skip, &marks))
       .unwrap_or_default();
+    *self.layer_marks.borrow_mut() = marks;
     *self.layer.borrow_mut() = Rc::new(items);
     self.canvas.queue_draw();
   }
@@ -707,7 +721,7 @@ impl ToolsUi {
     for (index, item) in group.buttons.iter().enumerate() {
       let button = self.bar_button(item);
       let weak = popover.downgrade();
-      if let Some(inner) = button.downcast_ref::<gtk::Button>() {
+      if let (Some(inner), false) = (button.downcast_ref::<gtk::Button>(), group.keep_open) {
         inner.connect_clicked(move |_| {
           if let Some(popover) = weak.upgrade() {
             popover.popdown();
@@ -784,7 +798,13 @@ impl ToolsUi {
   fn add_input(self: &Rc<Self>) {
     let weak = Rc::downgrade(self);
     self.viewport.selection().connect(move |_, event| {
-      if let Some(ui) = weak.upgrade().filter(|_| event == SelectionEvent::Selection) {
+      let Some(ui) = weak.upgrade() else {
+        return;
+      };
+      if ui.profile_marks() != *ui.layer_marks.borrow() {
+        ui.refresh_layer();
+      }
+      if event == SelectionEvent::Selection {
         ui.dispatch(&ToolEvent::SelectionChanged);
       }
     });

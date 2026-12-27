@@ -4,7 +4,9 @@
 //! wait for the compositor (`Viewport::settle_camera`, `Viewport::capture`), so the run does not depend on the window being
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
-use crate::{about, smoke_constraints, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style, window::Shell};
+use crate::{
+  about, smoke_constraints, smoke_edit, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style, window::Shell,
+};
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
 use gtk::glib;
@@ -251,6 +253,7 @@ async fn tool_parts(shell: &Rc<Shell>, report: &Report) {
   smoke_tools::run(shell, report).await;
   smoke_sketch::run(shell, report).await;
   smoke_constraints::run(shell, report).await;
+  smoke_edit::run(shell, report).await;
 }
 
 /// The whole smoke run: window checks, then the viewport checks, then the narrow window.

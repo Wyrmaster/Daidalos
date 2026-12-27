@@ -260,3 +260,28 @@ fn a_circle_cannot_be_extended() {
     Err(SketchError::InvalidValue { .. })
   ));
 }
+
+#[test]
+fn the_preview_is_the_part_that_trim_removes() {
+  let (mut sketch, base, ..) = crossed();
+  let preview = sketch.trim_preview(base, (8.0, 0.0)).unwrap();
+  assert_eq!(preview.len(), 2);
+  assert!(same(preview[0], (5.0, 0.0)) && same(preview[1], (12.0, 0.0)));
+  let end = sketch.trim_preview(base, (16.0, 0.0)).unwrap();
+  assert!(same(end[0], (12.0, 0.0)) && same(end[1], (20.0, 0.0)));
+  sketch.trim(base, (8.0, 0.0)).unwrap();
+  assert!(sketch.trim_preview(base, (2.0, 0.0)).is_ok());
+}
+
+#[test]
+fn the_preview_of_a_circle_runs_between_the_cuts_around_the_click() {
+  let mut sketch = Sketch::new();
+  let ring = circle(&mut sketch, (0.0, 0.0), 5.0);
+  line(&mut sketch, (-6.0, 0.0), (6.0, 0.0));
+  let upper = sketch.trim_preview(ring, (0.0, 5.0)).unwrap();
+  assert!(upper.len() > 10);
+  assert!(upper.iter().all(|p| p.1 >= -1e-9), "the upper half goes: {upper:?}");
+  let mut alone = Sketch::new();
+  let only = circle(&mut alone, (0.0, 0.0), 5.0);
+  assert!(alone.trim_preview(only, (5.0, 0.0)).unwrap().len() > 10);
+}

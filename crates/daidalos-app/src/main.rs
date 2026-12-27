@@ -16,6 +16,7 @@ mod shortcuts;
 mod sketching;
 mod smoke;
 mod smoke_constraints;
+mod smoke_edit;
 mod smoke_gl;
 mod smoke_panels;
 mod smoke_pick;

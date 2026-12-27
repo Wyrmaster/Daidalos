@@ -44,6 +44,12 @@ impl SketchFrame {
     self.origin + self.x * u + self.y * v
   }
 
+  /// The coordinates (u, v) of a point of space seen in the plane (its distance from the plane is dropped).
+  pub fn local_of(self, point: DVec3) -> (f64, f64) {
+    let local = point - self.origin;
+    (local.dot(self.x), local.dot(self.y))
+  }
+
   /// Where a ray meets the plane, as (u, v). `None` ("no intersection") when the ray is nearly parallel to the plane
   /// (the angle between them is under about 0.06 degrees), points away from it, or would meet it further than
   /// `MAX_REACH` from the origin of the plane.
@@ -130,6 +136,10 @@ pub enum Stroke {
   Redundant,
   /// Dimension lines, arrows and their labels.
   Dimension,
+  /// Geometry of bodies projected into the sketch (T-37): violet, dash-dot, not editable.
+  Projected,
+  /// What a tool is about to remove (the part a trim cuts away): thick, red, dashed.
+  Removal,
 }
 
 /// The symbol of a constraint glyph (`paint.rs` draws it with cairo; `sketching/glyphs.rs` places it).

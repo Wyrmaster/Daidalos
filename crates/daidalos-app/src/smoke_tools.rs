@@ -12,7 +12,7 @@ use crate::forms::preview::PreviewStatus;
 use crate::forms::session::FormSession;
 use crate::forms::widgets::FormPanel;
 use crate::session::RowKey;
-use crate::smoke::{Report, screenshot, sleep};
+use crate::smoke::{Report, screenshot_retry, sleep};
 use crate::smoke_panels::wait_for;
 use crate::tools::event::{Modifiers, ToolEvent, ToolKey};
 use crate::tools::tool::ToolState;
@@ -109,7 +109,7 @@ async fn shots(shell: &Shell, report: &Report, what: &str) {
   ] {
     adw::StyleManager::default().set_color_scheme(scheme);
     sleep(500).await;
-    screenshot(shell, report, &format!("tools-extrude-{what}-{name}"));
+    screenshot_retry(shell, report, &format!("tools-extrude-{what}-{name}")).await;
   }
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }

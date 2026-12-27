@@ -41,5 +41,7 @@ pub use context::Exec;
 pub use engine::{Engine, Progress, RebuildHandle};
 pub use error::{StepError, StepResult};
 pub use meshes::{MeshProblem, MeshSet};
-pub use model::{BodySet, Datum, Model, RebuildStats, SketchOutput, StepOutput, StepReport, StepStatus, ToolRecord};
+pub use model::{
+  BodySet, Datum, Model, Projection, RebuildStats, SketchOutput, StepOutput, StepReport, StepStatus, ToolRecord,
+};
 pub use params::{Count, Evaluator};

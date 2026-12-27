@@ -14,7 +14,7 @@ use crate::forms::field::RefValue;
 use crate::forms::preview::PreviewStatus;
 use crate::session::RowKey;
 use crate::sketching::tool::SketchTool;
-use crate::smoke::{Report, screenshot, sleep};
+use crate::smoke::{Report, screenshot_retry, sleep};
 use crate::smoke_panels::wait_for;
 use crate::tools::event::{Modifiers, PointerPhase, ToolEvent, ToolKey};
 use crate::tools::overlay::{Anchor, OverlayItem};
@@ -82,7 +82,7 @@ async fn shots(shell: &Shell, report: &Report) {
     sleep(900).await;
     shell.viewport.queue_render();
     sleep(300).await;
-    screenshot(shell, report, &format!("sketch-mode-{name}"));
+    screenshot_retry(shell, report, &format!("sketch-mode-{name}")).await;
   }
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }

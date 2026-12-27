@@ -148,14 +148,14 @@ fn body_shape(geometry: &BodyGeometry) -> Shape3 {
   }
 }
 
-/// The measurable form of a selected item; `None` for items without geometry (sketch elements) or stale indices.
+/// The measurable form of a selected item; `None` for items without geometry (sketch elements and profiles) or stale indices.
 pub fn shape_of(item: &SelectionItem, geometry: &BodyGeometry) -> Option<Shape3> {
   match *item {
     SelectionItem::Body(_) => Some(body_shape(geometry)),
     SelectionItem::Face { index, .. } => face_shape(geometry, index),
     SelectionItem::Edge { index, .. } => edge_shape(geometry, index),
     SelectionItem::Vertex { index, .. } => geometry.points.get(index as usize).map(|p| Shape3::Point(dvec(*p))),
-    SelectionItem::SketchElement { .. } => None,
+    SelectionItem::SketchElement { .. } | SelectionItem::Profile { .. } => None,
   }
 }
 

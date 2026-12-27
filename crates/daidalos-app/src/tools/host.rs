@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
-use daidalos_model::document::{BodyId, Document, FaceRef, StepId};
+use daidalos_model::document::{BodyId, Document, EdgeRef, FaceRef, StepId};
 use daidalos_model::rebuild::Model;
 
 use super::command::Command;
@@ -18,6 +18,7 @@ use crate::forms::widgets::FormPanel;
 use crate::properties::PropertiesPanel;
 use crate::session::Session;
 use crate::viewport::controls::ViewportMode;
+use crate::viewport::geometry::BodyGeometry;
 use crate::viewport::selection::{PickFilter, SelectionItem};
 use crate::viewport::widget::{ItemReference, Viewport};
 
@@ -208,5 +209,56 @@ impl ToolHost for AppHost {
       fold(|p| p.0, f64::max, f64::NEG_INFINITY),
       fold(|p| p.1, f64::max, f64::NEG_INFINITY),
     ))
+  }
+
+  fn visible_geometry(&self) -> Vec<(BodyId, Arc<BodyGeometry>)> {
+    self
+      .viewport
+      .visible_bodies()
+      .into_iter()
+      .filter_map(|body| Some((body, self.viewport.geometry(body)?)))
+      .collect()
+  }
+
+  fn pick_item(&self, at: glam::Vec2, filter: PickFilter) -> Option<SelectionItem> {
+    self.viewport.item_with_filter(at, filter)
+  }
+
+  fn projection_edges(&self, item: &SelectionItem, sketch: StepId) -> Result<Vec<EdgeRef>, String> {
+    let model = self.session.model().ok_or("The model is not built yet.")?;
+    let earlier = model
+      .step_before(sketch)
+      .ok_or("There is nothing before the sketch to project.")?;
+    let picks = match *item {
+      SelectionItem::Edge { .. } => vec![*item],
+      SelectionItem::Face { body, index } => model
+        .face_edges(body, index as usize)
+        .ok_or("That face is not part of the model.")?
+        .into_iter()
+        .map(|edge| SelectionItem::Edge {
+          body,
+          index: edge as u32,
+        })
+        .collect(),
+      _ => {
+        return Err(
+          "Pick an edge or a face of a body to project (a corner cannot be projected on its own).".to_string(),
+        );
+      }
+    };
+    picks
+      .iter()
+      .map(|pick| self.edge_of(pick).map(|edge| EdgeRef { step: earlier, ..edge }))
+      .collect()
+  }
+}
+
+impl AppHost {
+  /// The reference of an edge on screen (it fails when the pick is stale).
+  fn edge_of(&self, item: &SelectionItem) -> Result<EdgeRef, String> {
+    match self.viewport.reference_for(item)? {
+      ItemReference::Edge(edge) => Ok(edge),
+      _ => Err("That is not an edge.".to_string()),
+    }
   }
 }

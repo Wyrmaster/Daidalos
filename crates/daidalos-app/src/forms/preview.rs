@@ -151,6 +151,31 @@ impl PreviewController {
   }
 }
 
+// ----- a preview that is only an overlay -----
+
+/// The backend of a form whose preview is what the tool draws itself (a sketch pattern): every rebuild is finished at
+/// once and has no model, so nothing replaces the model in the viewport.
+pub struct OverlayOnly;
+
+struct Finished;
+
+impl PreviewJob for Finished {
+  fn poll(&mut self) -> Option<PreviewResult> {
+    Some(PreviewResult {
+      model: None,
+      error: None,
+    })
+  }
+
+  fn cancel(&mut self) {}
+}
+
+impl PreviewBackend for OverlayOnly {
+  fn start(&self, _: Arc<Document>, _: StepId) -> Box<dyn PreviewJob> {
+    Box::new(Finished)
+  }
+}
+
 // ----- the real backend: an engine of its own -----
 
 /// Previews on an engine of their own (so the committed model's cache and the history are never touched). Its cache

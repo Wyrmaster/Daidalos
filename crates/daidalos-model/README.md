@@ -327,8 +327,7 @@ back one unit in the last place off, so a saved and loaded document was not `==`
 - Stored from the start so format 1 does not change later (all `#[serde(default)]`): `Extent::ToObject`,
   `PatternKind::AlongPath`, `features` on mirror and pattern steps, `copy` on move steps, `projected_edges` on sketch
   steps, `rollback` on the document.
-- Rebuild limits: `projected_edges` of a sketch are resolved (a missing edge fails the step) but no projected geometry
-  is added to the sketch yet; a profile is found by its id only (a vanished id fails the step, no centroid matching
+- Rebuild limits: a profile is found by its id only (a vanished id fails the step, no centroid matching
   yet); a sketch on a face is placed at the centroid of the face with the x direction the kernel chose, so it moves
   when the face's centroid moves; `features` of mirror and pattern steps work for extrude, revolve, sweep and loft
   only (hole, fillet and the others have no tool to repeat); extrude "to" a non-planar face uses the distance to its
@@ -385,3 +384,24 @@ calls `ensure_test_worker()` first.
 `Model::plane_of(step)` the plane of a built construction plane or sketch step, and `Model::face_plane(body, index)` the
 plane of a planar face (origin at the face centre, normal out of the body; takes the kernel lock). The app uses them to
 draw and edit sketches on any plane.
+
+## Projected edges (T-37)
+
+`SketchStep::projected_edges` (edges of bodies) are projected into the plane of the sketch on every rebuild
+(`rebuild/exec/project.rs`, `Projector`). The edge is found again by its stable reference (`Exec::locate_edge`), so the
+curves follow the body when a parameter changes; an edge that no longer exists fails the sketch step with
+`projected edge N: ... no longer exists in the body` (shown on the timeline item like any step error). A straight edge becomes
+a line (a point when it is seen end on), a circle or arc that lies parallel to the plane a circle or arc (exact numbers
+from the kernel's start, middle and end points; the tessellation only verifies and gives the direction), any other curve
+(a tilted circle, a spline) a chain of lines through the edge's tessellation (0.01 mm deviation). The curves are real
+(not construction) geometry: `SketchOutput::sketch` holds them behind the sketch's own entities
+(`Sketch::add_projected`, ids from `PROJECTED_BASE` = 40 000 = `4 * MAX_ENTITIES` on, the most slots a sketch table can hold, so adding or removing own entities never changes them or the
+ids of the profiles that use them; tested with a table of 6000 slots), `SketchOutput::profiles` count them (a projected loop can be extruded), and
+`SketchOutput::projections` lists them by edge (`Projection { source, curves, entities }`). They are not part of the
+stored `SketchData`, are never touched by the solver (nothing constrains them) and cannot be constrained or edited.
+Limits: no vertex projection (there is no vertex reference in the file format); a sketch on a face of a later part of the
+timeline refers to the edges as of the step before it (`Model::step_before`; the key may differ from the key in the final
+body, the stored signature settles that).
+Helpers for the app: `Model::face_edges(body, face)`, `Model::step_before(step)`, `Model::sketch_outputs()`.
+
+The edges of a step are resolved together (`Exec::locate_edges`): each body is described once, so a face with n edges costs O(n). A circle seen edge on is one line.

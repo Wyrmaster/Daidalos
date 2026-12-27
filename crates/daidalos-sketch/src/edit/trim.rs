@@ -9,6 +9,38 @@ use crate::error::{SketchError, SketchResult};
 use crate::geometry::{Curve, Pt, TOL, distance};
 use crate::sketch::{Sketch, finite};
 
+/// The span (arc-length coordinates, `to` may exceed the extent for a circle) that trimming an open curve removes.
+fn open_span(cuts: &[Cut], click: f64, extent: f64) -> (f64, f64) {
+  let inner = || cuts.iter().filter(|cut| cut.s > TOL && cut.s < extent - TOL);
+  let before = inner()
+    .filter(|cut| cut.s < click)
+    .map(|cut| cut.s)
+    .next_back()
+    .unwrap_or(0.0);
+  let after = inner().find(|cut| cut.s > click).map_or(extent, |cut| cut.s);
+  (before, after)
+}
+
+/// The span that trimming a circle removes: between the cuts around the click, going round the circle.
+fn circle_span(cuts: &[Cut], click: f64, extent: f64) -> SketchResult<(f64, f64)> {
+  if cuts.is_empty() {
+    return Ok((0.0, extent));
+  }
+  if cuts.len() < 2 {
+    return Err(invalid("trim", "a circle cut at two places at least"));
+  }
+  let before = cuts
+    .iter()
+    .rev()
+    .find(|cut| cut.s <= click)
+    .map_or(cuts[cuts.len() - 1].s - extent, |cut| cut.s);
+  let after = cuts
+    .iter()
+    .find(|cut| cut.s > click)
+    .map_or(cuts[0].s + extent, |cut| cut.s);
+  Ok((before, after))
+}
+
 /// A point where another entity cuts the curve being trimmed.
 #[derive(Debug, Clone, Copy)]
 struct Cut {
@@ -58,6 +90,28 @@ impl Sketch {
   ///   point of the entity does not split it.
   pub fn trim(&mut self, entity: EntityId, at: (f64, f64)) -> SketchResult<EditResult> {
     self.atomically(|sketch| sketch.trim_entity(entity, at))
+  }
+
+  /// The part of the curve that [`trim`](Self::trim) at `at` would remove, as a polyline (a line has two points, an
+  /// arc or circle is sampled), for a hover preview. Errors like `trim` does when there is nothing to trim (a circle
+  /// with one cut).
+  pub fn trim_preview(&self, entity: EntityId, at: (f64, f64)) -> SketchResult<Vec<(f64, f64)>> {
+    finite(&[at.0, at.1])?;
+    let curve = self.curve(entity)?;
+    let click = curve.clamped_coordinate(curve.closest_point(at), TOL).unwrap_or(0.0);
+    let cuts = self.cuts_of(entity, &curve);
+    let extent = curve.extent();
+    let (from, to) = if let Curve::Circle { .. } = curve {
+      circle_span(&cuts, click, extent)?
+    } else {
+      open_span(&cuts, click, extent)
+    };
+    let steps = if matches!(curve, Curve::Line { .. }) { 1 } else { 48 };
+    Ok(
+      (0..=steps)
+        .map(|step| curve.point_at(from + (to - from) * step as f64 / steps as f64))
+        .collect(),
+    )
   }
 
   fn trim_entity(&mut self, entity: EntityId, at: (f64, f64)) -> SketchResult<EditResult> {

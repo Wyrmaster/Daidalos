@@ -11,6 +11,7 @@ mod mesh;
 mod model_support;
 mod naming;
 mod parameters;
+mod projection;
 mod rebuild;
 mod rebuild_kinds;
 mod rebuild_support;

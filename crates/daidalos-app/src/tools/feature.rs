@@ -5,7 +5,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use daidalos_model::document::StepId;
+use daidalos_model::document::{ProfileRef, StepId};
 use daidalos_model::rebuild::Model;
 use glam::Vec2;
 
@@ -13,9 +13,11 @@ use super::event::ToolEvent;
 use super::overlay::{Anchor, OverlayItem, Stroke};
 use super::tool::{Tool, ToolHost, ToolState};
 use crate::forms::editor::StepEditor;
+use crate::forms::field::{FieldKind, RefKind, RefValue};
 use crate::forms::preview::PreviewStatus;
 use crate::forms::session::{FormMode, FormSession, Request};
 use crate::viewport::controls::ViewportMode;
+use crate::viewport::selection::SelectionItem;
 
 pub struct FeatureTool {
   id: &'static str,
@@ -72,6 +74,34 @@ impl FeatureTool {
   }
 }
 
+/// Profiles that are selected in the viewport when a dialog opens are taken by its profile field (a sketch's profile
+/// picked in sketch mode, or with the `Profiles` filter).
+fn preselect_profiles(form: &FormSession, items: &[SelectionItem]) {
+  let picked: Vec<RefValue> = items
+    .iter()
+    .filter_map(|item| match item {
+      SelectionItem::Profile { sketch, profile } => Some(RefValue::Profile(ProfileRef {
+        sketch: StepId(*sketch),
+        profile: *profile,
+      })),
+      _ => None,
+    })
+    .collect();
+  if picked.is_empty() {
+    return;
+  }
+  for desc in form.descs() {
+    if let FieldKind::Reference {
+      kind: RefKind::Profile,
+      multiple,
+    } = desc.kind
+    {
+      let take = if multiple { picked.len() } else { 1 };
+      form.set_refs(desc.id, picked.iter().take(take).cloned().collect());
+    }
+  }
+}
+
 impl Tool for FeatureTool {
   fn id(&self) -> &'static str {
     self.id
@@ -120,6 +150,7 @@ impl Tool for FeatureTool {
     );
     match created {
       Ok(form) => {
+        preselect_profiles(&form, &host.selection());
         host.present_form(Rc::clone(&form));
         self.form = Some(form);
         self.state = ToolState::Active;

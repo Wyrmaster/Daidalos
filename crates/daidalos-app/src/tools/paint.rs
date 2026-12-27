@@ -31,7 +31,8 @@ fn sketch_blue(colors: &ViewportColors) -> [f32; 4] {
 fn state_colour(colors: &ViewportColors, stroke: Stroke) -> [f64; 4] {
   let (light, dark) = match stroke {
     Stroke::Fixed => ([0.08, 0.52, 0.22], [0.42, 0.88, 0.52]),
-    Stroke::Conflict => ([0.86, 0.14, 0.14], [1.0, 0.40, 0.38]),
+    Stroke::Conflict | Stroke::Removal => ([0.86, 0.14, 0.14], [1.0, 0.40, 0.38]),
+    Stroke::Projected => ([0.58, 0.16, 0.70], [0.82, 0.56, 0.96]),
     _ => ([0.88, 0.50, 0.02], [1.0, 0.70, 0.28]),
   };
   let [r, g, b] = if colors.dark { dark } else { light };
@@ -61,6 +62,8 @@ fn state_look(colors: &ViewportColors, stroke: Stroke) -> Option<Look> {
     Stroke::Conflict => (state_colour(colors, Stroke::Conflict), 2.6, &[]),
     Stroke::Redundant => (state_colour(colors, Stroke::Redundant), 2.4, &[]),
     Stroke::Dimension => (rgba(colors.cube_text, 0.85), 1.1, &[]),
+    Stroke::Projected => (state_colour(colors, Stroke::Projected), 1.9, &[9.0, 3.0, 2.0, 3.0]),
+    Stroke::Removal => (state_colour(colors, Stroke::Removal), 3.6, &[6.0, 4.0]),
     _ => return None,
   })
 }

@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 37 / 51
+Status: In progress. Progress: 38 / 51
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -58,13 +58,14 @@ Status: In progress. Progress: 37 / 51
 - [x] [T-33](tasks.md#t-33) Keep the view smooth
   - Note: measured with `daidalos --bench`: a frame with 50 000 triangles costs about 0.3 ms here, far below the 33 ms budget; the GL function lookup cost about 5 % of the CPU time and is fixed. How to check by hand: `docs/performance.md`.
 
-## Step 7: Tools in the UI  (3 / 8)
+## Step 7: Tools in the UI  (4 / 8)
 
 - [x] [T-34](tasks.md#t-34) Common base for all tools
   - Note: the Extrude dialog is the first one: pick the profile, type a distance (units and parameter names work), see the result live, press OK for one undo step or Escape to leave nothing behind. Try it with `daidalos --demo sketch` and the + (Create) button.
 - [x] [T-35](tasks.md#t-35) Draw sketches
 - [x] [T-36](tasks.md#t-36) Constrain and dimension sketches
-- [ ] [T-37](tasks.md#t-37) Sketch editing in the UI
+- [x] [T-37](tasks.md#t-37) Sketch editing in the UI
+  - Note: snapping to points, midpoints, centres, quadrants, intersections, body corners and edges with switches (hold Alt for none); the Project button takes edges and faces of bodies into the sketch and they follow the body; trim, extend, offset, mirror, patterns (with a panel), fillet and chamfer; click a shaded region to pick a profile for Extrude. Not yet: projecting corners, trimming against projected lines, moving or rotating selections.
 - [ ] [T-38](tasks.md#t-38) Create solids from the UI
 - [ ] [T-39](tasks.md#t-39) More features in the UI
 - [ ] [T-40](tasks.md#t-40) The timeline at the bottom

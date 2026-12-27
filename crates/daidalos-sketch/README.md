@@ -20,6 +20,7 @@ Pure Rust, no OpenCascade; the model crate feeds it already evaluated numbers (m
 | `src/geometry.rs`   | `Curve` (evaluated line, circle, arc), intersections with tangent handling, `Sketch::intersections`. |
 | `src/edit/`         | T-10: `mod.rs` (`EditResult`, atomic edits, end replacement), `trim.rs` (trim, extend), `offset.rs`, `copy.rs` (copying, mirror), `pattern.rs`, `corner.rs` (fillet, chamfer), `snap.rs`. |
 | `src/profile/`      | T-11: `mod.rs` (types, ids, `Sketch::profiles`), `pieces.rs` (split at intersections, nodes), `graph.rs` (bridges, faces), `nesting.rs` (holes), `geo.rs` (segments, winding), `ident.rs` (ids, centroid). |
+| `src/projected.rs` | T-37: `ProjectedCurve` (point, line, circle, arc in plane coordinates) and `Sketch::add_projected`: reference curves of other bodies added after the solve, unconstrained, from `PROJECTED_BASE` (40 000, the largest table a stored sketch may have) on so their ids do not depend on the sketch's own entities. |
 | `src/data.rs`       | `SketchData` (serde): `Sketch::to_data` / `from_data` with full validation (limits, finite and bounded numbers, slots, positive radii, spline and line rules, arc constraint), used by the model's project format. |
 | `src/tests/`        | `cases.rs` (one satisfied sketch per constraint), `residuals.rs` (zero residual, finite-difference Jacobians), `degenerate.rs`, `solver.rs`, `drag.rs`, `entities.rs`, `limits.rs`, `analysis.rs`, `geometry.rs`, `trim.rs`, `offset.rs`, `mirror.rs` (also patterns), `corner.rs`, `snap.rs`, `profiles.rs`. |
 
@@ -139,6 +140,7 @@ let profiles = sketch.profiles(&ProfileOptions::default())?;      // outer loop 
 - `snap` returns candidates within the tolerance sorted by kind (endpoint, centre, midpoint, intersection,
   perpendicular, tangent, on curve, alignments) and then by distance, at most 64. Perpendicular and tangent hints need
   the `from` point.
+- `trim_preview(entity, at)` (T-37) gives the polyline of the part `trim` would remove (hover preview of the app).
 - Limits: chains of at most 1000 curves, patterns of at most 1000 copies, the entity and constraint limits of the
   sketch (checked before the first change).
 - Not supported: ellipses and splines in trim, extend, offset, fillet and intersections (they are copied by mirror and
@@ -178,5 +180,8 @@ let profiles = sketch.profiles(&ProfileOptions::default())?;      // outer loop 
   tangent points are offered as separate candidates only when both lie within the tolerance.
 - Offset refuses an inward distance that collapses or inverts a line or arc.
 - Fillets at both ends of one line are checked one at a time and can overlap.
-- Grid snapping and projecting edges of existing bodies into the sketch (AC-3.7) are UI and model work; the sketch
-  crate only offers snapping to its own geometry.
+- Grid snapping (T-37: `app/sketching/snap.rs`, with quadrants, body corners and edges and the switches of the sources) and
+  the projection of body edges (`rebuild/exec/project.rs` of the model, `add_projected` here) are app and model work; the
+  sketch crate offers snapping to its own geometry (projected curves are part of it once added). Trim, extend and the
+  other operations see projected curves only if they were added to the sketch the operation runs on; the app runs them on
+  the stored sketch, so projected curves are no cutters or boundaries yet.

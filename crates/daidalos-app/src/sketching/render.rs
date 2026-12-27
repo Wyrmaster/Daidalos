@@ -83,17 +83,33 @@ pub fn loop_points(loop_: &ProfileLoop) -> Vec<Pt> {
   points
 }
 
-/// One translucent fill per profile (an outer loop with its holes; the even-odd rule makes the holes).
-pub fn profile_fills(profiles: &[Profile], frame: SketchFrame) -> Vec<OverlayItem> {
+/// One translucent fill per profile (an outer loop with its holes; the even-odd rule makes the holes). The selected
+/// profiles (by id) and the hovered one are drawn stronger.
+pub fn profile_fills(
+  profiles: &[Profile],
+  frame: SketchFrame,
+  selected: &[u64],
+  hover: Option<u64>,
+) -> Vec<OverlayItem> {
   profiles
     .iter()
-    .map(|profile| OverlayItem::Fill {
-      frame,
-      rings: std::iter::once(&profile.outer)
-        .chain(&profile.holes)
-        .map(loop_points)
-        .collect(),
-      stroke: Stroke::Normal,
+    .map(|profile| {
+      let id = profile.id.value();
+      let stroke = if selected.contains(&id) {
+        Stroke::Selected
+      } else if hover == Some(id) {
+        Stroke::Hover
+      } else {
+        Stroke::Normal
+      };
+      OverlayItem::Fill {
+        frame,
+        rings: std::iter::once(&profile.outer)
+          .chain(&profile.holes)
+          .map(loop_points)
+          .collect(),
+        stroke,
+      }
     })
     .collect()
 }
@@ -170,7 +186,7 @@ mod tests {
   fn a_profile_with_a_hole_is_one_fill_with_two_rings() {
     let sketch = square_with_hole();
     let profiles = sketch.profiles(&ProfileOptions::default()).unwrap();
-    let fills = profile_fills(&profiles, frame());
+    let fills = profile_fills(&profiles, frame(), &[], None);
     assert_eq!(fills.len(), 2, "the ring and the disk inside");
     let ring = fills
       .iter()

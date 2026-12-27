@@ -29,10 +29,16 @@ pub enum SelectionItem {
     body: BodyId,
     index: u32,
   },
-  /// Placeholder for T-35: an element of a sketch (ids are the sketch step and the element in it).
+  /// An element of a sketch (ids are the sketch step and the element in it).
   SketchElement {
     sketch: u64,
     element: u64,
+  },
+  /// A closed region of a sketch that a feature can use (T-37, AC-3.9): the sketch step and the profile id the profile
+  /// finder gave it (`ProfileId::value`, the same one `ProfileRef` stores).
+  Profile {
+    sketch: u64,
+    profile: u64,
   },
 }
 
@@ -44,6 +50,7 @@ pub enum ItemKind {
   Edge,
   Vertex,
   SketchElement,
+  Profile,
 }
 
 impl SelectionItem {
@@ -54,14 +61,15 @@ impl SelectionItem {
       Self::Edge { .. } => ItemKind::Edge,
       Self::Vertex { .. } => ItemKind::Vertex,
       Self::SketchElement { .. } => ItemKind::SketchElement,
+      Self::Profile { .. } => ItemKind::Profile,
     }
   }
 
-  /// The body the item belongs to (none for a sketch element).
+  /// The body the item belongs to (none for a sketch element or a profile).
   pub fn body(&self) -> Option<BodyId> {
     match self {
       Self::Body(body) | Self::Face { body, .. } | Self::Edge { body, .. } | Self::Vertex { body, .. } => Some(*body),
-      Self::SketchElement { .. } => None,
+      Self::SketchElement { .. } | Self::Profile { .. } => None,
     }
   }
 }
@@ -99,10 +107,19 @@ pub enum PickFilter {
   Vertices,
   /// Any hit selects the whole body.
   Bodies,
+  /// The closed regions of the finished sketches (a click inside one selects that profile).
+  Profiles,
 }
 
 impl PickFilter {
-  pub const ALL: [Self; 5] = [Self::Smart, Self::Faces, Self::Edges, Self::Vertices, Self::Bodies];
+  pub const ALL: [Self; 6] = [
+    Self::Smart,
+    Self::Faces,
+    Self::Edges,
+    Self::Vertices,
+    Self::Bodies,
+    Self::Profiles,
+  ];
 
   pub fn as_str(self) -> &'static str {
     match self {
@@ -111,6 +128,7 @@ impl PickFilter {
       Self::Edges => "edges",
       Self::Vertices => "vertices",
       Self::Bodies => "bodies",
+      Self::Profiles => "profiles",
     }
   }
 
@@ -125,6 +143,7 @@ impl PickFilter {
       Self::Edges => "Edges",
       Self::Vertices => "Vertices",
       Self::Bodies => "Bodies",
+      Self::Profiles => "Profiles",
     }
   }
 }

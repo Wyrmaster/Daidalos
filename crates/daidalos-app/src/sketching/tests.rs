@@ -911,16 +911,17 @@ fn the_layer_shows_finished_sketches_unless_hidden_or_being_edited() {
   mode.click((14.0, 10.0));
   mode.action("finish");
   mode.wait_idle();
+  let marks = super::layer::ProfileMarks::default();
   let snapshot = mode.session.snapshot();
   let model = snapshot.model.clone().unwrap();
-  let items = super::layer::sketch_layer(&snapshot.document, &model, &snapshot.view, None);
+  let items = super::layer::sketch_layer(&snapshot.document, &model, &snapshot.view, None, &marks);
   assert_eq!(items.len(), 1);
-  assert!(super::layer::sketch_layer(&snapshot.document, &model, &snapshot.view, Some(mode.step())).is_empty());
+  assert!(super::layer::sketch_layer(&snapshot.document, &model, &snapshot.view, Some(mode.step()), &marks).is_empty());
   mode
     .session
     .set_visible(&crate::session::RowKey::Step(mode.step()), false);
   let hidden = mode.session.snapshot();
-  assert!(super::layer::sketch_layer(&hidden.document, &model, &hidden.view, None).is_empty());
+  assert!(super::layer::sketch_layer(&hidden.document, &model, &hidden.view, None, &marks).is_empty());
 }
 
 // ----- sketches on faces (AC-3.1) -----
@@ -930,7 +931,7 @@ use crate::viewport::demo::build_demo_with_engine;
 use crate::viewport::selection::SelectionItem;
 
 /// A session with the built block demo (a plate with its body) and a host on it.
-fn plate_mode() -> (Mode, daidalos_model::document::BodyId) {
+pub(super) fn plate_mode() -> (Mode, daidalos_model::document::BodyId) {
   let (model, engine) = build_demo_with_engine("block").unwrap();
   let session = Session::new();
   session.load_built(engine, model);

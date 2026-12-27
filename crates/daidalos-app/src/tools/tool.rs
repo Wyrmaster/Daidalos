@@ -8,7 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use daidalos_model::document::{BodyId, Document, FaceRef, StepId};
+use daidalos_model::document::{BodyId, Document, EdgeRef, FaceRef, StepId};
 use daidalos_model::rebuild::Model;
 
 use super::command::Command;
@@ -17,6 +17,7 @@ use super::overlay::{OverlayItem, SketchFrame};
 use crate::forms::preview::PreviewBackend;
 use crate::forms::session::FormSession;
 use crate::viewport::controls::ViewportMode;
+use crate::viewport::geometry::BodyGeometry;
 use crate::viewport::selection::{PickFilter, SelectionItem};
 
 /// Where a tool is in its life.
@@ -92,6 +93,8 @@ pub struct PopoverGroup {
   pub buttons: Vec<PaletteButton>,
   /// How many buttons are in a row of the popover.
   pub columns: u32,
+  /// The popover stays open after a button (toggles that are set together, like the snap sources).
+  pub keep_open: bool,
 }
 
 impl Palette {
@@ -118,7 +121,9 @@ impl Palette {
     self
       .buttons()
       .find(|button| {
-        button.kind == ButtonKind::Toggle(true) && !matches!(button.action.as_str(), "grid" | "construction" | "glyphs")
+        button.kind == ButtonKind::Toggle(true)
+          && !matches!(button.action.as_str(), "grid" | "construction" | "glyphs")
+          && !button.action.starts_with("snap-")
       })
       .map(|button| button.action.clone())
   }
@@ -181,6 +186,20 @@ pub trait ToolHost {
   /// The part of a sketch plane the viewport shows, as (u min, v min, u max, v max); `None` when the camera does not see
   /// the plane (looking along it).
   fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)>;
+  /// The geometry (corners and edge pieces) of the bodies on screen, for snapping to them in a sketch (T-37).
+  fn visible_geometry(&self) -> Vec<(BodyId, Arc<BodyGeometry>)> {
+    Vec::new()
+  }
+  /// The face, edge or corner of a body under a pixel, picked with `filter` whatever the viewport mode is (a sketch tool
+  /// owns the left button but may still pick body geometry, T-37).
+  fn pick_item(&self, _at: glam::Vec2, _filter: PickFilter) -> Option<SelectionItem> {
+    None
+  }
+  /// The edges a pick stands for in a projection into the sketch step `sketch`: an edge itself, the edges around a face,
+  /// referenced as of the step before the sketch; the message says why not (a corner, a body, a stale pick).
+  fn projection_edges(&self, _item: &SelectionItem, _sketch: StepId) -> Result<Vec<EdgeRef>, String> {
+    Err("Nothing can be projected here.".to_string())
+  }
 }
 
 /// A tool: a state machine that reacts to events and the clock and changes the document through commands.
@@ -476,6 +495,11 @@ pub mod fake {
     pub pixel_size: f32,
     /// How points of space become pixels; by default x times 10 and y times -10 (the view of the XY plane, y up).
     pub projection: Option<fn(glam::Vec3) -> glam::Vec2>,
+    /// The bodies the host shows (their corners and edges snap in a sketch).
+    pub bodies: Vec<(BodyId, Arc<BodyGeometry>)>,
+    /// What a pick at any pixel finds, and the edges a projection of it gives.
+    pub pick: Option<SelectionItem>,
+    pub projected_edges: Result<Vec<EdgeRef>, String>,
   }
 
   impl FakeHost {
@@ -497,6 +521,9 @@ pub mod fake {
         looked_at: Vec::new(),
         pixel_size: 0.1,
         projection: None,
+        bodies: Vec::new(),
+        pick: None,
+        projected_edges: Err("no projection".into()),
       }
     }
   }
@@ -591,6 +618,18 @@ pub mod fake {
 
     fn visible_bounds(&self, _: &SketchFrame) -> Option<(f64, f64, f64, f64)> {
       Some((-100.0, -100.0, 100.0, 100.0))
+    }
+
+    fn visible_geometry(&self) -> Vec<(BodyId, Arc<BodyGeometry>)> {
+      self.bodies.clone()
+    }
+
+    fn pick_item(&self, _: glam::Vec2, _: PickFilter) -> Option<SelectionItem> {
+      self.pick
+    }
+
+    fn projection_edges(&self, _: &SelectionItem, _: StepId) -> Result<Vec<EdgeRef>, String> {
+      self.projected_edges.clone()
     }
 
     fn preview_backend(&self) -> Rc<dyn PreviewBackend> {

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use daidalos_kernel::{Axis, Kernel, Plane, Shape};
-use daidalos_sketch::{Profile, Sketch};
+use daidalos_sketch::{EntityId, Profile, ProjectedCurve, Sketch};
 
 use super::meshes::{MeshProblem, MeshSet};
 use crate::document::{BodyId, Document, EdgeRef, FaceRef, MAX_ERROR_MESSAGE_CHARS, Operation, StepId, StepState};
@@ -65,15 +65,29 @@ pub struct RebuildStats {
   pub reused: usize,
 }
 
+/// The curves one projected edge of a sketch step became in the plane of the sketch.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Projection {
+  /// The position of the edge in `SketchStep::projected_edges`.
+  pub source: usize,
+  /// The curves, in plane coordinates (a polyline is several lines).
+  pub curves: Vec<ProjectedCurve>,
+  /// The entities of these curves in `SketchOutput::sketch`, one per curve.
+  pub entities: Vec<EntityId>,
+}
+
 /// A solved sketch with its profiles, in the plane it lies on.
 #[derive(Debug)]
 pub struct SketchOutput {
   /// The plane of the sketch.
   pub plane: Plane,
-  /// The solved sketch.
+  /// The solved sketch, with the projected curves added behind the sketch's own entities (see `Sketch::add_projected`):
+  /// profiles and the sketch entities of later steps count them.
   pub sketch: Sketch,
   /// Its profiles.
   pub profiles: Vec<Profile>,
+  /// The projected edges (the stored data of the sketch has none of them: they follow the bodies).
+  pub projections: Vec<Projection>,
 }
 
 /// What a step leaves besides bodies.
@@ -165,6 +179,18 @@ impl Model {
       .map(|report| report.id)
   }
 
+  /// The last built step that comes before `step` in the timeline: the step whose result a reference for `step` points
+  /// into (a step cannot refer to itself or to later ones). `None` when nothing before it was built.
+  pub fn step_before(&self, step: StepId) -> Option<StepId> {
+    self
+      .reports
+      .iter()
+      .take_while(|report| report.id != step)
+      .filter(|report| report.status == StepStatus::Built)
+      .map(|report| report.id)
+      .last()
+  }
+
   /// A reference to face `index` (the kernel's index, as the viewport selects it) of a solid body of this model, for a
   /// step that takes a face. Takes the kernel lock. Fails with `UnknownBody` for a body that is not a solid of the
   /// model and with `Missing` for an index that does not exist (a stale selection after a rebuild).
@@ -175,6 +201,11 @@ impl Model {
   /// The solved sketch (plane, geometry, profiles) of a sketch step that was built, for drawing and editing it.
   pub fn sketch_output(&self, step: StepId) -> Option<&Arc<SketchOutput>> {
     self.sketches.get(&step)
+  }
+
+  /// Every solved sketch of the model with its step (for picking profiles in the viewport).
+  pub fn sketch_outputs(&self) -> impl Iterator<Item = (StepId, &Arc<SketchOutput>)> {
+    self.sketches.iter().map(|(step, output)| (*step, output))
   }
 
   /// The plane a step stands for when it was built: a construction plane, or the plane a sketch lies on.
@@ -192,6 +223,21 @@ impl Model {
   pub fn face_plane(&self, body: BodyId, index: usize) -> Option<Plane> {
     let shape = self.bodies.get(&body)?;
     Kernel::lock().face_plane(shape, index).ok()
+  }
+
+  /// The indices of the edges that border face `face` of a solid body (for projecting a face into a sketch). `None` for
+  /// a body that is not a solid of the model. Takes the kernel lock.
+  pub fn face_edges(&self, body: BodyId, face: usize) -> Option<Vec<usize>> {
+    let shape = self.bodies.get(&body)?;
+    let map = Kernel::lock().edge_face_map(shape).ok()?;
+    Some(
+      map
+        .iter()
+        .enumerate()
+        .filter(|(_, faces)| faces.contains(&face))
+        .map(|(edge, _)| edge)
+        .collect(),
+    )
   }
 
   /// A reference to edge `index` of a solid body; see [`Model::face_ref_for`].

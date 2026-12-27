@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use daidalos_model::document::{DimensionBinding, Document, Expression, PlaneRef, SketchStep, StepId, StepKind};
+use daidalos_model::document::{
+  DimensionBinding, Document, EdgeRef, Expression, PlaneRef, SketchStep, StepId, StepKind,
+};
 use daidalos_sketch::{Constraint, Sketch, SketchData};
 
 use super::dimension::plan::expr_kind;
@@ -66,6 +68,51 @@ pub fn set_sketch(
       sketch.bindings = bindings;
     }
   })?)
+}
+
+/// Adds edges of bodies to the edges a sketch step projects; an edge that is projected already (same step, key and body) is
+/// not added twice. Fails when there is nothing new.
+pub fn add_projected_edges(document: &mut Document, step: StepId, edges: Vec<EdgeRef>) -> EditResult<()> {
+  let known = projected_edges_of(document, step)?;
+  let fresh: Vec<EdgeRef> = edges
+    .into_iter()
+    .filter(|edge| {
+      !known
+        .iter()
+        .any(|old| (old.step, &old.key, old.body) == (edge.step, &edge.key, edge.body))
+    })
+    .collect();
+  if fresh.is_empty() {
+    return Err(EditError("That is projected already.".into()));
+  }
+  Ok(document.edit_step(step, |found| {
+    if let StepKind::Sketch(sketch) = &mut found.kind {
+      sketch.projected_edges.extend(fresh);
+    }
+  })?)
+}
+
+/// Takes the `index`th projected edge out of a sketch step; `key` is the key it had when it was chosen, so a position that
+/// means another edge now (the list changed between a rebuild and the click) removes nothing.
+pub fn remove_projected_edge(document: &mut Document, step: StepId, index: usize, key: &str) -> EditResult<()> {
+  if projected_edges_of(document, step)?
+    .get(index)
+    .is_none_or(|edge| edge.key != key)
+  {
+    return Err(EditError("That projection no longer exists.".into()));
+  }
+  Ok(document.edit_step(step, |found| {
+    if let StepKind::Sketch(sketch) = &mut found.kind {
+      sketch.projected_edges.remove(index);
+    }
+  })?)
+}
+
+fn projected_edges_of(document: &Document, step: StepId) -> EditResult<Vec<EdgeRef>> {
+  match document.step(step).map(|found| &found.kind) {
+    Some(StepKind::Sketch(sketch)) => Ok(sketch.projected_edges.clone()),
+    _ => Err(EditError("The sketch no longer exists.".into())),
+  }
 }
 
 /// The expressions of the dimensions of a sketch step: constraint index to text.

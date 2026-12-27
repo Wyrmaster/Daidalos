@@ -221,7 +221,7 @@ fn kinds_for(filter: PickFilter) -> &'static [HitKind] {
     PickFilter::Faces => &[HitKind::Face],
     PickFilter::Edges => &[HitKind::Edge],
     PickFilter::Vertices => &[HitKind::Vertex],
-    PickFilter::Bodies => &[],
+    PickFilter::Bodies | PickFilter::Profiles => &[],
   }
 }
 

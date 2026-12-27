@@ -18,7 +18,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `shortcuts.rs` | Keyboard shortcuts window (`gtk::ShortcutsWindow`; `adw::ShortcutsDialog` needs libadwaita 1.8), accelerators read from the actions |
 | `smoke.rs` | Smoke mode: drives the window and prints a report (async sequence on the main loop) |
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
-| `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below); T-36: `constrain/` (constraint tools), `dimension/` (dimension tool, layout, flow), `glyphs.rs`, `status.rs` (colours, status line), `drag.rs`, `modes.rs` (the parts of `Work` for them), see Constraints below |
+| `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below); T-36: `constrain/` (constraint tools), `dimension/` (dimension tool, layout, flow), `glyphs.rs`, `status.rs` (colours, status line), `drag.rs`, `modes.rs` (the parts of `Work` for them), see Constraints below; T-37: `edit/` (trim, extend, offset, mirror, patterns, fillet, chamfer, project), `reference.rs` (projected curves and body lines), `profile.rs` (profile under a point), snap sources in `snap.rs`, see Snapping and edit tools below |
 | `session/` | The document being edited (T-32), see below: `mod.rs` (`Session`, `Change`), `edit.rs` (rename/delete rules), `view.rs` (`ViewState`, `RowKey`, `Group`), `drive.rs` (GTK glue) |
 | `browser/` | The browser panel (T-32): `rows.rs` (pure rows and badges), `mod.rs` (list view, selection sync, renaming), `row_widget.rs`, `actions.rs` (context menu, F2/Delete, delete dialog) |
 | `properties/` | The properties panel (T-32): `data.rs` (pure descriptions), `mod.rs` (widgets, kernel numbers off the UI thread, cache per shape) |
@@ -28,6 +28,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `forms/` | Feature dialogs (T-34): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows), `extrude.rs` (the first dialog) |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
+| `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema |
 
@@ -300,7 +301,7 @@ intended one)
 (rectangle, circle hole, line), checks the two profiles after the rebuild, finishes, extrudes the ring with the Extrude
 dialog (volume 5 * (30 * 20 - pi * 25)) and writes `sketch-mode-{dark,light}.png`.
 
-**Limits.** No trim/extend/offset/mirror/projection (T-37); ellipses and
+**Limits.** Ellipses and
 splines are drawn but do not make profiles; no tangent arcs; the camera keeps its distance when
 the view turns to the plane (its target moves onto the plane, so the pixel size for snapping and the grid is that of the
 plane in a view along the normal; in a perspective view that is off the normal it is approximate); a sketch whose plane
@@ -387,6 +388,73 @@ puts labels at default places); no reference (driven) dimensions; the inline ent
 only through a file or an edit of the document; dimensions and glyphs of sketches that are not being edited are not drawn; a parameter
 that changes while the sketch is open moves the working sketch on the next event or tick, but the stored step keeps the old
 numbers until the next store (the rebuild applies the expressions anyway).
+
+## Snapping, projection, edit tools and profile picking (T-37, `src/sketching/`)
+
+**Snapping** (`snap.rs`, AC-3.7). The sources and their priority (the pointer takes the best rank within the snap
+distance of 10 px, the nearer one of two of the same rank): 0 endpoint and centre of the sketch (shares the point), 1 midpoint
+of a line (`Midpoint`), 2 quadrant of a circle or arc at 0/90/180/270 degrees on the arc (`Coincident` with the curve), 3
+intersection (a `Coincident` with each curve), 4 perpendicular or tangent foot from the start of what is drawn, 5 corner of a
+body seen in the sketch plane, 6 edge of a body seen in the plane, 7 on a curve, 8 horizontal/vertical alignment with a point
+(a dashed guide line), 9 the grid. Body corners and edges and projected geometry bind nothing (position only: the sketch cannot
+constrain geometry that follows a body); an intersection of an own and a projected curve binds to the own one. The marker
+is a ring with the name of the source (`Endpoint`, `Quadrant`, `Projected point`, `Body edge`, ...). The popover of the palette
+(the "snap" button, stays open) switches every source (`SnapSources`, `SOURCES`; the grid has its own button); **Alt** held while
+the pointer moves switches all snapping off (`Ctx::snap`). Projected curves are added to a copy of the sketch for the snap
+query (`with_projected`), the bodies' corners and edges come from `ToolHost::visible_geometry` seen in the plane
+(`reference::body_lines`, rebuilt when a body's geometry changes).
+
+**Projection** (`edit/project.rs`, AC-3.7). The Project button (key J, bar next to Grid) lets a click pick a face or an edge of a
+body in the viewport while the sketch owns the left button (`ToolHost::pick_item`, filter Smart; the dimmed model stays pickable) and
+the hover highlights what a click takes. A face stands for its boundary edges; a corner cannot be projected (there is no vertex
+reference). One command, `Sketch: Project`, appends the `EdgeRef`s to `SketchStep::projected_edges` (references as of the step
+before the sketch, `ToolHost::projection_edges`); the same edge twice is refused. The model turns them into curves on every
+rebuild (see the model README); the tool takes them from the model's newest `SketchOutput` (`Work::sync_references`, so they
+appear when the rebuild is done and follow parameter changes) and draws them violet and dash-dot (`Stroke::Projected`).
+They are real geometry: profiles count them (an extruded profile of projected edges works, tested), they snap, and they
+cannot be moved or constrained. A click on one in select mode selects the projection (hover lights it), Delete removes it from
+the step (`Sketch: Remove projection`). A projected edge that disappears fails the sketch step on the timeline with the message
+and a toast. Limits: trim, extend and the other operations ignore projected curves as cutters; no vertices.
+
+**Edit tools** (`edit/`, AC-3.8). Each is a `Drawing` (hint, preview, Escape steps back, one undo step through
+`Work::drive`, labelled `Sketch: Trim`, ...), in the Modify popover (key in brackets): **Trim** (T; click the part between the cuts of
+other curves, the part is previewed red; circles need two cuts), **Extend** (W; click near the end, it runs to the next curve it meets,
+"there is nothing to extend it to" otherwise; the result is previewed), **Offset** (O; click a curve and the connected chain is taken,
+the distance is that of the pointer or a typed expression, both sides are previewed, the chosen one strongly; `C` switches the
+parallel and distance constraints), **Mirror** (I; select entities first or click them, Enter, click the line; `C` switches the
+symmetric and equal constraints), **Rectangular** and **Circular Pattern** (click the entities, Enter, a circular one then the
+centre), **Fillet** (F) and **Chamfer** (click the corner of two lines or pick the two lines, move the pointer or type the radius or
+distance, click or Enter, preview; `C` switches the tangent constraints of a fillet). The patterns open a form in the
+properties panel (`edit/pattern.rs`, a `StepEditor` of the sketch step with the fields count/spacing, count/angle and a switch;
+`FormSession` with the `OverlayOnly` preview backend, so the live preview is the curves the tool draws; OK is one undo step
+`Sketch: Rectangular Pattern`, Cancel/Esc leaves the sketch as it was, an undo while the panel is open closes the sketch tool
+like any dialog). The operations are the sketch crate's (see its README) and keep entity and constraint ids (ids are never
+reused), so `SketchStep::bindings` (by constraint index) keep their dimensions: a constraint an operation had to drop (a length on a
+trimmed line) is listed in a toast ("Removed constraints: Length 20 mm (Line 3).") and its binding goes with it. Typed values are
+expressions of the model language like everywhere else. Not done: Delete/Move/Rotate/Scale of the selection as operations and
+Move/Copy by dragging (the existing drag moves geometry live).
+
+**Profile picking** (AC-3.9). In sketch mode a click inside a shaded region selects that profile (`Work::profile_selected`, Ctrl adds or
+removes, a click outside clears), the hovered one lights up; a ring is one profile (outer loop minus its holes) and an island in a hole
+another (`sketching/profile.rs`, the smallest region that contains the point). They are mirrored into the viewport selection as
+`SelectionItem::Profile { sketch, profile }` (the profile id of the rebuild, projected curves included) and stay selected when
+the sketch is finished. Outside sketch mode the pick filter **Profiles** (viewport filter menu; the Select toggle of a profile field
+sets it) lets a click pick the profile of a visible finished sketch (`viewport/profile_pick.rs`: the ray meets the planes of the
+visible sketches, `Viewport::set_pickable_sketches` is kept by the tool layer, which also shades the regions faintly and lights the
+hovered and selected ones, `sketching/layer.rs`). The Extrude dialog's profile field captures such picks (Ctrl for several,
+`forms/capture.rs`) and takes profiles that are selected when it opens (`FeatureTool::activate`).
+
+**Smoke.** `smoke_edit.rs` draws a rectangle, a line across it and a circle (grid off), trims, offsets, mirrors, patterns (through the
+panel and its OK button), fillets and extends them by events at projected pixels, checks each result and undo label, finishes the
+sketch, picks two profiles with the Profiles filter (the second with Ctrl), extrudes them with the dialog (volume = area x 5 mm),
+starts a sketch on the top face of the new body, projects the face (8 edges, 4 profiles after the rebuild) and writes
+`edit-{trim,offset,pattern,profiles,project}-{dark,light}.png`. The whole smoke run takes about 75 seconds now (watchdog 150 s, `timeout 170`; `tests/smoke.rs` allows 160 s).
+
+**Notes on T-37.** The snap switches are kept while the application runs (the next sketch starts with them as they were) and are not saved in the settings. The snapping uses the sketch itself (not copied) and, with projected curves, a merged copy that is kept until the sketch changes. Previews of extend, offset, mirror, fillet and chamfer are kept per pointer pixel, sketch revision and tool state (`PreviewCache`). Offset refuses a typed negative distance (the side is the one the pointer is on). Fillet/chamfer say "These lines do not meet at a corner." when the second line is picked. Removing a projection checks the edge's key as well as its position. Profile hover and picking ignore occlusion by bodies (the ray meets the sketch planes); the loop polygons of profiles are computed per pick (cheap for sketches of this size, not cached).
+
+**Limits of T-37.** Trim/extend/offset/mirror/fillet work on lines, arcs and circles only (ellipses and splines are copied by mirror and
+patterns); projected curves are no cutters; a rectangular pattern runs along the sketch's x and y axes; the pattern panel's entries do not
+show a value set from code until focused (GTK); picking body geometry in `Tool` mode costs one id pass per hover step of 2 px.
 
 ## Viewport (`src/viewport/`, T-29 and T-30)
 

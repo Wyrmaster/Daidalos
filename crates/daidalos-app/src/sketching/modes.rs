@@ -20,6 +20,7 @@ use super::drag::Grab;
 use super::geom::Pt;
 use super::glyphs::{GlyphMarks, glyph_items, nearest as nearest_glyph};
 use super::pick::{nearest, nearest_of};
+use super::profile::profile_at;
 use super::status::{offenders, status_line};
 use super::work::SNAP_PIXELS;
 use super::work::{Picking, Work};
@@ -312,8 +313,15 @@ impl Work {
     self.pressed = None;
     if let Some(entity) = nearest(&self.sketch, p, self.tolerance) {
       self.selected_constraints.clear();
+      self.lit_projection = None;
+      if !toggle {
+        self.profile_selected.clear();
+      }
       self.click_select(p, toggle, host);
       self.pressed = Some((p, Some(entity)));
+      return;
+    }
+    if self.select_projection(p, &host.document()) {
       return;
     }
     match self.constraint_at(&*host) {
@@ -324,9 +332,38 @@ impl Work {
       }
       None => {
         self.selected_constraints.clear();
-        self.click_select(p, toggle, host);
+        self.select_profile_or_clear(p, toggle, host);
       }
     }
+  }
+
+  /// The profile (closed region) the point is in; the ring is one profile, an island in its hole another.
+  pub fn profile_hit(&self, p: Pt) -> Option<u64> {
+    profile_at(&self.profiles, p).map(|profile| profile.id.value())
+  }
+
+  /// A click on empty space: inside a shaded region it selects that profile (Ctrl toggles, so several can be taken for a
+  /// feature that accepts them), outside it clears the selection.
+  fn select_profile_or_clear(&mut self, p: Pt, toggle: bool, host: &mut dyn ToolHost) {
+    let Some(id) = self.profile_hit(p) else {
+      if !toggle {
+        self.profile_selected.clear();
+      }
+      return self.click_select(p, toggle, host);
+    };
+    if !toggle {
+      self.selected.clear();
+    }
+    match self.profile_selected.iter().position(|known| *known == id) {
+      Some(index) if toggle => {
+        self.profile_selected.remove(index);
+      }
+      Some(_) => self.profile_selected = vec![id],
+      None if toggle => self.profile_selected.push(id),
+      None => self.profile_selected = vec![id],
+    }
+    self.touch_view();
+    self.mirror_selection(host);
   }
 
   /// Hover with no tool active (and while a constraint or dimension tool picks): the entity or constraint under the pointer.
@@ -337,6 +374,18 @@ impl Work {
     } else {
       None
     };
+    if hover.is_none() && constraint.is_none() {
+      self.hover_projection(p);
+    }
+    let region = if hover.is_none() && constraint.is_none() {
+      self.profile_hit(p)
+    } else {
+      None
+    };
+    if region != self.profile_hover {
+      self.profile_hover = region;
+      self.touch_view();
+    }
     if (hover, constraint) != (self.hover, self.hover_constraint) {
       self.hover = hover;
       self.hover_constraint = constraint;
