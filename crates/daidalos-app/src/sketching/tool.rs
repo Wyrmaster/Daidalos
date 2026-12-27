@@ -10,12 +10,14 @@ use daidalos_model::document::{OriginPlane, PlaneRef, StepId, StepKind};
 use daidalos_model::rebuild::StepStatus;
 
 use super::commit::{add_sketch, load};
+use super::constrain::kind::ConstraintTool;
+use super::dimension::plan::DimTool;
 use super::draw::{Input, buttons};
 use super::work::Work;
 use crate::tools::command::Command;
 use crate::tools::event::{PointerPhase, ToolEvent, ToolKey};
 use crate::tools::overlay::{OverlayItem, SketchFrame};
-use crate::tools::tool::{ButtonKind, Palette, PaletteButton, Tool, ToolHost, ToolState};
+use crate::tools::tool::{ButtonKind, Palette, PaletteButton, PopoverGroup, Tool, ToolHost, ToolState, ToolStatus};
 use crate::viewport::controls::ViewportMode;
 use crate::viewport::selection::{PickFilter, SelectionItem};
 
@@ -191,6 +193,7 @@ impl SketchTool {
     };
     let mut work = Work::new(step, frame, sketch, seen);
     work.scale(f64::from(host.pixel_size()));
+    work.adopt_bindings(&document);
     host.set_selection(Vec::new());
     host.look_at_plane(&frame);
     self.work = Some(work);
@@ -254,26 +257,48 @@ impl SketchTool {
     work.no_inference = modifiers.alt;
     match (phase, button) {
       (PointerPhase::Move, _) => {
-        if work.drawing.is_some() {
-          work.drive(Input::Move(p), host);
-        } else {
-          work.hover = super::pick::nearest(&work.sketch, p, work.tolerance);
-        }
+        Self::moved(work, p, *dragged, host);
         false
       }
       (PointerPhase::Press, 1) => Self::press(work, (p, *clicks, modifiers.ctrl), host),
       (PointerPhase::Release, 1) => {
+        if work.end_drag(host) {
+          return true;
+        }
         let finish_drag = std::mem::take(&mut work.armed) && *dragged;
         finish_drag && work.drive(Input::Click(p), host)
       }
-      (PointerPhase::Release, 3) if !dragged => work.drive(Input::Finish, host),
+      (PointerPhase::Release, 3) if !dragged => Self::right_click(work, host),
       _ => false,
     }
   }
 
+  /// The pointer moved: a drawing follows it, a constraint or dimension tool hovers, a drag with the button down pulls
+  /// geometry, else the thing under the pointer is highlighted.
+  fn moved(work: &mut Work, p: super::geom::Pt, dragged: bool, host: &mut dyn ToolHost) {
+    if work.drawing.is_some() {
+      work.drive(Input::Move(p), host);
+    } else if work.constrain.is_some() || work.dimension.is_some() {
+      work.tool_move(p, host);
+    } else if !(dragged && work.drag_to(p)) {
+      work.hover_at(p, host);
+    }
+  }
+
+  fn right_click(work: &mut Work, host: &mut dyn ToolHost) -> bool {
+    if work.drawing.is_some() {
+      return work.drive(Input::Finish, host);
+    }
+    let had = work.has_tool();
+    work.leave_modes();
+    had
+  }
+
   fn press(work: &mut Work, (p, clicks, ctrl): (super::geom::Pt, u32, bool), host: &mut dyn ToolHost) -> bool {
     if work.drawing.is_none() {
-      work.click_select(p, ctrl, host);
+      if !work.tool_click(p, host) {
+        work.press_select((p, clicks, ctrl), host);
+      }
       return true;
     }
     if clicks >= 2 {
@@ -286,18 +311,48 @@ impl SketchTool {
   }
 
   fn key(&mut self, key: ToolKey, host: &mut dyn ToolHost) -> bool {
+    let document = host.document();
     let Some(work) = self.work.as_mut() else {
       return false;
     };
     match key {
-      ToolKey::Escape => Self::escape(work, host),
-      ToolKey::Enter => work.drive(Input::Accept, host),
+      ToolKey::Escape => Self::escape(work, &document, host),
+      ToolKey::Enter => Self::enter_key(work, &document, host),
       ToolKey::Delete => work.delete_selected(host),
-      other => work.drive(Input::Key(other), host) || Self::shortcut(work, other),
+      other => {
+        work.dimension_key(other, &document, host) == Some(true)
+          || work.drive(Input::Key(other), host)
+          || Self::shortcut(work, other, host)
+      }
     }
   }
 
-  fn escape(work: &mut Work, host: &mut dyn ToolHost) -> bool {
+  fn enter_key(work: &mut Work, document: &daidalos_model::document::Document, host: &mut dyn ToolHost) -> bool {
+    if let Some(used) = work.dimension_key(ToolKey::Enter, document, host) {
+      return used;
+    }
+    if work.constrain.take().is_some() {
+      return true;
+    }
+    work.edit_selected_dimension() || work.drive(Input::Accept, host)
+  }
+
+  fn escape(work: &mut Work, document: &daidalos_model::document::Document, host: &mut dyn ToolHost) -> bool {
+    if work.cancel_drag() {
+      return true;
+    }
+    if let Some(used) = work.dimension_key(ToolKey::Escape, document, host) {
+      return used;
+    }
+    if let Some(picking) = work.constrain.as_mut() {
+      if picking.picked.is_empty() {
+        work.constrain = None;
+      } else {
+        picking.picked.clear();
+      }
+      work.touch_view();
+      return true;
+    }
     if work.drawing.is_some() {
       if !work.drive(Input::Back, host) {
         work.drawing = None;
@@ -311,20 +366,27 @@ impl SketchTool {
     !std::mem::replace(&mut work.leave_armed, true)
   }
 
-  /// Letters pick the drawing tools; `x` toggles construction geometry.
-  fn shortcut(work: &mut Work, key: ToolKey) -> bool {
+  /// Letters pick the drawing tools; `x` toggles construction geometry, `d` is the dimension tool and Shift with a letter a
+  /// constraint tool.
+  fn shortcut(work: &mut Work, key: ToolKey, host: &mut dyn ToolHost) -> bool {
     let ToolKey::Char(c) = key else {
       return false;
     };
-    let c = c.to_ascii_lowercase();
-    if c == 'x' {
-      work.construction = !work.construction;
+    if let Some(tool) = ConstraintTool::from_key(c) {
+      work.start_constraint(tool, host);
       return true;
     }
-    let Some((_, id)) = SHORTCUTS.iter().find(|(key, _)| *key == c) else {
-      return false;
-    };
-    work.select_drawing(id);
+    let c = c.to_ascii_lowercase();
+    match c {
+      'x' => work.construction = !work.construction,
+      'd' => work.start_dimension(DimTool::Smart),
+      _ => {
+        let Some((_, id)) = SHORTCUTS.iter().find(|(key, _)| *key == c) else {
+          return false;
+        };
+        work.select_drawing(id);
+      }
+    }
     true
   }
 
@@ -347,8 +409,16 @@ impl SketchTool {
         host.look_at_plane(&work.frame);
         true
       }
+      (Some(work), "glyphs") => {
+        work.show_constraints = !work.show_constraints;
+        work.touch_view();
+        true
+      }
+      (Some(work), "status") => work.select_offenders(host),
       (Some(work), id) => {
-        work.select_drawing(id);
+        if !work.start_tool(id, host) {
+          work.select_drawing(id);
+        }
         true
       }
     }
@@ -386,11 +456,13 @@ impl SketchTool {
       return;
     };
     work.scale(f64::from(host.pixel_size()));
-    let synced = work.sync(&host.document());
-    match synced {
+    let document = host.document();
+    match work.sync(&document) {
       Err(()) => self.state = ToolState::Cancelled,
       Ok(true) => work.mirror_selection(host),
-      Ok(false) => {}
+      Ok(false) => {
+        work.follow(&document);
+      }
     }
   }
 }
@@ -408,10 +480,14 @@ impl Tool for SketchTool {
     match &self.work {
       None => "Click a planar face, or choose a plane with the buttons.".into(),
       Some(work) if work.leave_armed => "Press Esc again or Enter to finish the sketch.".into(),
-      Some(work) => work.drawing.as_ref().map_or_else(
-        || "Pick a drawing tool, or click to select; Delete removes. Enter or Esc twice finishes the sketch.".into(),
-        |drawing| drawing.hint(),
-      ),
+      Some(work) if work.notice.is_some() => work.notice.clone().unwrap_or_default(),
+      Some(work) => match &work.drawing {
+        Some(drawing) => drawing.hint(),
+        None => work
+          .constrain_hint()
+          .or_else(|| work.dimension_hint())
+          .unwrap_or_else(|| "Pick a tool, or click to select and drag. Enter finishes the sketch.".into()),
+      },
     }
   }
 
@@ -428,9 +504,9 @@ impl Tool for SketchTool {
   }
 
   fn cursor(&self) -> &'static str {
-    match self.work.as_ref().and_then(|work| work.drawing.as_ref()) {
-      Some(_) => "crosshair",
-      None => "default",
+    match self.work.as_ref() {
+      Some(work) if work.has_tool() => "crosshair",
+      _ => "default",
     }
   }
 
@@ -447,6 +523,11 @@ impl Tool for SketchTool {
     self.work.as_ref().map_or(0, |work| work.backdrop_builds)
   }
 
+  #[cfg(test)]
+  fn layout_builds(&self) -> u32 {
+    self.work.as_ref().map_or(0, |work| work.layout_builds.get())
+  }
+
   fn sketch_frame(&self) -> Option<SketchFrame> {
     self.work.as_ref().map(|work| work.frame)
   }
@@ -455,11 +536,15 @@ impl Tool for SketchTool {
     self.work.as_ref().map(|work| work.step)
   }
 
+  fn status(&self) -> Option<ToolStatus> {
+    self.work.as_ref().and_then(|work| work.status())
+  }
+
   fn palette(&self) -> Option<Palette> {
     let Some(work) = self.work.as_ref() else {
       return Some(self.plane_palette());
     };
-    let active = work.drawing.as_ref().map(|drawing| drawing.id());
+    let active = work.active_id();
     let tools: Vec<PaletteButton> = buttons()
       .map(|(id, _, tip)| icon_button(id, &tool_tip(id, tip), Some(active == Some(id))))
       .collect();
@@ -474,9 +559,18 @@ impl Tool for SketchTool {
       icon_button("construction", "Construction geometry (X)", Some(work.construction)),
       icon_button("grid", "Snap to the grid", Some(work.grid_snap)),
     ]);
+    groups.push(vec![
+      icon_button("dimension", &DimTool::Smart.tip(), Some(active == Some("dimension"))),
+      icon_button(
+        "glyphs",
+        "Show the constraint symbols (View menu: Sketch Constraints)",
+        Some(work.show_constraints),
+      ),
+    ]);
     groups.push(vec![icon_button("look-at", "Look at the sketch plane", None)]);
     Some(Palette {
       groups,
+      popovers: Self::popovers(active),
       finish: Some("Finish Sketch".into()),
     })
   }
@@ -496,6 +590,7 @@ impl Tool for SketchTool {
       return false;
     }
     self.disarm(event);
+    self.forget_notice(event);
     let used = match event {
       ToolEvent::Pointer { .. } => self.pointer(event, host),
       ToolEvent::Key { key, modifiers } if !(modifiers.ctrl || modifiers.alt) => self.key(*key, host),
@@ -531,6 +626,48 @@ impl Tool for SketchTool {
 }
 
 impl SketchTool {
+  /// The constraint tools and the other dimension tools, each in a popover.
+  fn popovers(active: Option<&str>) -> Vec<PopoverGroup> {
+    let constraints = ConstraintTool::ALL
+      .iter()
+      .map(|tool| icon_button(tool.id(), &tool.tip(), Some(active == Some(tool.id()))))
+      .collect();
+    let dimensions = DimTool::ALL[1..]
+      .iter()
+      .map(|tool| icon_button(tool.id(), &tool.tip(), Some(active == Some(tool.id()))))
+      .collect();
+    vec![
+      PopoverGroup {
+        icon: "constraints".into(),
+        tip: "Constraints: select entities first, or press one and pick them".into(),
+        buttons: constraints,
+        columns: 4,
+      },
+      PopoverGroup {
+        icon: "dimensions".into(),
+        tip: "More dimensions: distance, radius, diameter, angle".into(),
+        buttons: dimensions,
+        columns: 4,
+      },
+    ]
+  }
+
+  /// A click or a key ends the explanation of a refusal that the hint showed.
+  fn forget_notice(&mut self, event: &ToolEvent) {
+    let ends = matches!(
+      event,
+      ToolEvent::Key { .. }
+        | ToolEvent::Pointer {
+          phase: PointerPhase::Press,
+          ..
+        }
+    );
+    if let (Some(work), true) = (self.work.as_mut(), ends) {
+      work.notice = None;
+      work.swallow_release = false;
+    }
+  }
+
   /// Anything but Escape or the pointer moving takes back the first Escape that asked to finish.
   fn disarm(&mut self, event: &ToolEvent) {
     let keeps = matches!(
@@ -559,7 +696,11 @@ impl SketchTool {
     if !construction.is_empty() {
       groups.push(construction);
     }
-    Palette { groups, finish: None }
+    Palette {
+      groups,
+      popovers: Vec::new(),
+      finish: None,
+    }
   }
 
   fn construction_buttons(&self) -> Vec<PaletteButton> {

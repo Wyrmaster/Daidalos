@@ -13,6 +13,7 @@ pub mod event;
 pub mod failure;
 pub mod feature;
 pub mod gate;
+pub mod glyph;
 pub mod host;
 pub mod overlay;
 pub mod paint;

@@ -12,6 +12,7 @@ use gtk::gio::prelude::ActionGroupExt;
 
 use crate::forms::extrude::{DISTANCE, PROFILE};
 use crate::forms::field::RefValue;
+use crate::forms::preview::PreviewStatus;
 use crate::session::RowKey;
 use crate::sketching::tool::SketchTool;
 use crate::smoke::{Report, screenshot, sleep};
@@ -28,7 +29,7 @@ thread_local! {
   static MAPPING_ERROR: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
-fn pointer(shell: &Shell, phase: PointerPhase, button: u32, uv: Uv) {
+pub(crate) fn pointer(shell: &Shell, phase: PointerPhase, button: u32, uv: Uv) {
   let Some(frame) = shell.tools.sketch_frame() else {
     return;
   };
@@ -52,23 +53,23 @@ fn pointer(shell: &Shell, phase: PointerPhase, button: u32, uv: Uv) {
   });
 }
 
-fn click(shell: &Shell, uv: Uv) {
+pub(crate) fn click(shell: &Shell, uv: Uv) {
   pointer(shell, PointerPhase::Move, 0, uv);
   pointer(shell, PointerPhase::Press, 1, uv);
   pointer(shell, PointerPhase::Release, 1, uv);
 }
 
-fn action(shell: &Shell, name: &str) {
+pub(crate) fn action(shell: &Shell, name: &str) {
   shell.tools.dispatch(&ToolEvent::Action(name.to_string()));
 }
 
-async fn wait_idle(shell: &Shell) {
+pub(crate) async fn wait_idle(shell: &Shell) {
   wait_for(|| !shell.session.is_rebuilding()).await;
   sleep(100).await;
 }
 
 /// Removes the toasts that earlier parts of the run left, so they are not in the screenshots.
-fn dismiss_toasts(shell: &Shell) {
+pub(crate) fn dismiss_toasts(shell: &Shell) {
   if let Some(toasts) = shell.window.content().and_downcast::<adw::ToastOverlay>() {
     toasts.dismiss_all();
   }
@@ -96,7 +97,8 @@ async fn start(shell: &Shell, report: &Report) -> bool {
     .tools
     .start_boxed(SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }));
   let active = wait_for(|| shell.tools.active_tool() == Some("sketch")).await;
-  sleep(700).await;
+  shell.viewport.settle_camera();
+  sleep(50).await;
   action(shell, "grid");
   report.borrow_mut().check(
     "sketch: New Sketch on the XY plane enters sketch mode with its palette (one undo step)",
@@ -197,8 +199,10 @@ async fn extrude_ring(shell: &Shell, report: &Report, (sketch, ring): (daidalos_
   };
   form.set_refs(PROFILE, vec![RefValue::Profile(ProfileRef { sketch, profile: ring })]);
   form.set_text(DISTANCE, "5 mm");
-  sleep(600).await;
   if let Some(panel) = shell.tools.form_panel() {
+    // The preview is rebuilt after the debounce; OK waits for it.
+    sleep(200).await;
+    wait_for(|| matches!(form.preview_status(), PreviewStatus::Ready) && panel.ok_enabled()).await;
     panel.press_ok();
   }
   wait_for(|| shell.tools.last_end() == Some(("extrude", ToolState::Committed))).await;

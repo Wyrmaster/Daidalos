@@ -6,13 +6,18 @@ use daidalos_sketch::{EntityId, EntityKind, Sketch};
 use super::geom::{Pt, entity_distance};
 
 pub fn nearest(sketch: &Sketch, p: Pt, tolerance: f64) -> Option<EntityId> {
+  nearest_of(sketch, p, tolerance, true)
+}
+
+/// Like `nearest`; `points` says whether points can be found (a tool that needs lines only leaves them out).
+pub fn nearest_of(sketch: &Sketch, p: Pt, tolerance: f64, points: bool) -> Option<EntityId> {
   let mut best: Option<(bool, f64, EntityId)> = None;
   for (id, entity) in sketch.entities() {
+    let is_point = matches!(entity.kind, EntityKind::Point { .. });
     let distance = entity_distance(sketch, id, p);
-    if distance > tolerance {
+    if distance > tolerance || (is_point && !points) {
       continue;
     }
-    let is_point = matches!(entity.kind, EntityKind::Point { .. });
     let better = best.is_none_or(|(was_point, was, _)| match (is_point, was_point) {
       (true, false) => true,
       (false, true) => false,

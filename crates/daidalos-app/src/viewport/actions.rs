@@ -234,6 +234,7 @@ pub fn view_menu() -> gio::Menu {
   menu.append_section(Some("Select"), &select);
   let tools = gio::Menu::new();
   tools.append(Some("_Measure"), Some("win.measure"));
+  tools.append(Some("Sketch C_onstraints"), Some("win.sketch-constraints"));
   menu.append_section(Some("Tools"), &tools);
   let show = gio::Menu::new();
   for toggle in &TOGGLES {

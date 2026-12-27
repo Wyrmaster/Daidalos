@@ -19,7 +19,9 @@ use super::host::AppHost;
 use super::overlay::{Anchor, OverlayItem, Stroke};
 use super::paint::paint;
 use super::registry::ToolRegistry;
-use super::tool::{ButtonKind, Palette, PaletteButton, Tool, ToolController, ToolHost};
+use super::tool::{
+  ButtonKind, Palette, PaletteButton, PopoverGroup, StatusTone, Tool, ToolController, ToolHost, ToolStatus,
+};
 use crate::properties::PropertiesPanel;
 use crate::session::{Change, Session};
 use crate::sketching::layer::sketch_layer;
@@ -99,6 +101,28 @@ impl Shown {
   }
 }
 
+/// The status line at the top of the viewport (the constraint state of the sketch); a click selects what conflicts.
+fn status_button() -> gtk::Button {
+  let button = gtk::Button::new();
+  button.add_css_class("osd");
+  button.add_css_class("pill");
+  button.add_css_class("daidalos-status");
+  button.set_halign(gtk::Align::Center);
+  button.set_valign(gtk::Align::Start);
+  button.set_margin_top(12);
+  button.set_focusable(false);
+  button.set_focus_on_click(false);
+  button.set_visible(false);
+  button
+}
+
+/// The tone classes of the status line.
+const TONES: [(StatusTone, &str); 3] = [
+  (StatusTone::Good, "success"),
+  (StatusTone::Warning, "warning"),
+  (StatusTone::Bad, "error"),
+];
+
 /// The hint line over the bottom of the viewport.
 fn hint_label() -> gtk::Label {
   let label = gtk::Label::new(None);
@@ -109,6 +133,9 @@ fn hint_label() -> gtk::Label {
   label.set_margin_bottom(14);
   label.set_wrap(true);
   label.set_max_width_chars(54);
+  // Room for the Finish Sketch button on the right and the palette on the left: a long hint wraps instead of running under them.
+  label.set_margin_start(200);
+  label.set_margin_end(200);
   label.set_can_target(false);
   label.set_visible(false);
   label
@@ -144,6 +171,9 @@ pub struct ToolsUi {
   bar: gtk::Box,
   finish: gtk::Button,
   bar_shows: RefCell<Option<Palette>>,
+  /// The status line of the sketch and what it shows.
+  status: gtk::Button,
+  status_shows: RefCell<Option<ToolStatus>>,
   me: std::rc::Weak<ToolsUi>,
 }
 
@@ -171,6 +201,8 @@ impl ToolsUi {
     parts.viewport.add_overlay(&bar);
     let finish = finish_button();
     parts.viewport.add_overlay(&finish);
+    let status = status_button();
+    parts.viewport.add_overlay(&status);
     let host = AppHost::new(
       parts.session,
       parts.viewport,
@@ -203,9 +235,13 @@ impl ToolsUi {
       bar,
       finish,
       bar_shows: RefCell::new(None),
+      status,
+      status_shows: RefCell::new(None),
     });
     ui.finish.connect_clicked(ui.sender("finish"));
+    ui.status.connect_clicked(ui.sender("status"));
     ui.add_actions(app);
+    ui.add_view_action(app);
     ui.cancel_when_measuring();
     ui.follow_session();
     ui.paint_overlay();
@@ -355,6 +391,24 @@ impl ToolsUi {
   }
 
   /// The overlay items now on screen (for the smoke run).
+  /// The popover of the `index`th popover button of the palette bar (the smoke run opens it for a screenshot).
+  pub fn palette_popover(&self, index: usize) -> Option<gtk::Popover> {
+    let mut found = Vec::new();
+    let mut child = self.bar.first_child();
+    while let Some(widget) = child {
+      if let Some(menu) = widget.downcast_ref::<gtk::MenuButton>() {
+        found.extend(menu.popover());
+      }
+      child = widget.next_sibling();
+    }
+    found.into_iter().nth(index)
+  }
+
+  /// The status line that is shown over the viewport (the smoke run reads it).
+  pub fn status(&self) -> Option<ToolStatus> {
+    self.status_shows.borrow().clone()
+  }
+
   pub fn overlay_items(&self) -> Vec<OverlayItem> {
     let shown = self.items.borrow();
     let all = shown.layer.iter().chain(shown.backdrop.iter()).chain(shown.live.iter());
@@ -512,6 +566,7 @@ impl ToolsUi {
       live.extend(self.snap_marker());
     }
     self.show_palette(controller.palette());
+    self.show_status(controller.status());
     let shown = Shown {
       layer: Rc::clone(&self.layer.borrow()),
       backdrop: controller.backdrop(),
@@ -548,6 +603,40 @@ impl ToolsUi {
     self.canvas.queue_draw();
   }
 
+  // ----- the status line -----
+
+  /// Shows the status line of the tool (changed only when it differs).
+  fn show_status(&self, status: Option<ToolStatus>) {
+    if *self.status_shows.borrow() == status {
+      return;
+    }
+    self.status.set_visible(status.is_some());
+    for (_, class) in TONES {
+      self.status.remove_css_class(class);
+    }
+    if let Some(status) = status.as_ref() {
+      self.status.set_label(&status.text);
+      self.status.set_can_target(status.clickable);
+      if let Some((_, class)) = TONES.iter().find(|(tone, _)| *tone == status.tone) {
+        self.status.add_css_class(class);
+      }
+    }
+    *self.status_shows.borrow_mut() = status;
+  }
+
+  /// The window action of the View menu that shows or hides the constraint symbols.
+  fn add_view_action(self: &Rc<Self>, app: &adw::Application) {
+    let action = gio::SimpleAction::new("sketch-constraints", None);
+    let weak = Rc::downgrade(self);
+    action.connect_activate(move |_, _| {
+      if let Some(ui) = weak.upgrade() {
+        ui.dispatch(&ToolEvent::Action("glyphs".into()));
+      }
+    });
+    self.window.add_action(&action);
+    app.set_accels_for_action("win.sketch-constraints", &["<Ctrl><Alt>k"]);
+  }
+
   // ----- the palette bar -----
 
   /// Shows the buttons of the tool's palette (the sketch tools); rebuilt only when they change.
@@ -577,6 +666,12 @@ impl ToolsUi {
         self.bar.append(&self.bar_button(item));
       }
     }
+    if !palette.popovers.is_empty() {
+      self.bar.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    }
+    for group in &palette.popovers {
+      self.bar.append(&self.popover_button(group));
+    }
     if let Some(label) = &palette.finish {
       self.finish.set_label(label);
     }
@@ -592,6 +687,38 @@ impl ToolsUi {
         ui.dispatch(&ToolEvent::Action(action.clone()));
       }
     }
+  }
+
+  /// A button that opens a popover with a grid of the buttons of `group`; choosing one closes it.
+  fn popover_button(&self, group: &PopoverGroup) -> gtk::Widget {
+    let menu = gtk::MenuButton::new();
+    menu.set_icon_name(&format!("daidalos-sketch-{}-symbolic", group.icon));
+    menu.set_direction(gtk::ArrowType::Right);
+    menu.set_tooltip_text(Some(&group.tip));
+    menu.add_css_class("flat");
+    menu.set_focusable(false);
+    menu.set_focus_on_click(false);
+    let popover = gtk::Popover::new();
+    popover.add_css_class("daidalos-palette-popover");
+    let grid = gtk::Grid::new();
+    grid.set_row_spacing(2);
+    grid.set_column_spacing(2);
+    for (index, item) in group.buttons.iter().enumerate() {
+      let button = self.bar_button(item);
+      let weak = popover.downgrade();
+      if let Some(inner) = button.downcast_ref::<gtk::Button>() {
+        inner.connect_clicked(move |_| {
+          if let Some(popover) = weak.upgrade() {
+            popover.popdown();
+          }
+        });
+      }
+      let (column, row) = (index as u32 % group.columns, index as u32 / group.columns);
+      grid.attach(&button, column as i32, row as i32, 1, 1);
+    }
+    popover.set_child(Some(&grid));
+    menu.set_popover(Some(&popover));
+    menu.upcast()
   }
 
   /// A button of the bar that never takes the keyboard focus (the viewport keeps it for typed numbers).

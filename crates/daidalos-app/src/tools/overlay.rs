@@ -122,6 +122,30 @@ pub enum Stroke {
   /// The axes of the sketch plane (x, then y).
   AxisX,
   AxisY,
+  /// A fully constrained part of a sketch (T-36): green.
+  Fixed,
+  /// Constraints that contradict each other, and what they constrain: red.
+  Conflict,
+  /// A constraint that repeats what the others already say: orange.
+  Redundant,
+  /// Dimension lines, arrows and their labels.
+  Dimension,
+}
+
+/// The symbol of a constraint glyph (`paint.rs` draws it with cairo; `sketching/glyphs.rs` places it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GlyphKind {
+  Coincident,
+  Horizontal,
+  Vertical,
+  Parallel,
+  Perpendicular,
+  Tangent,
+  Equal,
+  Concentric,
+  Midpoint,
+  Symmetric,
+  Fix,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -146,6 +170,12 @@ pub enum OverlayItem {
     text: String,
     stroke: Stroke,
   },
+  /// Text centred on its anchor, in a small box (the value of a dimension).
+  Tag {
+    at: Anchor,
+    text: String,
+    stroke: Stroke,
+  },
   /// A curve in a sketch plane (the frame is stored once, not per point): the curves of a sketch.
   Curve {
     frame: SketchFrame,
@@ -157,6 +187,23 @@ pub enum OverlayItem {
   Fill {
     frame: SketchFrame,
     rings: Vec<Vec<(f64, f64)>>,
+    stroke: Stroke,
+  },
+  /// A circular arc in a sketch plane, in sketch units: the centre, the radius, the start angle and the sweep (counter-clockwise
+  /// when positive), drawn as a curve. Angle dimensions.
+  Arc {
+    frame: SketchFrame,
+    center: (f64, f64),
+    radius: f64,
+    start: f64,
+    sweep: f64,
+    stroke: Stroke,
+  },
+  /// A small symbol (a constraint glyph) next to a point, `offset` pixels away from it (x right, y down).
+  Glyph {
+    at: Anchor,
+    glyph: GlyphKind,
+    offset: (f32, f32),
     stroke: Stroke,
   },
   /// Dims everything drawn below (the model while a sketch is edited).

@@ -1,7 +1,10 @@
-//! Smoke mode (`--smoke`): drives the real window for about two seconds, checks the layout
-//! actions, light/dark switching, the about dialog and the breakpoints, prints a report and exits.
+//! Smoke mode (`--smoke`): drives the real window for about 30 seconds, checks the layout actions, light/dark switching, the
+//! about dialog and the breakpoints, then the viewport, panels, tools, sketch and constraint parts, prints a report and exits.
+//! Real pointer and key input is blocked meanwhile (`block_real_input`), and camera animations and frame read-backs do not
+//! wait for the compositor (`Viewport::settle_camera`, `Viewport::capture`), so the run does not depend on the window being
+//! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
-use crate::{about, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style, window::Shell};
+use crate::{about, smoke_constraints, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style, window::Shell};
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
 use gtk::glib;
@@ -14,7 +17,7 @@ use std::time::Duration;
 /// Window width in pixels below which both panels must be collapsed.
 const NARROW_LIMIT: i32 = 700;
 /// The run is killed with exit code 2 after this long (the integration test has its own, longer limit).
-const WATCHDOG: Duration = Duration::from_secs(45);
+const WATCHDOG: Duration = Duration::from_secs(150);
 
 static FAILED: AtomicBool = AtomicBool::new(false);
 
@@ -165,20 +168,45 @@ pub fn screenshot_dir() -> Option<std::path::PathBuf> {
   std::env::var_os("DAIDALOS_SCREENSHOT_DIR").map(std::path::PathBuf::from)
 }
 
-/// Writes `<DAIDALOS_SCREENSHOT_DIR>/<name>.png` when that variable is set; a failure makes the run fail.
-pub fn screenshot(shell: &Shell, report: &Report, name: &str) {
-  let Some(dir) = screenshot_dir() else {
-    return;
-  };
-  let result = std::fs::create_dir_all(&dir)
+fn write_png(shell: &Shell, dir: &std::path::Path, name: &str) -> Result<(), String> {
+  std::fs::create_dir_all(dir)
     .map_err(|error| error.to_string())
-    .and_then(|()| render_png(&shell.window, &dir.join(format!("{name}.png"))));
-  if let Err(error) = &result {
+    .and_then(|()| render_png(&shell.window, &dir.join(format!("{name}.png"))))
+}
+
+fn note_screenshot(report: &Report, name: &str, result: &Result<(), String>) {
+  if let Err(error) = result {
     eprintln!("warning: screenshot {name} failed: {error}");
   }
   report
     .borrow_mut()
     .check(&format!("screenshot {name} written"), result.is_ok());
+}
+
+/// Writes `<DAIDALOS_SCREENSHOT_DIR>/<name>.png` when that variable is set; a failure makes the run fail.
+pub fn screenshot(shell: &Shell, report: &Report, name: &str) {
+  let Some(dir) = screenshot_dir() else {
+    return;
+  };
+  note_screenshot(report, name, &write_png(shell, &dir, name));
+}
+
+/// Like `screenshot`, for a window that a busy or covered desktop does not repaint at once: presents the window and tries
+/// again a few times before it gives up.
+pub async fn screenshot_retry(shell: &Shell, report: &Report, name: &str) {
+  let Some(dir) = screenshot_dir() else {
+    return;
+  };
+  let mut result = write_png(shell, &dir, name);
+  for _ in 0..8 {
+    if result.is_ok() {
+      break;
+    }
+    shell.window.present();
+    sleep(400).await;
+    result = write_png(shell, &dir, name);
+  }
+  note_screenshot(report, name, &result);
 }
 
 fn check_narrow(shell: &Shell, report: &Report) {
@@ -218,6 +246,13 @@ pub async fn sleep(ms: u64) {
   glib::timeout_future(Duration::from_millis(ms)).await;
 }
 
+/// The parts of the smoke run that use the tool framework: dialogs, sketch mode, constraints.
+async fn tool_parts(shell: &Rc<Shell>, report: &Report) {
+  smoke_tools::run(shell, report).await;
+  smoke_sketch::run(shell, report).await;
+  smoke_constraints::run(shell, report).await;
+}
+
 /// The whole smoke run: window checks, then the viewport checks, then the narrow window.
 async fn sequence(shell: &Rc<Shell>, report: &Report) {
   sleep(300).await;
@@ -236,16 +271,43 @@ async fn sequence(shell: &Rc<Shell>, report: &Report) {
   force_scheme(adw::ColorScheme::Default);
   smoke_gl::run(shell, report).await;
   smoke_panels::run(shell, report).await;
-  smoke_tools::run(shell, report).await;
-  smoke_sketch::run(shell, report).await;
+  tool_parts(shell, report).await;
   shell.window.unmaximize();
   shell.window.set_default_size(640, 500);
   sleep(500).await;
   check_narrow(shell, report);
 }
 
+/// Stops the pointer, keys and scrolling of the real user (or a pointer that rests where the window opens) from reaching
+/// the window: the run feeds its tools with events of its own, and a stray motion event between two of them moves the tool's
+/// pointer somewhere else (the cause of the flaky marker check). Actions and calls are not input events and still work.
+fn block_real_input(window: &adw::ApplicationWindow) {
+  use gtk::gdk::EventType;
+  let legacy = gtk::EventControllerLegacy::new();
+  legacy.set_propagation_phase(gtk::PropagationPhase::Capture);
+  legacy.connect_event(|_, event| {
+    let input = matches!(
+      event.event_type(),
+      EventType::MotionNotify
+        | EventType::ButtonPress
+        | EventType::ButtonRelease
+        | EventType::KeyPress
+        | EventType::KeyRelease
+        | EventType::Scroll
+        | EventType::TouchBegin
+        | EventType::TouchUpdate
+        | EventType::TouchEnd
+        | EventType::TouchpadSwipe
+        | EventType::TouchpadPinch
+    );
+    glib::Propagation::from(input)
+  });
+  window.add_controller(legacy);
+}
+
 /// Schedules the whole smoke run on the main loop.
 pub fn start(app: &adw::Application, shell: Shell) {
+  block_real_input(&shell.window);
   let report: Report = Rc::default();
   let shell = Rc::new(shell);
   let app = app.clone();

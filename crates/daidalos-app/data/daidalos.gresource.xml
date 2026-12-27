@@ -17,5 +17,24 @@
     <file>icons/scalable/actions/daidalos-sketch-grid-symbolic.svg</file>
     <file>icons/scalable/actions/daidalos-sketch-construction-symbolic.svg</file>
     <file>icons/scalable/actions/daidalos-sketch-look-at-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-coincident-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-horizontal-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-vertical-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-parallel-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-perpendicular-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-tangent-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-equal-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-concentric-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-midpoint-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-symmetric-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-fix-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-dimension-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-distance-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-radius-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-diameter-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-angle-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-constraints-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-dimensions-symbolic.svg</file>
+    <file>icons/scalable/actions/daidalos-sketch-glyphs-symbolic.svg</file>
   </gresource>
 </gresources>

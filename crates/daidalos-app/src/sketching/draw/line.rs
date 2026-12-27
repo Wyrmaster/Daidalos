@@ -158,7 +158,7 @@ impl Line {
 
   fn continue_from(&mut self, ctx: &mut Ctx, [a, b, line]: [EntityId; 3], typed: Option<f64>) -> DrawResult {
     if let Some(value) = typed {
-      ctx.sketch.add_constraint(Dimension::Length { line, value })?;
+      ctx.dimension(Dimension::Length { line, value }, (&self.numeric, 0))?;
     }
     let first = *self.first.get_or_insert(a);
     self.numeric.clear();

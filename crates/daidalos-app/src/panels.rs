@@ -23,7 +23,11 @@ pub fn viewport_css(palette: &Palette) -> String {
     ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }} \
      .daidalos-measure {{ background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }} \
      .osd.daidalos-hint {{ opacity: 1; background-color: rgb(28, 28, 32); color: #ffffff; padding: 6px 16px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }} \
-     .osd.daidalos-palette {{ background-color: rgba(28, 28, 32, 0.88); color: #ffffff; border-radius: 12px; padding: 4px; }}"
+     .osd.daidalos-palette {{ background-color: rgba(28, 28, 32, 0.88); color: #ffffff; border-radius: 12px; padding: 4px; }} \
+     .osd.daidalos-status {{ opacity: 1; background-color: rgba(28, 28, 32, 0.92); color: #ffffff; padding: 4px 16px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }} \
+     .osd.daidalos-status.success {{ background-color: rgb(22, 104, 48); }} \
+     .osd.daidalos-status.warning {{ background-color: rgb(150, 88, 0); }} \
+     .osd.daidalos-status.error {{ background-color: rgb(170, 32, 32); }}"
   )
 }
 

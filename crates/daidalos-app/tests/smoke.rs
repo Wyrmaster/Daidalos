@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 /// Exit code of the binary when no display could be opened.
 const EXIT_NO_DISPLAY: i32 = 77;
-const LIMIT: Duration = Duration::from_secs(60);
+const LIMIT: Duration = Duration::from_secs(160);
 /// The benchmark builds a plate with 133 holes first.
 const BENCH_LIMIT: Duration = Duration::from_secs(120);
 
@@ -49,6 +49,16 @@ fn wait_with_watchdog(child: Child, limit: Duration) -> (Option<i32>, String) {
   (code, reader.join().unwrap_or_default())
 }
 
+/// The lines of a smoke report that failed, for the top of a panic message (the whole report is long).
+fn failures(stdout: &str) -> String {
+  let lines: Vec<&str> = stdout.lines().filter(|line| line.starts_with("FAIL")).collect();
+  if lines.is_empty() {
+    "no FAIL line".to_string()
+  } else {
+    lines.join("\n")
+  }
+}
+
 /// The viewport part either ran completely (demo drawn, frames read back, no GL errors) or said why it was skipped
 /// (no GL context); in both cases nothing failed.
 fn assert_viewport(stdout: &str) {
@@ -72,7 +82,11 @@ fn assert_viewport(stdout: &str) {
   ] {
     assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
   }
-  assert!(!stdout.contains("FAIL"), "{stdout}");
+  assert!(
+    !stdout.contains("FAIL"),
+    "failed checks:\n{}\n\nreport:\n{stdout}",
+    failures(stdout)
+  );
 }
 
 #[test]
@@ -91,8 +105,17 @@ fn smoke_run_passes() {
     eprintln!("skipped: the display could not be opened");
     return;
   }
-  assert_eq!(code, Some(0), "smoke run failed or timed out:\n{stdout}");
-  assert!(stdout.contains("smoke: PASSED"), "{stdout}");
+  assert_eq!(
+    code,
+    Some(0),
+    "smoke run failed or timed out; failed checks:\n{}\n\nreport:\n{stdout}",
+    failures(&stdout)
+  );
+  assert!(
+    stdout.contains("smoke: PASSED"),
+    "failed checks:\n{}\n\n{stdout}",
+    failures(&stdout)
+  );
   assert_viewport(&stdout);
   if schema_compiler_exists() {
     assert!(
@@ -131,5 +154,9 @@ fn bench_run_reports_numbers() {
   ] {
     assert!(stdout.contains(needed), "missing '{needed}':\n{stdout}");
   }
-  assert!(!stdout.contains("FAIL"), "{stdout}");
+  assert!(
+    !stdout.contains("FAIL"),
+    "failed checks:\n{}\n\nreport:\n{stdout}",
+    failures(&stdout)
+  );
 }

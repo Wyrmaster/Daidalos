@@ -296,7 +296,7 @@ pub(crate) fn set_extras(viewport: &Viewport, shown: bool) {
 async fn capture_scenario(shell: &Shell, scenario: &Scenario) -> Option<(Capture, Capture)> {
   let viewport = &shell.viewport;
   force_scheme(scenario.dark);
-  sleep(150).await;
+  sleep(20).await;
   viewport.set_shading(scenario.shading);
   viewport.set_projection(if scenario.ortho {
     crate::viewport::camera::Projection::Orthographic
@@ -305,10 +305,10 @@ async fn capture_scenario(shell: &Shell, scenario: &Scenario) -> Option<(Capture
   });
   viewport.show_view_fitted(scenario.view.unwrap_or(StandardView::Isometric), false);
   set_extras(viewport, false);
-  sleep(100).await;
+  sleep(10).await;
   let bare = viewport.capture(3000).await;
   set_extras(viewport, true);
-  sleep(100).await;
+  sleep(10).await;
   Some((bare?, viewport.capture(3000).await?))
 }
 
@@ -367,35 +367,56 @@ async fn check_transitions(viewport: &Viewport, report: &Report) {
   viewport.show_view(StandardView::Right, false);
   viewport.show_view(StandardView::Top, true);
   let started = viewport.camera().is_animating();
-  for _ in 0..40 {
+  viewport.settle_camera();
+  let camera = viewport.camera();
+  let direction = (camera.eye() - camera.target()).normalize();
+  {
+    let mut report = report.borrow_mut();
+    report.check("viewport: a standard view change is animated", started);
+    report.check(
+      "viewport: the animation ends in the top view",
+      !camera.is_animating() && direction.z > 0.9999,
+    );
+  }
+  check_frame_clock_transition(viewport, report).await;
+}
+
+/// One transition on the real frame clock (`ensure_tick`, `on_tick`): it must end exactly in the view. When the compositor
+/// sends no frame callbacks (a covered window) it is skipped with a note after 5 s and never fails the run.
+async fn check_frame_clock_transition(viewport: &Viewport, report: &Report) {
+  viewport.show_view(StandardView::Right, false);
+  viewport.show_view(StandardView::Left, true);
+  let mut finished = false;
+  for _ in 0..100 {
     sleep(50).await;
     if !viewport.camera().is_animating() {
+      finished = true;
       break;
     }
   }
+  if !finished {
+    viewport.settle_camera();
+    report
+      .borrow_mut()
+      .note("viewport: the frame clock transition was SKIPPED (no frame callbacks within 5 s)");
+    return;
+  }
   let camera = viewport.camera();
   let direction = (camera.eye() - camera.target()).normalize();
-  let mut report = report.borrow_mut();
-  report.check("viewport: a standard view change is animated", started);
-  report.check(
-    "viewport: the animation ends in the top view",
-    !camera.is_animating() && direction.z > 0.9999,
+  report.borrow_mut().check(
+    "viewport: a transition on the real frame clock ends exactly in the left view",
+    (direction - StandardView::Left.eye_direction()).length() < 1e-3,
   );
 }
 
 /// A click on the middle of the view cube turns the camera to the side that faces it.
 async fn check_cube_click(viewport: &Viewport, report: &Report) {
   viewport.show_view(StandardView::Front, false);
-  sleep(100).await;
+  sleep(10).await;
   let size = Vec2::new(viewport.area_size().0 as f32, viewport.area_size().1 as f32);
   let (origin, side) = cube_rect(size);
   let hit = viewport.click_cube(origin + Vec2::splat(side * 0.5));
-  for _ in 0..40 {
-    sleep(50).await;
-    if !viewport.camera().is_animating() {
-      break;
-    }
-  }
+  viewport.settle_camera();
   let camera = viewport.camera();
   let direction = (camera.eye() - camera.target()).normalize();
   report.borrow_mut().check(

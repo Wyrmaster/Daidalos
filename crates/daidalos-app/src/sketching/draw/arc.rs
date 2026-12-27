@@ -132,7 +132,7 @@ impl Arc {
     let arc = ctx.sketch.add_arc(center, start, end)?;
     ctx.finish(arc)?;
     if let Some(value) = shape.typed_radius {
-      ctx.sketch.add_constraint(Dimension::Radius { circle: arc, value })?;
+      ctx.dimension(Dimension::Radius { circle: arc, value }, (&self.numeric, 0))?;
     }
     self.bind_last(ctx, arc, end, &shape)?;
     self.reset();

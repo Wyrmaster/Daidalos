@@ -140,6 +140,15 @@ headless, so model and rebuild logic is covered by tests without a display.
 - Version: `build.rs` reads `git describe --tags --match 'v*'` and exports `DAIDALOS_VERSION` and
   `DAIDALOS_BUILD`; fallback `0.0.0-dev`. In CI the build number is the run number. Nothing is hard-coded; `Cargo.toml`
   holds a placeholder `0.0.0`.
+- Debian package (AC-9.8, AC-9.9): built inside a `ubuntu:24.04` container (oldest glibc/libstdc++ of the targets, so
+  the binary also runs on Debian 13). OpenCascade 7.9 is built from a release tarball with only the toolkits the
+  kernel uses (foundation, modeling data/algorithms, STEP exchange; no visualisation, DRAW or Qt) and installed
+  privately in `/usr/lib/daidalos/` with an rpath, so no system library is replaced and no OCCT tool package is
+  needed. The app lowers its GTK/libadwaita requirement to 4.14/1.5 (T-50): newer widgets are replaced or guarded at
+  run time. `Depends:` lists only runtime libraries (`libgtk-4-1 (>= 4.14)`, `libadwaita-1-0 (>= 1.5)`,
+  `libepoxy0`, `libstdc++6`, `libc6`, `libfreetype6`, ...). It is verified in clean `debian:trixie` and `ubuntu:24.04`
+  containers with `apt-get install ./daidalos.deb` and a check that no `-dev`, `occt-draw`, `qt6-*` or `cgnslib`
+  package appears (T-51).
 - Flatpak: `org.gnome.Platform//50` runtime with the Rust SDK extension; OCCT built as a module from a release
   tarball with only the modules we need (`FoundationClasses`, `ModelingData`, `ModelingAlgorithms`, `DataExchange`);
   vendored crates through `cargo-sources`. Dev loop stays `cargo run`.

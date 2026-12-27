@@ -1,9 +1,12 @@
 //! A sketch as overlay items (pure): curves as polylines in the sketch plane, construction geometry dashed, selected
 //! and hovered entities highlighted, profiles as translucent fills, the grid.
 
-use daidalos_sketch::{EntityId, EntityKind, Profile, ProfileLoop, ProfileShape, Sketch};
+use std::collections::HashMap;
+
+use daidalos_sketch::{EntityId, EntityKind, EntityState, Profile, ProfileLoop, ProfileShape, Sketch};
 
 use super::geom::{Pt, arc_points, sample};
+use super::status::state_stroke;
 use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
 
 /// What is highlighted in the sketch.
@@ -11,15 +14,27 @@ use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
 pub struct Marks<'a> {
   pub selected: &'a [EntityId],
   pub hover: Option<EntityId>,
+  /// Entities that belong to the constraint under the pointer or selected.
+  pub highlight: &'a [EntityId],
+  /// The constraint state of every entity (the sketch being edited); fully constrained ones are green, conflicting red.
+  pub states: Option<&'a HashMap<EntityId, EntityState>>,
 }
 
 fn stroke_of(id: EntityId, construction: bool, active: bool, marks: &Marks) -> Stroke {
+  let state = marks
+    .states
+    .and_then(|states| states.get(&id))
+    .and_then(|s| state_stroke(*s));
   if marks.selected.contains(&id) {
     Stroke::Selected
-  } else if marks.hover == Some(id) {
+  } else if marks.hover == Some(id) || marks.highlight.contains(&id) {
     Stroke::Hover
+  } else if state == Some(Stroke::Conflict) {
+    Stroke::Conflict
   } else if construction {
     Stroke::Construction
+  } else if let (true, Some(stroke)) = (active, state) {
+    stroke
   } else if active {
     Stroke::Active
   } else {
@@ -123,7 +138,7 @@ mod tests {
     sketch.set_construction(circle, true).unwrap();
     let marks = Marks {
       selected: &[line],
-      hover: None,
+      ..Marks::default()
     };
     let items = sketch_items(&sketch, frame(), true, &marks);
     let strokes: Vec<Stroke> = items

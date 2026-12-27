@@ -170,17 +170,14 @@ impl Rectangle {
     }
     let bound = self.bound_corners(ctx, &first, &rect)?;
     let (ids, lines) = add_sides(ctx, &rect, bound)?;
-    if let Some(value) = rect.typed.0 {
-      ctx.sketch.add_constraint(Dimension::Length {
-        line: lines[0],
-        value: value.abs(),
-      })?;
-    }
-    if let Some(value) = rect.typed.1 {
-      ctx.sketch.add_constraint(Dimension::Length {
-        line: lines[1],
-        value: value.abs(),
-      })?;
+    for (index, typed) in [rect.typed.0, rect.typed.1].into_iter().enumerate() {
+      if let Some(value) = typed {
+        let dimension = Dimension::Length {
+          line: lines[index],
+          value: value.abs(),
+        };
+        ctx.dimension(dimension, (&self.numeric, index))?;
+      }
     }
     if self.centered {
       add_center(ctx, &first, &rect, (ids[0], ids[2]))?;

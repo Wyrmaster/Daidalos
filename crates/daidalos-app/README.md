@@ -17,7 +17,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `shortcuts.rs` | Keyboard shortcuts dialog (`adw::ShortcutsDialog`), accelerators read from the actions |
 | `smoke.rs` | Smoke mode: drives the window and prints a report (async sequence on the main loop) |
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
-| `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below) |
+| `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below); T-36: `constrain/` (constraint tools), `dimension/` (dimension tool, layout, flow), `glyphs.rs`, `status.rs` (colours, status line), `drag.rs`, `modes.rs` (the parts of `Work` for them), see Constraints below |
 | `session/` | The document being edited (T-32), see below: `mod.rs` (`Session`, `Change`), `edit.rs` (rename/delete rules), `view.rs` (`ViewState`, `RowKey`, `Group`), `drive.rs` (GTK glue) |
 | `browser/` | The browser panel (T-32): `rows.rs` (pure rows and badges), `mod.rs` (list view, selection sync, renaming), `row_widget.rs`, `actions.rs` (context menu, F2/Delete, delete dialog) |
 | `properties/` | The properties panel (T-32): `data.rs` (pure descriptions), `mod.rs` (widgets, kernel numbers off the UI thread, cache per shape) |
@@ -26,6 +26,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `tools/` | The tool framework (T-34): `Tool`, `ToolHost`, `ToolController` (`tool.rs`), events, overlay primitives, `Command`, registry and the built-in tools, `FeatureTool`; GTK side `ui.rs`, `host.rs`, `paint.rs` |
 | `forms/` | Feature dialogs (T-34): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows), `extrude.rs` (the first dialog) |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
+| `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema |
 
@@ -149,7 +150,7 @@ one undo step, so no separate history group is needed. A failing command shows a
 toast with the step's name and the kernel's message; the step stays in the timeline with its error and the model before it
 stays usable.
 
-**Overlay** (`overlay.rs`, `paint.rs`). `OverlayItem`: `Polyline`, `Point`, `Label`, anchored by `Anchor::World`,
+**Overlay** (`overlay.rs`, `paint.rs`). `OverlayItem`: `Polyline`, `Point`, `Label`, `Tag`, `Arc`, `Glyph` (T-36, below), anchored by `Anchor::World`,
 `Anchor::Sketch { frame, u, v }` or `Anchor::Screen`; painted with cairo on a `GtkDrawingArea` over the viewport, projected
 with `Viewport::project`, redrawn every frame while there is something to draw. The Extrude dialog draws an arrow along the
 sketch normal with the distance on a label.
@@ -216,7 +217,7 @@ model pickable and draw the preview as an extra overlay body) or not show a prev
 **Framework hooks for the next tasks.** Already there: `StepEditor::candidates(kind, values, document)` (lists that depend
 on other fields), `locked`, `validate` (cross-field checks), `FieldDesc::range`, `ToolHost::snap(at)` (hovered vertex now;
 the snap marker is an `OverlayItem::Circle`), pointer events with the click count and `dragged` (`DRAG_THRESHOLD`).
-Requirements recorded in `tasks.md` for T-35, T-36, T-38 and T-39: arc and glyph overlay primitives, `RefKind` and
+Requirements recorded in `tasks.md` for T-35, T-36, T-38 and T-39 (the arc and glyph overlay primitives are done in T-36): `RefKind` and
 `RefValue` for planes, axes, paths and sketches, an ordered list field with add, remove and reorder (sweep, loft), more snap sources.
 
 **Demo and smoke.** `--demo sketch` is one sketch with a 40 x 20 mm rectangle and the parameter `height`, no body: start the
@@ -298,18 +299,93 @@ intended one)
 (rectangle, circle hole, line), checks the two profiles after the rebuild, finishes, extrudes the ring with the Extrude
 dialog (volume 5 * (30 * 20 - pi * 25)) and writes `sketch-mode-{dark,light}.png`.
 
-**Limits.** No constraint tools or dimension drawing (T-36), no trim/extend/offset/mirror/projection (T-37); ellipses and
-splines are drawn but do not make profiles; no dragging of geometry; no tangent arcs; the camera keeps its distance when
+**Limits.** No trim/extend/offset/mirror/projection (T-37); ellipses and
+splines are drawn but do not make profiles; no tangent arcs; the camera keeps its distance when
 the view turns to the plane (its target moves onto the plane, so the pixel size for snapping and the grid is that of the
 plane in a view along the normal; in a perspective view that is off the normal it is approximate); a sketch whose plane
 is gone (the face or plane it lies on no longer exists) says "The sketch plane no longer exists" and a model that has not
 caught up says it is still being rebuilt.
-Typed expressions (`2 * width`) are evaluated once to a number: the dimension holds the number and loses the link to the
-parameter (T-36 brings expression-driven dimensions). Every completed piece starts a rebuild at once (unthrottled, a
+Every completed piece starts a rebuild at once (unthrottled, a
 debounce while drawing is not done) and the profiles are computed twice (the tool's working copy and the rebuild).
 Spline curves are drawn with a Catmull-Rom (fit) or B-spline (control) evaluation of their own, not the model's curve;
 the two differ slightly. Pointer rays that are nearly parallel to the plane (under 0.06 degrees) or meet it further than
 1e6 mm away give no sketch point (`SketchFrame::intersect`).
+
+## Constraints, dimensions and states (T-36, `src/sketching/`)
+
+**Constraint tools** (`constrain/`: `kind.rs` the eleven tools, `plan.rs`, `apply.rs`, `describe.rs`). Coincident, Horizontal,
+Vertical, Parallel, Perpendicular, Tangent, Equal, Concentric, Midpoint, Symmetric and Fix are in a popover of the palette
+(an icon button with a tooltip: name, what it needs, key) and have the key Shift+letter (C H V P N T E O M S F) while the
+viewport has the focus. Two ways to use one: select entities first and press the tool (it applies when the selection
+fits), or press the tool and pick the entities in order (`Plan::More` says what is next in the hint line; the tool stays for the next
+pair; Escape or Enter leaves it). `plan(sketch, tool, picks)` is the one pure function behind both: it maps the picks to
+`Constraint`s (several lines at once get one each) or says why not, as a toast ("Parallel needs two lines.").
+`apply` adds the constraints to a copy, solves, runs `Sketch::analyze` and refuses with a message that names the
+constraints (`Redundant: Horizontal (Line 5) ...`, `Conflict: Length 10 mm (Line 5), Length 25 mm (Line 5) cannot all hold`,
+or `would collapse Line 5 to a point` for parallel plus perpendicular, which only a collapsed line satisfies); the sketch is
+then as it was and the undo stack is untouched; the constraints it clashed with are selected (their glyphs and dimensions
+highlighted) and the hint line names them until the next click or key (AC-3.6). One application is one undo step `Constrain: Parallel`.
+
+**Dimension tools** (`dimension/`: `plan.rs`, `layout.rs`, `items.rs`, `flow.rs`). "Dimension" (key D) picks by what is clicked
+(a line: its length; a circle: its diameter, an arc: its radius; two points or a point and a line: the distance; two lines:
+the angle, or the distance when they are parallel); Distance, Radius, Diameter and Angle are explicit tools in a second popover.
+Flow (`DimFlow`, a pure state machine): click the entities (a click on empty space with one line picked takes its length),
+move the pointer so the label follows, click to fix it, type the value in the inline entry, Enter. The entry is a `NumericInput`
+that accepts letters first and shows the evaluated value or the error next to the label (`Length: width / 2| = 20 mm`,
+`... (unknown name)`); it uses the same `check_expression` as the forms, so `10 mm`, `width / 2`, `45 deg` and parameter
+names work. Enter with nothing typed keeps the measured value. Selected entities that make a dimension go straight to the label.
+A dimension that contradicts the sketch is refused like a constraint. Editing: double click on a dimension (line or label), or
+select it and press Enter: the entry opens with the old expression.
+
+**Expressions** are stored in `SketchStep::bindings` (constraint index to expression; the model had this field since T-12 and its
+rebuild applies it before the solve, so a parameter change moves the sketch and everything after it). The sketch tool keeps the
+working copy in `Work::bindings`, writes it together with the geometry (`commit::set_sketch`: a binding of something that is not a
+dimension any more is dropped), evaluates it again when it loads a step or when a parameter changes while the sketch is open
+(`Work::follow`), and the drawing tools keep the text of an expression that was typed (`Ctx::dimension`; a plain number is a
+plain value, as is a negative one whose size is its absolute value). That replaces "typed numbers are evaluated once" of T-35.
+`Document::set_parameter` of a parameter that bound dimensions use re-solves the sketch in the rebuild (tested: area and extrude volume).
+
+**Glyphs** (`glyphs.rs`, `tools/glyph.rs`). `OverlayItem::Glyph` is a small plate with a symbol drawn with cairo (parallel
+bars, perpendicular corner, coincident dot in a ring, tangent, equal, H, V, lock, symmetric, midpoint, concentric), placed
+`GlyphKind` at the middle of the line, at the point, at the tangent point, 15 px above it; glyphs on the same spot are spread
+side by side. View menu "Sketch Constraints" (Ctrl+Alt+K) and the eye button of the palette hide them (dimensions stay).
+Glyphs and dimensions are hit in screen space: the pointer pixel is compared with the projected place of the glyph plus its
+pixel offset and with the projected lines, arc and label of a dimension (`Host::project`), so selection works in an orbited,
+tilted or mirrored view. The laid out dimensions are cached per state of the sketch and zoom (`Work::shape_of`), so pointer
+moves, hovers and selections do not lay them out again. A click on a glyph selects its constraint (Ctrl toggles), Delete removes the selection as one undo step, hovering a glyph or a
+dimension highlights the entities it constrains. `OverlayItem::Arc` (angle dimensions) and `Tag` (centred text of a dimension)
+are the other new primitives; dimension lines and arrows are polylines.
+
+**States.** After every change `Work::refresh_analysis` runs `Sketch::analyze`: entities are blue (under-constrained, as
+before), green (`Stroke::Fixed`) when fully constrained, red when they belong to a conflict; constraints in a conflict are red
+(glyph, dimension), redundant ones orange. The status line at the top of the viewport (`Tool::status`, a pill, colour by tone)
+says `Fully constrained`, `N degrees of freedom` or `Conflict: ... (click to select)`; a click selects the constraints of the
+problem. The properties panel of a sketch row shows constraints, dimensions with expressions, degrees of freedom and the state.
+
+**Dragging.** With no tool active, pressing on geometry and moving more than 4 px pulls it live (`drag.rs`: a point, both ends of
+a line, the centre of a circle, arc or ellipse) with `Sketch::drag`, which keeps the constraints; a point without constraints
+follows directly. The release stores one undo step `Sketch: Drag`; a drag that moved nothing (a pinned corner) stores nothing, one
+that cannot satisfy the constraints is undone with a message. Each move may spend 50 ms in the solver (`MOVE_BUDGET`; a solve that runs out of time keeps the best state, the release solves
+again with the full budget); the analysis and the glyph places are refreshed on the release only, a drag that cannot keep the
+constraints shows its entities red meanwhile. Escape during a drag puts the sketch back and the release that follows is ignored.
+
+**Smoke.** `smoke_constraints.rs` draws a rectangle, fixes a corner, dimensions it with the parameter `plate` and a number
+(through key events), checks "Fully constrained" and four green curves, adds a tangent circle, a parallel and an equal line,
+checks the glyphs, the refusal of a contradicting length, a drag along the tangent line, that a pinned corner stays, a conflict
+made through the document (red status, red curves, click selects the offenders, undo clears), and that changing `plate`
+changes the profile area. Screenshots `constraints-{state,conflict}-{dark,light}.png`. The smoke run takes about 30 seconds; the watchdog is 150 s (`timeout 170`; `tests/smoke.rs` allows 160 s).
+It does not depend on the window being visible or focused: real pointer and key input is blocked (`block_real_input`: a pointer
+that rests over the window sent stray moves that made the marker check flaky), camera transitions are finished with
+`Viewport::settle_camera`, frames are read back with a synchronous render (`Viewport::capture`), and one transition still
+runs on the real frame clock (skipped with a note when no frames arrive within 5 s). Window screenshots are tried again
+(`screenshot_retry`).
+
+**Limits of T-36.** Label positions are kept while the sketch tool is open and are not stored in the file (a reopened sketch
+puts labels at default places); no reference (driven) dimensions; the inline entry is the tool's own text next to the label (a
+`NumericInput` painted in the overlay), not a GTK entry, so there is no caret movement or selection with the mouse; the conflict case cannot be made with the tools (they refuse it),
+only through a file or an edit of the document; dimensions and glyphs of sketches that are not being edited are not drawn; a parameter
+that changes while the sketch is open moves the working sketch on the next event or tick, but the stored step keeps the old
+numbers until the next store (the rebuild applies the expressions anyway).
 
 ## Viewport (`src/viewport/`, T-29 and T-30)
 
@@ -494,14 +570,14 @@ cargo run -p daidalos-app            # normal start
 ## Smoke mode
 
 ```
-timeout 60 target/debug/daidalos --smoke
-DAIDALOS_SCREENSHOT_DIR=/some/dir timeout 60 target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
+timeout 170 target/debug/daidalos --smoke
+DAIDALOS_SCREENSHOT_DIR=/some/dir timeout 170 target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```
 
 There is deliberately no environment variable for smoke mode (a stray one would turn every launch into a smoke run). The run is `NON_UNIQUE`, so it neither forwards to a running Daidalos nor gets swallowed by one. Without a display it prints `smoke: SKIPPED (no display)` and exits 77. A screenshot that cannot be written fails the run.
 
-Builds the window, presents it, runs about fifteen seconds and checks: panel toggle actions, light/dark switching and
+Builds the window, presents it, runs about 30 seconds and checks: panel toggle actions, light/dark switching and
 palette, about dialog (version without build number), layout round-trip through the store, the viewport (below) and
 the breakpoints at 640 px width.
 

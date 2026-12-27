@@ -20,6 +20,8 @@ pub struct NumericInput {
   fields: Vec<Field>,
   texts: Vec<String>,
   active: usize,
+  /// Any accepted character may start the text (a parameter name); drawing tools keep letters for their keys.
+  free_start: bool,
 }
 
 /// Whether `c` may be typed into a field that already holds text (`first`: it is empty).
@@ -36,7 +38,37 @@ impl NumericInput {
       fields: fields.to_vec(),
       texts: vec![String::new(); fields.len()],
       active: 0,
+      free_start: false,
     }
+  }
+
+  /// An entry that is the whole point of the moment (a dimension's value): letters may start the text, so parameter names
+  /// can be typed.
+  pub fn free(fields: &[Field]) -> Self {
+    Self {
+      free_start: true,
+      ..Self::new(fields)
+    }
+  }
+
+  /// Puts text into a field (the expression of a dimension that is edited).
+  pub fn set_text(&mut self, index: usize, text: &str) {
+    if let Some(slot) = self.texts.get_mut(index) {
+      *slot = text.to_string();
+    }
+  }
+
+  /// What was typed in field `index`.
+  pub fn text(&self, index: usize) -> &str {
+    self.texts.get(index).map_or("", String::as_str)
+  }
+
+  /// The text of field `index` when it is an expression and not just a number (`width / 2`, `12 mm`): the dimension then
+  /// keeps it, so a parameter that changes drives the sketch. `None` for an empty, wrong or plain-number field.
+  pub fn expression(&self, index: usize, document: &Document) -> Option<String> {
+    let text = self.text(index).trim().replace(',', ".");
+    let plain = text.parse::<f64>().is_ok();
+    (!text.is_empty() && !plain && self.value(index, document).is_some()).then_some(text)
   }
 
   /// Whether anything has been typed.
@@ -73,7 +105,7 @@ impl NumericInput {
 
   fn push(&mut self, c: char) -> bool {
     let text = &mut self.texts[self.active];
-    if !accepts(text.is_empty(), c) {
+    if !accepts(text.is_empty() && !self.free_start, c) {
       return false;
     }
     text.push(c);
@@ -235,5 +267,25 @@ mod tests {
     assert_eq!(input.display(&live, &doc), "Length: 12   Angle: 4x| ?");
     input.clear();
     assert!(!input.is_typing());
+  }
+
+  #[test]
+  fn a_free_entry_starts_with_a_parameter_name_and_reports_expressions() {
+    let doc = document();
+    let mut input = NumericInput::free(&[LENGTH]);
+    for c in "width / 2".chars() {
+      assert!(input.key(ToolKey::Char(c)), "{c}");
+    }
+    assert_eq!(input.value(0, &doc), Some(20.0));
+    assert_eq!(input.expression(0, &doc).as_deref(), Some("width / 2"));
+    input.clear();
+    type_text(&mut input, "12,5");
+    assert_eq!(input.expression(0, &doc), None, "a plain number is no expression");
+    input.clear();
+    type_text(&mut input, "1 +");
+    assert_eq!(input.expression(0, &doc), None, "neither is a wrong text");
+    input.set_text(0, "width");
+    assert_eq!(input.text(0), "width");
+    assert_eq!(input.expression(0, &doc).as_deref(), Some("width"));
   }
 }

@@ -6,7 +6,7 @@
 use std::fmt::Display;
 
 use daidalos_model::document::Document;
-use daidalos_sketch::{EntityId, Sketch, SketchError};
+use daidalos_sketch::{ConstraintId, Dimension, EntityId, Sketch, SketchError};
 
 use super::geom::Pt;
 use super::numeric::NumericInput;
@@ -86,6 +86,9 @@ pub struct Ctx<'a> {
   pub grid: Option<f64>,
   /// Alt is held: no automatic horizontal or vertical (the line is drawn where the pointer is).
   pub no_inference: bool,
+  /// The dimensions this input made from a typed expression (`width / 2`, not a plain number): the constraint and the
+  /// text. The sketch tool keeps them with the step, so a parameter that changes drives the sketch.
+  pub expressions: &'a mut Vec<(ConstraintId, String)>,
 }
 
 impl Ctx<'_> {
@@ -124,6 +127,18 @@ impl Ctx<'_> {
       at: self.anchor(p),
       stroke: Stroke::Preview,
     }
+  }
+
+  /// Adds a dimension with the value that was typed in field `field` of the entry; when it was typed as an expression, the
+  /// text is kept with the dimension.
+  pub fn dimension(&mut self, dimension: Dimension, (typed, field): (&NumericInput, usize)) -> Result<(), Failure> {
+    let id = self.sketch.add_constraint(dimension)?;
+    let value = self.sketch.dimension_value(id)?;
+    let same = typed.value(field, self.document).is_some_and(|v| Some(v) == value);
+    if let (Some(text), true) = (typed.expression(field, self.document), same) {
+      self.expressions.push((id, text));
+    }
+    Ok(())
   }
 
   /// Marks the entity as construction geometry when the tool draws that.

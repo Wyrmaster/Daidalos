@@ -295,10 +295,35 @@ fn operation_text(operation: &Operation) -> &'static str {
   }
 }
 
+/// What a sketch says about its constraints: how many there are, how many dimensions are expressions, the degrees of
+/// freedom that are left and whether it is fully constrained.
+fn sketch_lines(step: &daidalos_model::document::SketchStep) -> Vec<Line> {
+  let analysis = daidalos_sketch::Sketch::from_data(&step.sketch)
+    .and_then(|sketch| sketch.analyze(&daidalos_sketch::AnalysisOptions::default()));
+  let mut lines = vec![
+    line(
+      "Constraints",
+      step.sketch.constraints.iter().flatten().count().to_string(),
+    ),
+    line("Dimensions with expressions", step.bindings.len().to_string()),
+  ];
+  if let Ok(analysis) = analysis {
+    lines.push(line("Degrees of freedom", analysis.dof.to_string()));
+    let state = match analysis.status {
+      daidalos_sketch::SketchStatus::FullyConstrained => "fully constrained",
+      daidalos_sketch::SketchStatus::UnderConstrained => "under-constrained",
+      daidalos_sketch::SketchStatus::OverConstrained => "redundant constraints",
+      daidalos_sketch::SketchStatus::Conflicting => "conflicting constraints",
+    };
+    lines.push(line("Constraint state", state));
+  }
+  lines
+}
+
 /// The few numbers of a step that are worth a line (read only; the dialogs of T-38 and T-39 edit them).
 fn step_lines(kind: &StepKind) -> Vec<Line> {
   match kind {
-    StepKind::Sketch(sketch) => vec![line("Dimensions", sketch.bindings.len().to_string())],
+    StepKind::Sketch(sketch) => sketch_lines(sketch),
     StepKind::Extrude(extrude) => vec![
       line("Distance", extent_text(&extrude.extent)),
       line("Operation", operation_text(&extrude.operation)),
@@ -667,5 +692,28 @@ mod tests {
     fixture.snapshot.document = Arc::new(document);
     let step = fixture.describe(&Subject::Row(RowKey::Step(extrude))).unwrap();
     assert_eq!(value(&step, "State"), Some("Error: no profile"));
+  }
+
+  #[test]
+  fn a_sketch_row_shows_constraints_expressions_and_the_degrees_of_freedom() {
+    let fixture = Fixture::new("block");
+    let sketch = fixture
+      .snapshot
+      .document
+      .timeline()
+      .iter()
+      .find(|step| matches!(step.kind, StepKind::Sketch(_)))
+      .map(|step| step.id)
+      .expect("the demo has a sketch");
+    let found = fixture.describe(&Subject::Row(RowKey::Step(sketch))).unwrap();
+    assert!(value(&found, "Constraints").is_some_and(|count| count.parse::<usize>().unwrap() > 0));
+    assert_eq!(value(&found, "Dimensions with expressions"), Some("2"));
+    assert!(value(&found, "Degrees of freedom").is_some());
+    assert_eq!(value(&found, "Degrees of freedom"), Some("0"));
+    assert_eq!(
+      value(&found, "Constraint state"),
+      Some("fully constrained"),
+      "the demo rectangle is pinned and sized"
+    );
   }
 }

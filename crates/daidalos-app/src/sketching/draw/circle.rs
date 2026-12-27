@@ -68,7 +68,7 @@ impl Circle {
       self.bind_picked(ctx, circle)?;
     }
     if let Some(value) = typed {
-      ctx.sketch.add_constraint(Dimension::Radius { circle, value })?;
+      ctx.dimension(Dimension::Radius { circle, value }, (&self.numeric, 0))?;
     }
     self.reset();
     Ok(Outcome::Committed)

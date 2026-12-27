@@ -98,6 +98,8 @@ Every sketch and feature is a timeline step that can be edited afterwards; the m
 - [ ] <a id="ac-9-4"></a>**AC-9.4** CI builds on every push and builds a release when a `v*.*.*` tag is pushed
 - [ ] <a id="ac-9-5"></a>**AC-9.5** The code builds with 0 warnings and passes Clippy and the complexity limits (cognitive 10, cyclomatic 11 per function)
 - [ ] <a id="ac-9-6"></a>**AC-9.6** The README names Stefan Pichler as author, states the MIT licence (with a `LICENSE` file) and explains cargo and Flatpak builds
+- [ ] <a id="ac-9-8"></a>**AC-9.8** A `.deb` package (amd64) installs on Debian 13 and Ubuntu 24.04 LTS and newer with `apt install ./daidalos_*.deb`; apt pulls in every runtime dependency itself, and no development, CAD tool, Qt or CGNS package (DRAWEXE, Qt Designer/Linguist, CGNS tools) is installed with it
+- [ ] <a id="ac-9-9"></a>**AC-9.9** The application runs with the GTK and libadwaita versions of Debian 13 and Ubuntu 24.04 (minimum GTK 4.14, libadwaita 1.5); OpenCascade 7.9 is bundled privately inside the package and does not touch or replace system libraries
 - [ ] <a id="ac-9-7"></a>**AC-9.7** A private GitHub repository `Daidalos` exists under the owner's account and holds the code, created only after the owner has approved this spec
 
 ### FR-10 Import existing models

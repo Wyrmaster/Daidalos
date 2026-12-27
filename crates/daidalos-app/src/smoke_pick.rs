@@ -382,7 +382,7 @@ fn changed_pixels(a: &Capture, b: &Capture) -> usize {
 }
 
 async fn frame(viewport: &Viewport) -> Option<Capture> {
-  sleep(80).await;
+  sleep(10).await;
   viewport.capture(3000).await
 }
 
@@ -490,11 +490,11 @@ async fn highlight_shots(viewport: &Viewport, report: &Report, targets: &Targets
 pub async fn run(shell: &Shell, report: &Report) {
   let viewport = &shell.viewport;
   force_scheme(false);
-  sleep(150).await;
+  sleep(20).await;
   viewport.set_shading(ShadingMode::ShadedEdges);
   viewport.show_view_fitted(StandardView::Isometric, false);
   set_extras(viewport, true);
-  sleep(150).await;
+  sleep(20).await;
   if viewport.capture(3000).await.is_none() {
     report
       .borrow_mut()

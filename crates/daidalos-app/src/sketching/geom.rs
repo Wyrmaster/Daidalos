@@ -29,6 +29,11 @@ pub fn dot(a: Pt, b: Pt) -> f64 {
   a.0 * b.0 + a.1 * b.1
 }
 
+/// The z component of the cross product: positive when `b` is counter-clockwise from `a`.
+pub fn cross(a: Pt, b: Pt) -> f64 {
+  a.0 * b.1 - a.1 * b.0
+}
+
 pub fn length(a: Pt) -> f64 {
   a.0.hypot(a.1)
 }

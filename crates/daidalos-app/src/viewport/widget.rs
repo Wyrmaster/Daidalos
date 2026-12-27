@@ -954,8 +954,48 @@ impl Viewport {
 
   // ----- capture (smoke test) -----
 
-  /// Asks for the next frame to be read back and waits for it (up to `timeout_ms`).
+  /// Finishes a running camera transition at once, as if the frame clock had delivered all its frames. The smoke run
+  /// uses it so that it does not depend on the compositor sending frame callbacks to its window (a covered or
+  /// unfocused window gets none).
+  pub fn settle_camera(&self) {
+    {
+      let mut state = self.state.borrow_mut();
+      // The size normally comes with a frame; without one the camera would still have an old size.
+      state
+        .camera
+        .set_size(self.area.width() as f32, self.area.height() as f32);
+      state.camera.tick(1.0e3);
+      state.ticking = false;
+    }
+    self.queue_render();
+  }
+
+  /// For the smoke run only: draws a frame now and reads it back. It makes the context current, binds the area's buffers
+  /// (GtkGLArea allocates them as large as the area times the scale factor, which is the size read back) and runs the render
+  /// function itself, so no frame callback is needed. `None` without a ready context or a size.
+  fn capture_now(&self) -> Option<Capture> {
+    if self.state.borrow().status != GlStatus::Ready || self.area.width() <= 0 || self.area.height() <= 0 {
+      return None;
+    }
+    self.area.make_current();
+    if self.area.error().is_some() {
+      return None;
+    }
+    self.area.attach_buffers();
+    {
+      let mut state = self.state.borrow_mut();
+      state.capture = None;
+      state.want_capture = true;
+    }
+    self.on_render();
+    self.state.borrow_mut().capture.take()
+  }
+
+  /// Reads back a frame (up to `timeout_ms` of waiting when it cannot be drawn on the spot).
   pub async fn capture(&self, timeout_ms: u32) -> Option<Capture> {
+    if let Some(capture) = self.capture_now() {
+      return Some(capture);
+    }
     {
       let mut state = self.state.borrow_mut();
       state.capture = None;

@@ -77,13 +77,31 @@ pub struct PaletteButton {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Palette {
   pub groups: Vec<Vec<PaletteButton>>,
+  /// Groups that open a popover from one button (the constraint tools): they would make the column too tall.
+  pub popovers: Vec<PopoverGroup>,
   /// The label of the button that ends the tool ("Finish Sketch"); its action is `finish`.
   pub finish: Option<String>,
 }
 
+/// A button that opens a popover with more buttons.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PopoverGroup {
+  /// The icon of the button that opens it (`daidalos-sketch-<icon>-symbolic`).
+  pub icon: String,
+  pub tip: String,
+  pub buttons: Vec<PaletteButton>,
+  /// How many buttons are in a row of the popover.
+  pub columns: u32,
+}
+
 impl Palette {
+  /// Every button, the ones in popovers too.
   pub fn buttons(&self) -> impl Iterator<Item = &PaletteButton> {
-    self.groups.iter().flatten()
+    self
+      .groups
+      .iter()
+      .flatten()
+      .chain(self.popovers.iter().flat_map(|popover| popover.buttons.iter()))
   }
 
   /// Whether the toggle with this action is on.
@@ -100,10 +118,28 @@ impl Palette {
     self
       .buttons()
       .find(|button| {
-        button.kind == ButtonKind::Toggle(true) && !matches!(button.action.as_str(), "grid" | "construction")
+        button.kind == ButtonKind::Toggle(true) && !matches!(button.action.as_str(), "grid" | "construction" | "glyphs")
       })
       .map(|button| button.action.clone())
   }
+}
+
+/// How the status line over the viewport is coloured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusTone {
+  Neutral,
+  Good,
+  Warning,
+  Bad,
+}
+
+/// The status line of a tool (the constraint state of the sketch): a text, its tone, and whether a click on it does
+/// something (`ToolEvent::Action("status")`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolStatus {
+  pub text: String,
+  pub tone: StatusTone,
+  pub clickable: bool,
 }
 
 /// What a tool can ask of the application.
@@ -140,6 +176,8 @@ pub trait ToolHost {
   fn face_reference(&self, body: BodyId, index: u32) -> Result<FaceRef, String>;
   /// Turns the camera to look straight at a sketch plane (animated).
   fn look_at_plane(&mut self, frame: &SketchFrame);
+  /// The pixel (logical, origin top left) a point in space is at in the current view; `None` behind the camera.
+  fn project(&self, point: glam::Vec3) -> Option<glam::Vec2>;
   /// The part of a sketch plane the viewport shows, as (u min, v min, u max, v max); `None` when the camera does not see
   /// the plane (looking along it).
   fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)>;
@@ -183,6 +221,15 @@ pub trait Tool {
   #[cfg(test)]
   fn backdrop_builds(&self) -> u32 {
     0
+  }
+  /// How many dimension layouts were computed (the shapes are cached per state of the sketch).
+  #[cfg(test)]
+  fn layout_builds(&self) -> u32 {
+    0
+  }
+  /// A status line shown at the top of the viewport (`None`: none).
+  fn status(&self) -> Option<ToolStatus> {
+    None
   }
   /// The sketch step the tool edits: its curves are drawn by the tool, not by the layer of finished sketches.
   fn active_sketch(&self) -> Option<StepId> {
@@ -252,6 +299,11 @@ impl ToolController {
     self.tool.as_ref().map_or(0, |tool| tool.backdrop_builds())
   }
 
+  #[cfg(test)]
+  pub fn layout_builds(&self) -> u32 {
+    self.tool.as_ref().map_or(0, |tool| tool.layout_builds())
+  }
+
   pub fn backdrop(&self) -> Rc<Vec<OverlayItem>> {
     self.tool.as_ref().map(|tool| tool.backdrop()).unwrap_or_default()
   }
@@ -262,6 +314,10 @@ impl ToolController {
 
   pub fn active_sketch(&self) -> Option<StepId> {
     self.tool.as_ref().and_then(|tool| tool.active_sketch())
+  }
+
+  pub fn status(&self) -> Option<ToolStatus> {
+    self.tool.as_ref().and_then(|tool| tool.status())
   }
 
   /// Starts `tool`; a tool that is active is asked to cancel first.
@@ -418,6 +474,8 @@ pub mod fake {
     pub looked_at: Vec<SketchFrame>,
     /// Millimetres per pixel.
     pub pixel_size: f32,
+    /// How points of space become pixels; by default x times 10 and y times -10 (the view of the XY plane, y up).
+    pub projection: Option<fn(glam::Vec3) -> glam::Vec2>,
   }
 
   impl FakeHost {
@@ -438,6 +496,7 @@ pub mod fake {
         selected: Vec::new(),
         looked_at: Vec::new(),
         pixel_size: 0.1,
+        projection: None,
       }
     }
   }
@@ -494,6 +553,13 @@ pub mod fake {
 
     fn snap(&self, _: glam::Vec2) -> Option<SnapPoint> {
       None
+    }
+
+    fn project(&self, point: glam::Vec3) -> Option<glam::Vec2> {
+      Some(self.projection.map_or_else(
+        || glam::Vec2::new(point.x * 10.0, -point.y * 10.0),
+        |project| project(point),
+      ))
     }
 
     fn pixel_size(&self) -> f32 {

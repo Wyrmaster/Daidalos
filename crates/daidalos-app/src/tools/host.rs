@@ -159,6 +159,10 @@ impl ToolHost for AppHost {
     })
   }
 
+  fn project(&self, point: glam::Vec3) -> Option<glam::Vec2> {
+    self.viewport.project(point)
+  }
+
   fn pixel_size(&self) -> f32 {
     self.viewport.camera().pixel_size()
   }

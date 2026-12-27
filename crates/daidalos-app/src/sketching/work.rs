@@ -1,19 +1,27 @@
 //! The state of sketch mode while a sketch is edited: the working sketch, the active drawing tool, the selection,
 //! and what happens when a drawing completes a piece (solve, store as one undo step).
 
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use daidalos_model::document::{Document, Step, StepId};
-use daidalos_sketch::{EntityId, Profile, ProfileOptions, Sketch, SolveOptions, SolveStatus};
+use daidalos_sketch::{
+  ConstraintId, EntityId, EntityState, Profile, ProfileOptions, Sketch, SketchAnalysis, SolveOptions, SolveStatus,
+};
 
-use super::commit::{load, set_sketch_data};
+use super::commit::{bindings_of, follow_parameters, load, set_sketch};
+use super::constrain::apply::analyse;
+use super::constrain::kind::ConstraintTool;
+use super::dimension::flow::DimFlow;
 use super::draw::{Ctx, DrawResult, Drawing, Input, Outcome, drawing};
 use super::geom::Pt;
+use super::glyphs::{Placed, place_glyphs};
 use super::grid::{GRID_CELLS, grid_spacing};
 use super::pick::nearest;
 use super::render::{Marks, profile_fills, sketch_items};
 use super::snap::Target;
+use super::status::{entity_states, issue_strokes};
 use crate::tools::command::Command;
 use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
 use crate::tools::tool::ToolHost;
@@ -21,6 +29,26 @@ use crate::viewport::selection::SelectionItem;
 
 /// How far (pixels) the pointer may be from something to snap to it or pick it.
 pub const SNAP_PIXELS: f64 = 10.0;
+
+/// A constraint tool that is waiting for entities.
+pub struct Picking {
+  pub tool: ConstraintTool,
+  pub picked: Vec<EntityId>,
+}
+
+/// What the cached backdrop was built for.
+#[derive(Clone, PartialEq)]
+struct BackdropKey {
+  rev: u64,
+  selected: Vec<EntityId>,
+  hover: Option<EntityId>,
+  constraints: Vec<ConstraintId>,
+  hover_constraint: Option<ConstraintId>,
+  picked: Vec<EntityId>,
+  show: bool,
+  /// The zoom, in steps of about 5 percent (arrow heads and offsets are in pixels).
+  zoom: i64,
+}
 
 pub struct Work {
   pub step: StepId,
@@ -33,6 +61,34 @@ pub struct Work {
   pub drawing: Option<Box<dyn Drawing>>,
   pub selected: Vec<EntityId>,
   pub hover: Option<EntityId>,
+  /// The constraints (glyphs and dimensions) that are selected or under the pointer.
+  pub selected_constraints: Vec<ConstraintId>,
+  pub hover_constraint: Option<ConstraintId>,
+  /// A constraint tool or the dimension tool is active instead of a drawing.
+  pub constrain: Option<Picking>,
+  pub dimension: Option<DimFlow>,
+  /// The glyph symbols are shown (the dimensions always are).
+  pub show_constraints: bool,
+  /// The analysis of the solved sketch and what is derived from it for drawing.
+  pub analysis: Option<SketchAnalysis>,
+  pub states: HashMap<EntityId, EntityState>,
+  pub issues: HashMap<ConstraintId, Stroke>,
+  pub glyphs: Vec<Placed>,
+  /// The expressions of the dimensions (constraint index to text): the working copy, and what the document has.
+  pub bindings: BTreeMap<usize, String>,
+  pub stored: BTreeMap<usize, String>,
+  /// Where the labels of dimensions were put (see `dimension::layout`); not stored in the file.
+  pub offsets: BTreeMap<usize, f64>,
+  /// A drag of geometry that is in progress.
+  pub grab: Option<super::drag::Grab>,
+  /// Where a press happened in select mode and what it hit, for a drag that starts later.
+  pub pressed: Option<(Pt, Option<EntityId>)>,
+  /// A drag was cancelled with Escape: the release that ends the press is ignored.
+  pub swallow_release: bool,
+  /// The reason constraints were refused, shown as the hint until the next click or key.
+  pub notice: Option<String>,
+  /// Millimetres per pixel.
+  pub pixel_size: f64,
   pub construction: bool,
   pub grid_snap: bool,
   /// Alt was held at the last pointer event.
@@ -48,8 +104,14 @@ pub struct Work {
   pub leave_armed: bool,
   /// Counts the changes of the sketch (the cache of the backdrop looks at it).
   rev: u64,
+  /// Counts the changes of the sketch only (not of selections and hovers): what the dimension shapes are built for.
+  pub geo_rev: u64,
+  /// The laid out dimensions, kept while the sketch and the zoom stay (see `modes.rs`).
+  pub shapes: std::cell::RefCell<super::modes::ShapeCache>,
+  #[cfg(test)]
+  pub layout_builds: std::cell::Cell<u32>,
   backdrop: Rc<Vec<OverlayItem>>,
-  backdrop_key: Option<(u64, Vec<EntityId>, Option<EntityId>)>,
+  backdrop_key: Option<BackdropKey>,
   #[cfg(test)]
   pub backdrop_builds: u32,
 }
@@ -74,6 +136,23 @@ impl Work {
       drawing: None,
       selected: Vec::new(),
       hover: None,
+      selected_constraints: Vec::new(),
+      hover_constraint: None,
+      constrain: None,
+      dimension: None,
+      show_constraints: true,
+      analysis: None,
+      states: HashMap::new(),
+      issues: HashMap::new(),
+      glyphs: Vec::new(),
+      bindings: BTreeMap::new(),
+      stored: BTreeMap::new(),
+      offsets: BTreeMap::new(),
+      grab: None,
+      pressed: None,
+      swallow_release: false,
+      notice: None,
+      pixel_size: 1.0,
       construction: false,
       grid_snap: true,
       no_inference: false,
@@ -84,6 +163,10 @@ impl Work {
       armed: false,
       leave_armed: false,
       rev: 0,
+      geo_rev: 0,
+      shapes: std::cell::RefCell::default(),
+      #[cfg(test)]
+      layout_builds: std::cell::Cell::new(0),
       backdrop: Rc::default(),
       backdrop_key: None,
       #[cfg(test)]
@@ -94,13 +177,46 @@ impl Work {
   }
 
   /// The sketch (or what is derived from it) changed.
-  fn touch(&mut self) {
+  pub fn touch(&mut self) {
+    self.rev += 1;
+    self.geo_rev += 1;
+  }
+
+  /// Something that is drawn changed (a selection, a hover, a tool's picks): the backdrop is built again.
+  pub fn touch_view(&mut self) {
     self.rev += 1;
   }
 
   pub fn refresh_profiles(&mut self) {
     self.touch();
     self.profiles = self.sketch.profiles(&ProfileOptions::default()).unwrap_or_default();
+    self.refresh_analysis();
+  }
+
+  /// The degrees of freedom, the states of the entities and the constraints that conflict, and the glyphs.
+  pub fn refresh_analysis(&mut self) {
+    self.analysis = analyse(&self.sketch);
+    self.states = self.analysis.as_ref().map(entity_states).unwrap_or_default();
+    self.issues = self.analysis.as_ref().map(issue_strokes).unwrap_or_default();
+    self.glyphs = place_glyphs(&self.sketch);
+  }
+
+  /// Takes the expressions of the dimensions from the document and gives the dimensions the values they have with the
+  /// current parameters.
+  pub fn adopt_bindings(&mut self, document: &Document) {
+    self.bindings = bindings_of(document, self.step);
+    self.stored = self.bindings.clone();
+    self.follow(document);
+  }
+
+  /// Solves again when a parameter changed the value of a bound dimension.
+  pub fn follow(&mut self, document: &Document) -> bool {
+    if self.bindings.is_empty() || !follow_parameters(&mut self.sketch, &self.bindings, document) {
+      return false;
+    }
+    let _ = solve_checked(&mut self.sketch);
+    self.refresh_profiles();
+    true
   }
 
   /// Takes the zoom into account: the snap distance and the grid.
@@ -110,6 +226,7 @@ impl Work {
     } else {
       1.0
     };
+    self.pixel_size = pixel_size;
     self.tolerance = pixel_size * SNAP_PIXELS;
     self.spacing = grid_spacing(pixel_size);
   }
@@ -128,20 +245,23 @@ impl Work {
     self.selected.clear();
     self.hover = None;
     self.armed = false;
+    self.reset_modes();
     if let Some(drawing) = self.drawing.as_mut() {
       drawing.reset();
     }
+    self.adopt_bindings(document);
     self.refresh_profiles();
     Ok(true)
   }
 
   pub fn select_drawing(&mut self, id: &str) {
+    self.leave_modes();
     self.drawing = drawing(id);
     self.selected.clear();
     self.armed = false;
   }
 
-  fn feed(&mut self, document: &Document, input: Input) -> Option<DrawResult> {
+  fn feed(&mut self, document: &Document, input: Input) -> Option<(DrawResult, Vec<(ConstraintId, String)>)> {
     let Self {
       sketch,
       drawing,
@@ -154,6 +274,7 @@ impl Work {
       ..
     } = self;
     let drawing = drawing.as_mut()?;
+    let mut expressions = Vec::new();
     let mut ctx = Ctx {
       sketch,
       document,
@@ -162,8 +283,10 @@ impl Work {
       tolerance: *tolerance,
       grid: grid_snap.then_some(*spacing),
       no_inference: *no_inference,
+      expressions: &mut expressions,
     };
-    Some(drawing.input(input, &mut ctx))
+    let result = drawing.input(input, &mut ctx);
+    Some((result, expressions))
   }
 
   pub fn is_drawing_busy(&self) -> bool {
@@ -180,14 +303,17 @@ impl Work {
     let backup = if may_change { self.sketch.clone() } else { Sketch::new() };
     let document = host.document();
     match self.feed(&document, input) {
-      None | Some(Ok(Outcome::Ignored)) => false,
-      Some(Ok(Outcome::Handled)) => true,
-      Some(Ok(Outcome::Committed)) => {
+      None | Some((Ok(Outcome::Ignored), _)) => false,
+      Some((Ok(Outcome::Handled), _)) => true,
+      Some((Ok(Outcome::Committed), expressions)) => {
         let label = self.drawing.as_ref().map_or("Sketch", |d| super::draw::name_of(d.id()));
+        self
+          .bindings
+          .extend(expressions.into_iter().map(|(id, text)| (id.index(), text)));
         self.store(host, backup, label);
         true
       }
-      Some(Err(failure)) => {
+      Some((Err(failure), _)) => {
         self.undo_attempt(backup);
         host.report_error(&failure.0);
         true
@@ -195,8 +321,9 @@ impl Work {
     }
   }
 
-  fn undo_attempt(&mut self, backup: Sketch) {
+  pub fn undo_attempt(&mut self, backup: Sketch) {
     self.sketch = backup;
+    self.bindings = self.stored.clone();
     self.touch();
     if let Some(drawing) = self.drawing.as_mut() {
       drawing.reset();
@@ -205,20 +332,28 @@ impl Work {
 
   /// Solves, then stores the working sketch with the label of the drawing: one undo step.
   pub fn store(&mut self, host: &mut dyn ToolHost, backup: Sketch, label: &str) {
+    self.store_as(host, backup, format!("Sketch: {label}"));
+  }
+
+  /// Solves, then stores the working sketch and the expressions of its dimensions as one undo step with this label. On a
+  /// problem the sketch goes back to `backup` and the user is told.
+  pub fn store_as(&mut self, host: &mut dyn ToolHost, backup: Sketch, label: String) {
     if let Err(message) = solve_checked(&mut self.sketch) {
       self.undo_attempt(backup);
       host.report_error(&message);
       return;
     }
-    let (step, data) = (self.step, self.sketch.to_data());
-    let command = Command::new(format!("Sketch: {label}"), move |document| {
-      set_sketch_data(document, step, data).map(|()| Some(step))
+    let (step, data, bindings) = (self.step, self.sketch.to_data(), self.bindings.clone());
+    let command = Command::new(label, move |document| {
+      set_sketch(document, step, data, &bindings).map(|()| Some(step))
     });
     match host.execute(command) {
       Ok(_) => {
         if let Some(found) = host.document().step(self.step) {
           self.seen = Arc::clone(found);
         }
+        self.stored = bindings_of(&host.document(), self.step);
+        self.bindings = self.stored.clone();
         self.refresh_profiles();
       }
       Err(message) => {
@@ -270,6 +405,9 @@ impl Work {
 
   /// Deletes the selected entities with everything that depends on them, and the end points nothing else uses.
   pub fn delete_selected(&mut self, host: &mut dyn ToolHost) -> bool {
+    if !self.selected_constraints.is_empty() {
+      return self.delete_constraints(host);
+    }
     if self.selected.is_empty() {
       return false;
     }
@@ -311,15 +449,9 @@ impl Work {
   /// The curves and profiles of the sketch, shared: built again only when the sketch, the selection or the hover changed,
   /// not while the pointer moves over empty space.
   pub fn backdrop(&mut self) -> Rc<Vec<OverlayItem>> {
-    let key = (self.rev, self.selected.clone(), self.hover);
+    let key = self.backdrop_key();
     if self.backdrop_key.as_ref() != Some(&key) {
-      let marks = Marks {
-        selected: &self.selected,
-        hover: self.hover,
-      };
-      let mut items = profile_fills(&self.profiles, self.frame);
-      items.extend(sketch_items(&self.sketch, self.frame, true, &marks));
-      self.backdrop = Rc::new(items);
+      self.backdrop = Rc::new(self.backdrop_items());
       self.backdrop_key = Some(key);
       #[cfg(test)]
       {
@@ -327,6 +459,61 @@ impl Work {
       }
     }
     Rc::clone(&self.backdrop)
+  }
+
+  fn backdrop_key(&self) -> BackdropKey {
+    BackdropKey {
+      rev: self.rev,
+      selected: self.selected.clone(),
+      hover: self.hover,
+      constraints: self.selected_constraints.clone(),
+      hover_constraint: self.hover_constraint,
+      picked: self.picked_entities(),
+      show: self.show_constraints,
+      zoom: self.zoom_key(),
+    }
+  }
+
+  /// The entities that the active constraint or dimension tool has picked.
+  pub fn picked_entities(&self) -> Vec<EntityId> {
+    match (&self.constrain, &self.dimension) {
+      (Some(picking), _) => picking.picked.clone(),
+      (_, Some(flow)) => flow.picked().to_vec(),
+      _ => Vec::new(),
+    }
+  }
+
+  /// The zoom in steps of about 5 percent: arrow heads and label gaps are in pixels, so shapes depend on it.
+  pub fn zoom_key(&self) -> i64 {
+    (self.pixel_size.max(1e-9).ln() * 20.0).round() as i64
+  }
+
+  fn backdrop_items(&self) -> Vec<OverlayItem> {
+    let mut shown = self.selected.clone();
+    shown.extend(self.picked_entities());
+    let highlight = self.highlighted_entities();
+    let marks = Marks {
+      selected: &shown,
+      hover: self.hover,
+      highlight: &highlight,
+      states: Some(&self.states),
+    };
+    let mut items = profile_fills(&self.profiles, self.frame);
+    items.extend(sketch_items(&self.sketch, self.frame, true, &marks));
+    items.extend(self.constraint_items());
+    items
+  }
+
+  /// The entities of the constraints that are selected or under the pointer.
+  fn highlighted_entities(&self) -> Vec<EntityId> {
+    self
+      .selected_constraints
+      .iter()
+      .copied()
+      .chain(self.hover_constraint)
+      .filter_map(|id| self.sketch.constraint(id).ok())
+      .flat_map(|constraint| constraint.entities())
+      .collect()
   }
 
   /// What changes with the pointer: the veil, the grid, the rubber band, the snap marker and the readout.
@@ -341,6 +528,7 @@ impl Work {
       },
     ];
     items.extend(self.drawing_items(document));
+    items.extend(self.dimension_preview(document));
     items
   }
 
@@ -360,6 +548,7 @@ impl Work {
     let Some(drawing) = drawing.as_ref() else {
       return Vec::new();
     };
+    let mut unused = Vec::new();
     let ctx = Ctx {
       sketch,
       document,
@@ -368,6 +557,7 @@ impl Work {
       tolerance: *tolerance,
       grid: grid_snap.then_some(*spacing),
       no_inference: *no_inference,
+      expressions: &mut unused,
     };
     let mut items = drawing.overlay(&ctx);
     items.extend(marker_items(drawing.as_ref(), &ctx));

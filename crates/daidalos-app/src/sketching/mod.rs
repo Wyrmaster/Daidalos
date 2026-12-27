@@ -12,16 +12,24 @@
 //! Everything here is GTK-free and unit tested; the palette bar and the painting are in `tools/`.
 
 pub mod commit;
+pub mod constrain;
+pub mod dimension;
+pub mod drag;
 pub mod draw;
 pub mod geom;
+pub mod glyphs;
 pub mod grid;
 pub mod layer;
+pub mod modes;
 pub mod numeric;
 pub mod pick;
 pub mod render;
 pub mod snap;
+pub mod status;
 pub mod tool;
 pub mod work;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_constraints;

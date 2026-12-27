@@ -1,7 +1,12 @@
 //! Changing sketch steps in the document (the commands of sketch mode).
 
-use daidalos_model::document::{Document, PlaneRef, SketchStep, StepId, StepKind};
-use daidalos_sketch::{Sketch, SketchData};
+use std::collections::BTreeMap;
+
+use daidalos_model::document::{DimensionBinding, Document, Expression, PlaneRef, SketchStep, StepId, StepKind};
+use daidalos_sketch::{Constraint, Sketch, SketchData};
+
+use super::dimension::plan::expr_kind;
+use crate::forms::expr::{ExprStatus, check_expression};
 
 use crate::session::{EditError, EditResult};
 
@@ -16,16 +21,84 @@ pub fn add_sketch(document: &mut Document, plane: PlaneRef) -> EditResult<StepId
   Ok(document.add_step(None, StepKind::Sketch(step))?)
 }
 
-/// Replaces the geometry of a sketch step.
+/// The constraints of the data that are dimensions.
+fn dimension_slots(data: &SketchData) -> Vec<usize> {
+  data
+    .constraints
+    .iter()
+    .enumerate()
+    .filter(|(_, constraint)| matches!(constraint, Some(Constraint::Dimension(_))))
+    .map(|(index, _)| index)
+    .collect()
+}
+
+/// Replaces the geometry of a sketch step; the expressions of dimensions that are still there stay.
 pub fn set_sketch_data(document: &mut Document, step: StepId, data: SketchData) -> EditResult<()> {
+  let kept: BTreeMap<usize, String> = bindings_of(document, step);
+  set_sketch(document, step, data, &kept)
+}
+
+/// Replaces the geometry of a sketch step and the expressions of its dimensions (constraint index to text). An expression
+/// of something that is not a dimension (any more) is dropped.
+pub fn set_sketch(
+  document: &mut Document,
+  step: StepId,
+  data: SketchData,
+  expressions: &BTreeMap<usize, String>,
+) -> EditResult<()> {
   if !matches!(document.step(step).map(|s| &s.kind), Some(StepKind::Sketch(_))) {
     return Err(EditError("The sketch no longer exists.".into()));
   }
+  let slots = dimension_slots(&data);
+  let bindings: Vec<DimensionBinding> = expressions
+    .iter()
+    .filter(|(index, _)| slots.contains(index))
+    .filter_map(|(index, text)| {
+      Some(DimensionBinding {
+        constraint: *index,
+        expression: Expression::new(text.clone())?,
+      })
+    })
+    .collect();
   Ok(document.edit_step(step, |found| {
     if let StepKind::Sketch(sketch) = &mut found.kind {
       sketch.sketch = data;
+      sketch.bindings = bindings;
     }
   })?)
+}
+
+/// The expressions of the dimensions of a sketch step: constraint index to text.
+pub fn bindings_of(document: &Document, step: StepId) -> BTreeMap<usize, String> {
+  match document.step(step).map(|found| &found.kind) {
+    Some(StepKind::Sketch(sketch)) => sketch
+      .bindings
+      .iter()
+      .map(|binding| (binding.constraint, binding.expression.as_str().to_string()))
+      .collect(),
+    _ => BTreeMap::new(),
+  }
+}
+
+/// Gives every bound dimension the value of its expression with the parameters of `document`; an expression that cannot be
+/// evaluated keeps the value it has. Returns whether a value changed (the sketch then has to be solved again).
+pub fn follow_parameters(sketch: &mut Sketch, bindings: &BTreeMap<usize, String>, document: &Document) -> bool {
+  let mut changed = false;
+  for (index, text) in bindings {
+    let Some((id, dimension)) = sketch.constraints().find_map(|(id, constraint)| match constraint {
+      Constraint::Dimension(dimension) if id.index() == *index => Some((id, *dimension)),
+      _ => None,
+    }) else {
+      continue;
+    };
+    if let ExprStatus::Value(value) = check_expression(text, expr_kind(&dimension), document)
+      && sketch.dimension_value(id).ok().flatten() != Some(value.base)
+      && sketch.set_dimension_value(id, value.base).is_ok()
+    {
+      changed = true;
+    }
+  }
+  changed
 }
 
 /// The sketch of a step and the plane it lies on.
@@ -59,5 +132,86 @@ mod tests {
     let mut document = Document::new();
     assert!(set_sketch_data(&mut document, StepId(9), Sketch::new().to_data()).is_err());
     assert!(load(&document, StepId(9)).is_none());
+  }
+
+  fn document_with_parameter(value: &str) -> Document {
+    let mut document = Document::new();
+    document
+      .set_parameter(daidalos_model::parameters::Parameter {
+        name: "width".into(),
+        expression: value.into(),
+        unit: daidalos_model::expr::Unit::Mm,
+        comment: String::new(),
+      })
+      .unwrap();
+    document
+  }
+
+  fn line_sketch() -> (Sketch, daidalos_sketch::ConstraintId, daidalos_sketch::ConstraintId) {
+    let mut sketch = Sketch::new();
+    let (a, b) = (sketch.add_point(0.0, 0.0).unwrap(), sketch.add_point(5.0, 0.0).unwrap());
+    let line = sketch.add_line(a, b).unwrap();
+    let horizontal = sketch
+      .add_constraint(daidalos_sketch::Orientation::Horizontal { a: line, b: None })
+      .unwrap();
+    let length = sketch
+      .add_constraint(daidalos_sketch::Dimension::Length { line, value: 5.0 })
+      .unwrap();
+    assert_eq!(horizontal.index(), 0);
+    (sketch, horizontal, length)
+  }
+
+  #[test]
+  fn expressions_are_stored_with_the_dimensions_that_are_still_there_and_nothing_else() {
+    let mut document = document_with_parameter("40 mm");
+    let step = add_sketch(&mut document, PlaneRef::Origin { plane: OriginPlane::Xy }).unwrap();
+    let (sketch, horizontal, length) = line_sketch();
+    let wanted: BTreeMap<usize, String> = [
+      (length.index(), "width / 2".to_string()),
+      (horizontal.index(), "1".to_string()),
+      (99, "2".to_string()),
+    ]
+    .into();
+    set_sketch(&mut document, step, sketch.to_data(), &wanted).unwrap();
+    assert_eq!(
+      bindings_of(&document, step),
+      BTreeMap::from([(length.index(), "width / 2".to_string())]),
+      "a horizontal constraint and a missing one have no expression"
+    );
+    set_sketch_data(&mut document, step, sketch.to_data()).unwrap();
+    assert_eq!(
+      bindings_of(&document, step).len(),
+      1,
+      "geometry alone keeps the expressions"
+    );
+    let mut removed = sketch.clone();
+    removed.remove_constraint(length).unwrap();
+    set_sketch_data(&mut document, step, removed.to_data()).unwrap();
+    assert!(
+      bindings_of(&document, step).is_empty(),
+      "the expression goes with its constraint"
+    );
+    assert!(document.step(step).is_some());
+  }
+
+  #[test]
+  fn bound_dimensions_take_the_value_of_their_expression_and_a_bad_one_keeps_its_value() {
+    let document = document_with_parameter("40 mm");
+    let (mut sketch, _, length) = line_sketch();
+    let mut bindings: BTreeMap<usize, String> = [(length.index(), "width / 2".to_string())].into();
+    assert!(follow_parameters(&mut sketch, &bindings, &document));
+    assert_eq!(sketch.dimension_value(length).unwrap(), Some(20.0));
+    assert!(
+      !follow_parameters(&mut sketch, &bindings, &document),
+      "nothing changed the second time"
+    );
+    bindings.insert(length.index(), "missing * 2".into());
+    assert!(!follow_parameters(&mut sketch, &bindings, &document));
+    assert_eq!(sketch.dimension_value(length).unwrap(), Some(20.0));
+    bindings.insert(77, "1".into());
+    assert!(
+      !follow_parameters(&mut sketch, &bindings, &document),
+      "an index that is no constraint is skipped"
+    );
   }
 }

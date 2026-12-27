@@ -526,14 +526,14 @@ fn a_spline_is_made_of_its_points_and_finishes_with_a_double_click() {
 
 // ----- sketch mode through the controller -----
 
-struct Mode {
-  session: Rc<Session>,
-  host: FakeHost,
-  controller: ToolController,
+pub(super) struct Mode {
+  pub(super) session: Rc<Session>,
+  pub(super) host: FakeHost,
+  pub(super) controller: ToolController,
 }
 
 impl Mode {
-  fn new() -> Self {
+  pub(super) fn new() -> Self {
     let session = Session::new();
     let mut host = FakeHost::new(Document::new());
     host.session = Some(Rc::clone(&session));
@@ -544,7 +544,7 @@ impl Mode {
     }
   }
 
-  fn on_xy() -> Self {
+  pub(super) fn on_xy() -> Self {
     let mut mode = Self::new();
     mode.controller.start(
       SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }),
@@ -553,20 +553,20 @@ impl Mode {
     mode
   }
 
-  fn step(&self) -> StepId {
+  pub(super) fn step(&self) -> StepId {
     self.session.document().timeline()[0].id
   }
 
-  fn action(&mut self, name: &str) {
+  pub(super) fn action(&mut self, name: &str) {
     self.controller.event(&ToolEvent::Action(name.into()), &mut self.host);
   }
 
-  fn pointer(&mut self, phase: PointerPhase, button: u32, at: (f64, f64), dragged: bool) {
+  pub(super) fn pointer(&mut self, phase: PointerPhase, button: u32, at: (f64, f64), dragged: bool) {
     let event = ToolEvent::Pointer {
       phase,
       button,
       clicks: 1,
-      at: glam::Vec2::new(at.0 as f32 * 10.0, at.1 as f32 * 10.0),
+      at: glam::Vec2::new(at.0 as f32 * 10.0, -at.1 as f32 * 10.0),
       sketch: Some(at),
       dragged,
       modifiers: Modifiers::default(),
@@ -574,13 +574,13 @@ impl Mode {
     self.controller.event(&event, &mut self.host);
   }
 
-  fn click(&mut self, at: (f64, f64)) {
+  pub(super) fn click(&mut self, at: (f64, f64)) {
     self.pointer(PointerPhase::Move, 0, at, false);
     self.pointer(PointerPhase::Press, 1, at, false);
     self.pointer(PointerPhase::Release, 1, at, false);
   }
 
-  fn key(&mut self, key: ToolKey) {
+  pub(super) fn key(&mut self, key: ToolKey) {
     let event = ToolEvent::Key {
       key,
       modifiers: Modifiers::default(),
@@ -588,11 +588,11 @@ impl Mode {
     self.controller.event(&event, &mut self.host);
   }
 
-  fn tick(&mut self) {
+  pub(super) fn tick(&mut self) {
     self.controller.tick(0, &mut self.host);
   }
 
-  fn wait_idle(&self) {
+  pub(super) fn wait_idle(&self) {
     let started = Instant::now();
     while self.session.poll() {
       assert!(started.elapsed() < Duration::from_secs(60), "no rebuild");
@@ -600,11 +600,11 @@ impl Mode {
     }
   }
 
-  fn step_of_last(&self) -> StepId {
+  pub(super) fn step_of_last(&self) -> StepId {
     self.session.document().timeline().last().unwrap().id
   }
 
-  fn working_entities(&self) -> usize {
+  pub(super) fn working_entities(&self) -> usize {
     let document = self.session.document();
     super::commit::load(&document, self.step()).unwrap().0.entity_count()
   }
@@ -854,7 +854,7 @@ fn keys_with_ctrl_belong_to_the_application() {
   assert!(mode.controller.palette().unwrap().is_on("construction"));
 }
 
-fn extrude_ring(mode: &Mode, profile: u64) -> daidalos_model::document::BodyId {
+pub(super) fn extrude_ring(mode: &Mode, profile: u64) -> daidalos_model::document::BodyId {
   let sketch = mode.step();
   let mut made = None;
   mode

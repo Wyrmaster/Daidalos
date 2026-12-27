@@ -1,7 +1,7 @@
 //! Helpers for the tests of the drawing tools: a working sketch with a context, and scripted input.
 
 use daidalos_model::document::Document;
-use daidalos_sketch::{Constraint, EntityId, EntityKind, Orientation, Sketch, SolveOptions};
+use daidalos_sketch::{Constraint, ConstraintId, EntityId, EntityKind, Orientation, Sketch, SolveOptions};
 
 use super::{Ctx, Drawing, Failure, Input, Outcome};
 use crate::sketching::geom::Pt;
@@ -17,6 +17,8 @@ pub struct Rig {
   pub tolerance: f64,
   pub no_inference: bool,
   pub commits: usize,
+  /// The expressions the drawings kept with their dimensions.
+  pub expressions: Vec<(ConstraintId, String)>,
 }
 
 impl Default for Rig {
@@ -29,6 +31,7 @@ impl Default for Rig {
       tolerance: 0.5,
       no_inference: false,
       commits: 0,
+      expressions: Vec::new(),
     }
   }
 }
@@ -43,6 +46,7 @@ impl Rig {
       tolerance: self.tolerance,
       grid: self.grid,
       no_inference: self.no_inference,
+      expressions: &mut self.expressions,
     };
     let outcome = drawing.input(input, &mut ctx);
     if outcome == Ok(Outcome::Committed) {
@@ -68,6 +72,7 @@ impl Rig {
   }
 
   pub fn readout(&self, drawing: &dyn Drawing) -> Option<String> {
+    let mut unused = Vec::new();
     let ctx = Ctx {
       sketch: &mut self.sketch.clone(),
       document: &self.document,
@@ -76,6 +81,7 @@ impl Rig {
       tolerance: self.tolerance,
       grid: self.grid,
       no_inference: self.no_inference,
+      expressions: &mut unused,
     };
     drawing.readout(&ctx)
   }

@@ -504,13 +504,32 @@ fn check_icon(report: &Report) {
     "grid",
     "construction",
     "look-at",
+    "coincident",
+    "horizontal",
+    "vertical",
+    "parallel",
+    "perpendicular",
+    "tangent",
+    "equal",
+    "concentric",
+    "midpoint",
+    "symmetric",
+    "fix",
+    "dimension",
+    "distance",
+    "radius",
+    "diameter",
+    "angle",
+    "constraints",
+    "dimensions",
+    "glyphs",
   ];
   let missing: Vec<&str> = names
     .into_iter()
     .filter(|name| !icon_found(&format!("daidalos-sketch-{name}-symbolic")))
     .collect();
   report.borrow_mut().check(
-    "icons: all 14 sketch palette icons are in the icon theme",
+    "icons: all 33 sketch palette icons (drawing, constraint and dimension tools) are in the icon theme",
     missing.is_empty(),
   );
 }

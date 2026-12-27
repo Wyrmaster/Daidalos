@@ -26,6 +26,18 @@ fn sketch_blue(colors: &ViewportColors) -> [f32; 4] {
   }
 }
 
+/// The colours of the constraint states: green, red and orange, light enough on the dark background and dark enough on the
+/// light one.
+fn state_colour(colors: &ViewportColors, stroke: Stroke) -> [f64; 4] {
+  let (light, dark) = match stroke {
+    Stroke::Fixed => ([0.08, 0.52, 0.22], [0.42, 0.88, 0.52]),
+    Stroke::Conflict => ([0.86, 0.14, 0.14], [1.0, 0.40, 0.38]),
+    _ => ([0.88, 0.50, 0.02], [1.0, 0.70, 0.28]),
+  };
+  let [r, g, b] = if colors.dark { dark } else { light };
+  [r, g, b, 1.0]
+}
+
 type Look = ([f64; 4], f64, &'static [f64]);
 
 /// The strokes of tools and of the curves of a sketch.
@@ -38,6 +50,17 @@ fn curve_look(colors: &ViewportColors, stroke: Stroke) -> Option<Look> {
     Stroke::Construction => (rgba(sketch_blue(colors), 0.85), 1.5, &[7.0, 4.0]),
     Stroke::Hover => (colors.hover.map(f64::from), 3.2, &[]),
     Stroke::Selected => (colors.selection.map(f64::from), 3.2, &[]),
+    _ => return state_look(colors, stroke),
+  })
+}
+
+/// The strokes of constraint states and of dimensions.
+fn state_look(colors: &ViewportColors, stroke: Stroke) -> Option<Look> {
+  Some(match stroke {
+    Stroke::Fixed => (state_colour(colors, Stroke::Fixed), 2.2, &[]),
+    Stroke::Conflict => (state_colour(colors, Stroke::Conflict), 2.6, &[]),
+    Stroke::Redundant => (state_colour(colors, Stroke::Redundant), 2.4, &[]),
+    Stroke::Dimension => (rgba(colors.cube_text, 0.85), 1.1, &[]),
     _ => return None,
   })
 }
@@ -90,15 +113,12 @@ fn polyline(cr: &gtk::cairo::Context, points: &[Option<Vec2>], closed: bool) {
   let _ = cr.stroke();
 }
 
-fn label(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, text: &str, stroke: Stroke) {
-  cr.set_font_size(13.0);
+/// Draws `text` in a box whose top left corner is at (`x`, `y` - height), with the colours of the stroke.
+fn boxed(cr: &gtk::cairo::Context, colors: &ViewportColors, (x, y): (f64, f64), text: &str, stroke: Stroke) {
   let Ok(extents) = cr.text_extents(text) else {
     return;
   };
   let pad = 5.0;
-  let right = cr.clip_extents().map_or(f64::INFINITY, |(_, _, right, _)| right);
-  let x = (f64::from(at.x) + 10.0).min(right - extents.width() - 2.0 * pad - 4.0);
-  let y = f64::from(at.y) - 10.0;
   cr.rectangle(
     x,
     y - extents.height() - pad,
@@ -119,6 +139,27 @@ fn label(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, text: &str
     y - extents.height() - extents.y_bearing(),
   );
   let _ = cr.show_text(text);
+}
+
+fn label(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, text: &str, stroke: Stroke) {
+  cr.set_font_size(13.0);
+  let Ok(extents) = cr.text_extents(text) else {
+    return;
+  };
+  let pad = 5.0;
+  let right = cr.clip_extents().map_or(f64::INFINITY, |(_, _, right, _)| right);
+  let x = (f64::from(at.x) + 10.0).min(right - extents.width() - 2.0 * pad - 4.0);
+  boxed(cr, colors, (x, f64::from(at.y) - 10.0), text, stroke);
+}
+
+/// Text centred on a point.
+fn tag(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, text: &str, stroke: Stroke) {
+  cr.set_font_size(13.0);
+  let Ok(extents) = cr.text_extents(text) else {
+    return;
+  };
+  let x = f64::from(at.x) - extents.width() / 2.0 - 5.0;
+  boxed(cr, colors, (x, f64::from(at.y) + extents.height() / 2.0), text, stroke);
 }
 
 type Project<'a> = &'a dyn Fn(glam::Vec3) -> Option<Vec2>;
@@ -239,8 +280,61 @@ fn item(cr: &gtk::cairo::Context, colors: &ViewportColors, item: &OverlayItem, p
         label(cr, colors, at, text, *stroke);
       }
     }
+    other => shapes(cr, colors, other, project),
+  }
+}
+
+/// The glyphs and arcs of constraints and dimensions.
+fn shapes(cr: &gtk::cairo::Context, colors: &ViewportColors, item: &OverlayItem, project: Project) {
+  match item {
+    OverlayItem::Arc {
+      frame,
+      center,
+      radius,
+      start,
+      sweep,
+      stroke,
+    } => {
+      apply(cr, colors, *stroke);
+      let points = arc_points(*center, *radius, *start, *sweep);
+      polyline(cr, &project_plane(frame, &points, project), false);
+    }
+    OverlayItem::Tag { at, text, stroke } => {
+      if let Some(at) = screen_position(at, project) {
+        tag(cr, colors, at, text, *stroke);
+      }
+    }
+    OverlayItem::Glyph {
+      at,
+      glyph,
+      offset,
+      stroke,
+    } => {
+      if let Some(at) = screen_position(at, project) {
+        let (x, y) = (f64::from(at.x + offset.0), f64::from(at.y + offset.1));
+        let (colour, _, _) = style_look(colors, *stroke);
+        let plate = rgba(colors.background, 0.92);
+        super::glyph::draw(cr, *glyph, (x, y), (colour, plate));
+      }
+    }
     other => area(cr, colors, other, project),
   }
+}
+
+fn style_look(colors: &ViewportColors, stroke: Stroke) -> Look {
+  let style = style(colors, stroke);
+  (style.colour, style.width, style.dash)
+}
+
+/// Points along a circular arc in the plane, for the overlay (a full turn is 96 segments).
+fn arc_points(center: (f64, f64), radius: f64, start: f64, sweep: f64) -> Vec<(f64, f64)> {
+  let steps = ((sweep.abs() / std::f64::consts::TAU) * 96.0).ceil().max(2.0) as usize;
+  (0..=steps)
+    .map(|step| {
+      let angle = start + sweep * step as f64 / steps as f64;
+      (center.0 + radius * angle.cos(), center.1 + radius * angle.sin())
+    })
+    .collect()
 }
 
 /// The items that cover an area: fills, the veil and the grid.
