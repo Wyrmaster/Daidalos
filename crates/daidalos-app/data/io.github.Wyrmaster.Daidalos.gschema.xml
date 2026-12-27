@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.Wyrmaster.Daidalos" path="/io/github/Wyrmaster/Daidalos/">
+    <key name="window-width" type="i">
+      <range min="360" max="16384"/>
+      <default>1400</default>
+      <summary>Window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <range min="294" max="16384"/>
+      <default>900</default>
+      <summary>Window height</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized</summary>
+    </key>
+    <key name="browser-visible" type="b">
+      <default>true</default>
+      <summary>Browser panel visible</summary>
+    </key>
+    <key name="properties-visible" type="b">
+      <default>true</default>
+      <summary>Properties panel visible</summary>
+    </key>
+    <key name="browser-width" type="i">
+      <range min="180" max="640"/>
+      <default>280</default>
+      <summary>Browser panel width</summary>
+    </key>
+    <key name="properties-width" type="i">
+      <range min="180" max="640"/>
+      <default>320</default>
+      <summary>Properties panel width</summary>
+    </key>
+    <key name="mesh-preset" type="s">
+      <choices>
+        <choice value="coarse"/>
+        <choice value="normal"/>
+        <choice value="fine"/>
+      </choices>
+      <default>"normal"</default>
+      <summary>Mesh quality preset</summary>
+    </key>
+  </schema>
+</schemalist>

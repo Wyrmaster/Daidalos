@@ -36,8 +36,30 @@ fn emit_occt_rpath() {
   }
 }
 
+/// Compiles the GSettings schema into `OUT_DIR/schemas` so the development build runs without a system installation.
+/// Without `glib-compile-schemas` the build still succeeds and the app falls back to in-memory settings.
+fn compile_schemas() {
+  println!("cargo:rerun-if-changed=data");
+  let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo")).join("schemas");
+  let compiled = std::fs::create_dir_all(&out).is_ok()
+    && Command::new("glib-compile-schemas")
+      .arg("--strict")
+      .arg("data")
+      .arg("--targetdir")
+      .arg(&out)
+      .status()
+      .is_ok_and(|status| status.success());
+  if compiled {
+    println!("cargo:rustc-env=DAIDALOS_SCHEMA_DIR={}", out.display());
+  } else {
+    println!("cargo:warning=glib-compile-schemas failed or is missing; settings will not be persisted");
+    println!("cargo:rustc-env=DAIDALOS_SCHEMA_DIR=");
+  }
+}
+
 fn main() {
   emit_occt_rpath();
+  compile_schemas();
   let build_number = std::env::var("DAIDALOS_BUILD_NUMBER").ok();
   let (version, build) = version::resolve(describe().as_deref(), build_number.as_deref());
   println!("cargo:rustc-env=DAIDALOS_VERSION={version}");

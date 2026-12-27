@@ -8,8 +8,7 @@ Updated: 2026-12-26, commit `62877c3`
 ## What this is
 
 Daidalos is a parametric 3D modeling tool (Fusion-360-style, no online parts) for Fedora, for designing 3D-printable
-parts. Rust workspace; OpenCascade 7.9.3 as geometry kernel through an own `cxx` bridge; GTK4/libadwaita UI (not
-started yet). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-modeling/` (`spec.md`, `plan.md`,
+parts. Rust workspace; OpenCascade 7.9.3 as geometry kernel through an own `cxx` bridge; GTK4/libadwaita UI (shell started, T-27). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-modeling/` (`spec.md`, `plan.md`,
 `tasks.md` plus `*-humanreadable.md` twins). The task list in `tasks.md` is the source of truth for progress.
 
 ## Commands
@@ -18,7 +17,7 @@ started yet). Specs drive the work: `specs/PRODUCT.MD`, then `specs/001-core-mod
 |---|---|
 | Build | `cargo build --workspace` (needs `opencascade-devel cmake gcc-c++`) |
 | Test | `cargo test --workspace` |
-| Run (dev) | `cargo run` (prints name and version for now) |
+| Run (dev) | `cargo run -p daidalos-app`; smoke test: `timeout 20 target/debug/daidalos --smoke` |
 | Lint / format | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` |
 | Complexity | `./check-complexity.sh` (cyclomatic <= 11; Clippy enforces cognitive <= 10) |
 | Symbol index | `python3 ~/.claude/skills/code-map/scripts/codemap.py build` |
@@ -35,7 +34,7 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalo
 | `crates/daidalos-model/` | Document, timeline of steps, bodies, JSON format (T-12); expression language, parameters, dependency graph (T-13); stable face/edge references (T-15, `src/naming/`); rebuild engine with per-step cache, worker thread, progress and cancel (T-14, `src/rebuild/`); timeline operations (T-16, `src/document/timeline.rs`); undo/redo (T-17, `src/history.rs`); mesh bodies: `MeshData`, measuring, transforms, export grouping (T-18, `src/mesh/`, `src/rebuild/{meshes,bodies}.rs`); bulk `DocumentBuilder` (`src/document/builder.rs`); benchmark and bracket tests (T-19, `src/tests/{bench,bracket}.rs`); import operations on the document (T-25, `src/document/imports.rs`) | `README.md`, `src/document/`, `src/history.rs`, `src/expr/`, `src/parameters/`, `src/naming/`, `src/rebuild/`, `src/mesh/` |
 | `crates/daidalos-io/` | Project file `.daidalos`: zip writer (atomic, deterministic) and limited reader with migrations (T-20, T-21, `src/project/`); STL reader/writer with welding (T-22, `src/stl/`); 3MF reader/writer with zip survey, safe XML, components and units (T-23, `src/threemf/`); export pipeline: presets, watertight check, skip-and-warn, units, atomic write (T-24, `src/export/`); import pipeline: STEP bodies, STL/3MF mesh bodies, `AssetStore`, `read_mesh` (T-25, `src/import/`); autosave and crash recovery: `Autosaver`, `find_recoverable`, `recover` (T-26, `src/recovery/`); fuzz-lite tests (`src/tests/fuzzlite.rs`) | `README.md`, `src/project/reader.rs`, `src/project/survey.rs`, `src/stl/mod.rs`, `src/threemf/mod.rs`, `src/export/mod.rs`, `src/import/mod.rs`, `src/recovery/mod.rs` |
 | `fuzz/` | cargo-fuzz targets (own workspace, nightly): STL, 3MF, project, project migration, STEP, mesh measure (T-26) | `README.md`, `fuzz_targets/` |
-| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag | `src/main.rs`, `build.rs`, `build/version.rs` |
+| `crates/daidalos-app/` | GTK app, binary `daidalos`, version from git tag; T-27: window, header, split views, palette, about, GSettings layout memory (`data/*.gschema.xml`), smoke mode (`--smoke`) | `README.md`, `src/app.rs`, `src/window.rs`, `src/settings.rs`, `src/style.rs`, `src/smoke.rs`, `build.rs` |
 | `packaging/` | Icon options (chosen: `5-compass.svg`); Flatpak files come later | `packaging/icon-options/` |
 | `specs/` | Product spec and per-feature spec/plan/tasks | `specs/001-core-modeling/tasks.md` |
 

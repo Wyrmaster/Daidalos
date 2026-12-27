@@ -1,0 +1,74 @@
+//! Starts the real binary in smoke mode. Skipped without a display; killed by a watchdog after 20 seconds.
+
+use std::io::Read;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Exit code of the binary when no display could be opened.
+const EXIT_NO_DISPLAY: i32 = 77;
+const LIMIT: Duration = Duration::from_secs(20);
+
+fn has_display() -> bool {
+  ["WAYLAND_DISPLAY", "DISPLAY"]
+    .iter()
+    .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
+fn schema_compiler_exists() -> bool {
+  Command::new("glib-compile-schemas")
+    .arg("--version")
+    .stdout(Stdio::null())
+    .status()
+    .is_ok_and(|status| status.success())
+}
+
+/// Waits for the child; kills it when it runs longer than `LIMIT`. Returns the exit code (`None` when killed).
+fn wait_with_watchdog(child: Child) -> (Option<i32>, String) {
+  let child = Arc::new(Mutex::new(child));
+  let mut stdout = child.lock().unwrap().stdout.take().expect("stdout is piped");
+  let reader = std::thread::spawn(move || {
+    let mut text = String::new();
+    let _ = stdout.read_to_string(&mut text);
+    text
+  });
+  let started = Instant::now();
+  let code = loop {
+    if let Some(status) = child.lock().unwrap().try_wait().expect("child can be polled") {
+      break status.code();
+    }
+    if started.elapsed() > LIMIT {
+      let _ = child.lock().unwrap().kill();
+      let _ = child.lock().unwrap().wait();
+      break None;
+    }
+    std::thread::sleep(Duration::from_millis(50));
+  };
+  (code, reader.join().unwrap_or_default())
+}
+
+#[test]
+fn smoke_run_passes() {
+  if !has_display() {
+    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+    return;
+  }
+  let child = Command::new(env!("CARGO_BIN_EXE_daidalos"))
+    .arg("--smoke")
+    .stdout(Stdio::piped())
+    .spawn()
+    .expect("the binary can be started");
+  let (code, stdout) = wait_with_watchdog(child);
+  if code == Some(EXIT_NO_DISPLAY) {
+    eprintln!("skipped: the display could not be opened");
+    return;
+  }
+  assert_eq!(code, Some(0), "smoke run failed or timed out:\n{stdout}");
+  assert!(stdout.contains("smoke: PASSED"), "{stdout}");
+  if schema_compiler_exists() {
+    assert!(
+      stdout.contains("settings: gsettings"),
+      "the schema was not found:\n{stdout}"
+    );
+  }
+}

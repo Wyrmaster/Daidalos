@@ -49,7 +49,7 @@ Status: In progress
 
 ## Step 6: Application shell and viewport
 
-- [ ] <a id="t-27"></a>**T-27** Application, window, header bar, split views, light/dark, about dialog, GSettings layout memory ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.1](spec.md#ac-1-1), [AC-1.3](spec.md#ac-1-3), [AC-1.4](spec.md#ac-1-4))
+- [x] <a id="t-27"></a>**T-27** Application, window, header bar, split views, light/dark, about dialog, GSettings layout memory ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.1](spec.md#ac-1-1), [AC-1.3](spec.md#ac-1-3), [AC-1.4](spec.md#ac-1-4))
 - [ ] <a id="t-28"></a>**T-28** Compare with Stencil side by side and adjust spacing, icons and styling ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.2](spec.md#ac-1-2))
 - [ ] <a id="t-29"></a>**T-29** GL viewport: renderer, shaded mesh, edges, grid, origin planes, shading modes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.4](spec.md#ac-2-4), [AC-2.6](spec.md#ac-2-6))
 - [ ] <a id="t-30"></a>**T-30** Camera: orbit/pan/zoom with mouse and touchpad, fit, perspective/ortho, view cube, standard views ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.1](spec.md#ac-2-1), [AC-2.2](spec.md#ac-2-2), [AC-2.3](spec.md#ac-2-3))
