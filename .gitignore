@@ -6,3 +6,5 @@
 build-dir/
 repo/
 .codemap/
+dist/
+packaging/debian/build/

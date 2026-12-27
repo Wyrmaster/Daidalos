@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 36 / 51
+Status: In progress. Progress: 37 / 51
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -75,13 +75,13 @@ Status: In progress. Progress: 36 / 51
 - [ ] [T-42](tasks.md#t-42) File handling in the app
 - [ ] [T-43](tasks.md#t-43) Export and import dialogs
 
-## Step 9: Packaging, CI and repository  (1 / 8)
+## Step 9: Packaging, CI and repository  (2 / 8)
 
 - [ ] [T-44](tasks.md#t-44) Install files and the app icon
 - [ ] [T-45](tasks.md#t-45) Flatpak package
 - [ ] [T-46](tasks.md#t-46) Automatic checks on every push
 - [ ] [T-47](tasks.md#t-47) Automatic releases from tags
 - [x] [T-50](tasks.md#t-50) Make the app run on the older GTK of Debian 13 and Ubuntu 24.04
-- [ ] [T-51](tasks.md#t-51) Debian package that installs everything it needs
+- [x] [T-51](tasks.md#t-51) Debian package that installs everything it needs
 - [ ] [T-48](tasks.md#t-48) Put it on GitHub, private
 - [ ] [T-49](tasks.md#t-49) Final check of everything

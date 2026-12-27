@@ -16,6 +16,8 @@ pub const APP_ID: &str = crate::settings::SCHEMA_ID;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
   pub smoke: bool,
+  /// `--version`: print `major.minor.patch` and exit (AC-9.3).
+  pub version: bool,
   /// `--demo <name>`: show a demo document built in code (see `viewport::demo`).
   pub demo: Option<String>,
   /// `--bench [--bench-frames <n>] [--bench-json <file>]`: the performance benchmark on the `heavy` demo (T-33).
@@ -55,6 +57,7 @@ fn take_bench_option(options: &mut Options, name: &str, args: &mut impl Iterator
 pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   let mut options = Options {
     smoke: false,
+    version: false,
     demo: None,
     bench: None,
     rest: Vec::new(),
@@ -63,6 +66,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   while let Some(arg) = args.next() {
     match arg.as_str() {
       "--smoke" => options.smoke = true,
+      "--version" => options.version = true,
       "--demo" => options.demo = args.next(),
       "--bench" | "--bench-frames" | "--bench-json" => take_bench_option(&mut options, &arg, &mut args),
       _ => match arg.strip_prefix("--demo=") {
@@ -170,6 +174,10 @@ pub const EXIT_NO_DISPLAY: u8 = 77;
 /// Runs the application and returns the process exit code.
 pub fn run() -> ExitCode {
   let options = parse_options(std::env::args());
+  if options.version {
+    println!("{} {}", about::APP_NAME.to_lowercase(), about::app_version());
+    return ExitCode::SUCCESS;
+  }
   let scripted = options.smoke || options.bench.is_some();
   if scripted && adw::init().is_err() {
     println!(
@@ -247,6 +255,12 @@ mod tests {
       bench::DEFAULT_FRAMES
     );
     assert!(parse_options(args(&["daidalos"])).bench.is_none());
+  }
+
+  #[test]
+  fn version_flag_is_recognised() {
+    assert!(parse_options(args(&["daidalos", "--version"])).version);
+    assert!(!parse_options(args(&["daidalos"])).version);
   }
 
   #[test]

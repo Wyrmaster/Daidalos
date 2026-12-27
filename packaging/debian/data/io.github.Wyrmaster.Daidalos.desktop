@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Daidalos
+GenericName=3D Modeler
+Comment=Parametric 3D modeling for 3D printing
+Exec=daidalos
+Icon=io.github.Wyrmaster.Daidalos
+Terminal=false
+StartupNotify=true
+Categories=Graphics;3DGraphics;Engineering;
+Keywords=CAD;3D;modeling;sketch;parametric;STEP;STL;3MF;
