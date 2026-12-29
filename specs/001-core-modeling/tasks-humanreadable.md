@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 65 / 67
+Status: In progress. Progress: 66 / 83
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -118,3 +118,24 @@ Status: In progress. Progress: 65 / 67
 - [x] [T-66](tasks.md#t-66) Smoke run that follows the tutorial and checks the STL
 - [x] [T-67](tasks.md#t-67) Review for accuracy against the code, tester pass, acceptance of the manual
   - Note: the pages are written from the real behaviour of the app and checked by the Reviewer against the code; screenshots are never taken from your desktop.
+
+## Step 11: Sketch basics, extrude from a sketch and picking for every tool (FR-12 to FR-17)
+
+Progress: 1 / 16
+
+- [x] [T-68](tasks.md#t-68) Reproduce the Finish Sketch and picking problems in the running app and find the cause
+- [ ] [T-69](tasks.md#t-69) Fix Finish Sketch (button, Enter, Escape, empty sketch, messages, editing again)
+- [ ] [T-70](tasks.md#t-70) The grid precision setting and its checks
+- [ ] [T-71](tasks.md#t-71) The settings window (main menu, Ctrl+,)
+- [ ] [T-72](tasks.md#t-72) Snapping to the precision at every zoom, grid lines, palette button
+- [ ] [T-73](tasks.md#t-73) Hover and select sketch edges and vertices
+- [ ] [T-74](tasks.md#t-74) Pick closed profiles as faces
+- [ ] [T-75](tasks.md#t-75) Measure and properties for sketch geometry
+- [ ] [T-76](tasks.md#t-76) Select a whole sketch and use it in the feature dialogs
+- [ ] [T-77](tasks.md#t-77) Plane frames for sketches on faces and construction planes
+- [ ] [T-78](tasks.md#t-78) Extrude, revolve, sweep and loft take the pick
+- [ ] [T-79](tasks.md#t-79) One smoke run through the real window, also on the installed Flatpak and `.deb`
+- [ ] [T-80](tasks.md#t-80) Manual and screenshots
+- [ ] [T-81](tasks.md#t-81) Review, tester pass and acceptance on the release build
+- [ ] [T-82](tasks.md#t-82) Picks feed every tool (Fillet, Chamfer, Shell, Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, construction, Measure)
+- [ ] [T-83](tasks.md#t-83) Real-click checks for all of them in the smoke run, also on the installed Flatpak and `.deb`

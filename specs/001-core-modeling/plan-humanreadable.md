@@ -58,3 +58,19 @@ exports and checks the size.
 
 ## Questions for you
 - "Combine" for imported STL/3MF meshes: I plan only to group them with other bodies for export, no union or cut on meshes in v1. OK?
+
+## Part 9: Sketch basics, extrude from a sketch and picking for every tool (FR-12 to FR-17)
+
+Draft, waits for your approval. What the code shows today: there is no settings window; the grid spacing follows the zoom; the measure tool has no code for sketch geometry; there is no "whole sketch" selection, so Extrude cannot take a sketch; sketches on faces have no plane frame for the dialogs. Why Finish Sketch does nothing is not known: the tutorial smoke run passes through it, so the cause is in something that run does not do.
+
+How it is built:
+- First find the Finish problem by driving the real window (T-68), then fix it with a test that fails without the fix.
+- A new Settings window (main menu, Ctrl+,) with the grid precision field; the value is checked and kept after a restart.
+- Snapping uses that precision at every zoom, the grid lines are multiples of it, and a palette button switches it.
+- After Finish, sketch edges, vertices and profiles can be clicked; the measure tool gets the code for them.
+- A click on a sketch selects it, and Extrude (and revolve, sweep, loft) turns it into its closed profiles. Sketches on faces and construction planes get a plane frame from the model.
+- A smoke run clicks through all of it and is also run on the installed Flatpak and `.deb`.
+
+Main risks: the Finish problem may be in the window event path that unit tests do not reach; sketch edges next to body edges can be ambiguous; sketches on faces need the rebuild to have run.
+
+Picking for every tool (FR-17): you found that Fillet cannot take an edge either. Extrude and Fillet share the same pick path, so one cause is likely. The tutorial run does a Fillet and passes, so it probably selects without a real click. The first task therefore reproduces Fillet and Extrude with real pointer clicks, and later tasks fix the path, check each tool and add real-click checks to the smoke run.

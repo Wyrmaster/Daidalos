@@ -120,6 +120,64 @@ Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, 
 - [x] [AC-11.15](spec.md#ac-11-15) images are in `docs/manual/images/`, at most 150 KB each and 4 MB in total, and are installed with the app
 - [x] [AC-11.16](spec.md#ac-11-16) a test fails when a screenshot is missing, unused or stale (the generator run itself is done locally before a release, not in CI)
 
+### Grid snap precision, Finish Sketch and picking sketch geometry (FR-12 to FR-15)
+You tried the sketching and found three basics that do not work. These requirements fix them and require that they are
+proved in the running application, because the old tests passed while the real window did not do what you expected.
+
+**Grid snap precision** ([FR-12](spec.md#fr-12-grid-snap-precision-settings))
+There is no settings window yet, so one is added (main menu, Settings, or Ctrl+,). It has a field "Grid snap precision" in mm.
+While you sketch, points snap to that precision from the sketch origin, whatever the zoom. A button in the sketch palette
+turns grid snapping on and off. Corners and midpoints of existing lines still win over the grid, and numbers you type are never rounded.
+- [ ] [AC-12.1](spec.md#ac-12-1) Settings window with the field, default 1 mm, kept after a restart
+- [ ] [AC-12.2](spec.md#ac-12-2) Wrong values (text, zero, negative, outside 0.001 to 1000 mm) are refused with a message
+- [ ] [AC-12.3](spec.md#ac-12-3) Points snap to multiples of the precision at any zoom
+- [ ] [AC-12.4](spec.md#ac-12-4) Drawn grid lines follow the precision and are thinned when too dense
+- [ ] [AC-12.5](spec.md#ac-12-5) Snapping is on when a sketch starts; a palette button switches it
+- [ ] [AC-12.6](spec.md#ac-12-6) A new precision works at once in an open sketch
+- [ ] [AC-12.7](spec.md#ac-12-7) Endpoint and midpoint snaps win; typed values are not rounded
+- [ ] [AC-12.8](spec.md#ac-12-8) The manual describes the setting and the button
+
+**Finish Sketch** ([FR-13](spec.md#fr-13-finish-sketch))
+Finish Sketch (or Enter or Escape when nothing is being drawn) leaves sketch mode and shows the sketch in the timeline. It must never do nothing.
+- [ ] [AC-13.1](spec.md#ac-13-1) The button ends sketch mode within a second and adds the sketch step
+- [ ] [AC-13.2](spec.md#ac-13-2) Enter and Escape do the same when nothing is being drawn
+- [ ] [AC-13.3](spec.md#ac-13-3) The sketch is drawn and the next feature can start from it
+- [ ] [AC-13.4](spec.md#ac-13-4) If it cannot finish, a message says why; a click is never ignored
+- [ ] [AC-13.5](spec.md#ac-13-5) An empty sketch ends sketch mode without a step and a short note
+- [ ] [AC-13.6](spec.md#ac-13-6) A finished sketch can be edited again and keeps its place
+
+**Pick and measure sketch geometry** ([FR-14](spec.md#fr-14-select-and-measure-the-geometry-of-a-finished-sketch))
+After Finish, the edges, vertices and closed profiles of the sketch can be hovered and clicked like those of a body, and the measure tool works on them.
+- [ ] [AC-14.1](spec.md#ac-14-1) Edges and vertices highlight and select; Ctrl adds
+- [ ] [AC-14.2](spec.md#ac-14-2) Closed profiles are picked as faces
+- [ ] [AC-14.3](spec.md#ac-14-3) Measure: edge length, radius, diameter, vertex distances, angle, area and perimeter of a profile
+- [ ] [AC-14.4](spec.md#ac-14-4) A 40 x 20 rectangle measures 40, 20 and 800 mm2
+- [ ] [AC-14.5](spec.md#ac-14-5) The properties panel shows the selected sketch geometry
+- [ ] [AC-14.6](spec.md#ac-14-6) Picking works at any angle and only for visible sketches
+
+**Proved in the running application** ([FR-15](spec.md#fr-15-the-basics-are-proved-in-the-running-application))
+- [ ] [AC-15.1](spec.md#ac-15-1) A smoke run clicks the real buttons and pointer events and checks all of the above; run locally before a release
+- [ ] [AC-15.2](spec.md#ac-15-2) The Flatpak from the release workflow and the `.deb` run the same check
+- [ ] [AC-15.3](spec.md#ac-15-3) The cause of the Finish and picking defects is reproduced, and a test fails without the fix
+
+**Extrude from a selected sketch** ([FR-16](spec.md#fr-16-extrude-from-a-selected-sketch))
+Today you cannot pick the sketch for Extrude. After this, you click a finished sketch (in the viewport, the browser or the timeline) and Extrude takes all its closed profiles; clicking one profile takes only that one. It works for a sketch on an origin plane, a flat face of a body or a construction plane. Sketching on curved faces is not part of this.
+- [ ] [AC-16.1](spec.md#ac-16-1) Clicking a sketch selects its profiles for Extrude; clicking one profile selects only it
+- [ ] [AC-16.2](spec.md#ac-16-2) A selection made before Extrude is taken over; picks while the dialog is open replace or add (Ctrl adds)
+- [ ] [AC-16.3](spec.md#ac-16-3) Same result for a sketch on an origin plane, a flat face and a construction plane
+- [ ] [AC-16.4](spec.md#ac-16-4) A sketch without a closed profile says why it cannot be extruded
+- [ ] [AC-16.5](spec.md#ac-16-5) Revolve, sweep and loft take the pick as well
+- [ ] [AC-16.6](spec.md#ac-16-6) The smoke run covers a sketch on a plane and one on a face of the extruded solid
+
+**Every tool takes what you pick** ([FR-17](spec.md#fr-17-every-tool-takes-what-the-owner-picks))
+You found that it is not only Extrude: you cannot select an edge for Fillet either. After this, every tool with a pick field takes a click in the viewport: Fillet and Chamfer (edges), Shell and Draft (faces), Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, the construction tools and Measure.
+- [ ] [AC-17.1](spec.md#ac-17-1) A click on a matching item fills the field, highlights it and updates the preview
+- [ ] [AC-17.2](spec.md#ac-17-2) A selection made before the tool starts is taken over; items that do not fit are named, not dropped silently
+- [ ] [AC-17.3](spec.md#ac-17-3) Ctrl+click adds or removes; clicking empty space does not clear the field
+- [ ] [AC-17.4](spec.md#ac-17-4) The viewport says what to pick and highlights only matching items
+- [ ] [AC-17.5](spec.md#ac-17-5) Each tool in the list works in the running application
+- [ ] [AC-17.6](spec.md#ac-17-6) The smoke run clicks the picks of every tool with real pointer events
+
 ## Not part of this version
 Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
 slicer hand-off, anything online, scripting, Windows/macOS.
@@ -133,5 +191,7 @@ Also not handled in v1 (found in testing, accepted):
 Sweep and loft stay, splines are in, licence is MIT, import is in (new FR-10), STL/3MF export is in.
 
 ## Still open
+- Nothing open for FR-12 to FR-15: you approved them and took my draft answers (range 0.001 to 1000 mm, snapping on at every sketch start, an empty sketch ends sketch mode with a note, area and perimeter for a profile, a settings window with only the grid precision).
+- FR-16 (extrude from selected sketches) is drafted and waits for your approval.
 - Nothing open for the manual: viewer (Rust Markdown parser, no web engine), separate window, one-page tutorial and screenshots are decided.
 - STL/3MF imports are meshes, so they cannot take fillets or shell. Is "reference, measure, combine, re-export" enough for v1?

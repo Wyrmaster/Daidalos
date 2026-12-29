@@ -5,7 +5,7 @@
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
 use crate::{
-  about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_gl, smoke_manual, smoke_modify,
+  about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_flow, smoke_gl, smoke_manual, smoke_modify,
   smoke_panels, smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, smoke_tutorial, style, window::Shell,
 };
 use adw::prelude::*;
@@ -46,10 +46,11 @@ pub enum Part {
   Transfer,
   Manual,
   Tutorial,
+  Flow,
 }
 
 impl Part {
-  pub const ALL: [Self; 14] = [
+  pub const ALL: [Self; 15] = [
     Self::Window,
     Self::Viewport,
     Self::Panels,
@@ -64,10 +65,11 @@ impl Part {
     Self::Transfer,
     Self::Manual,
     Self::Tutorial,
+    Self::Flow,
   ];
 
   /// The names in the order of `ALL` (and of the variants).
-  const NAMES: [&'static str; 14] = [
+  const NAMES: [&'static str; 15] = [
     "window",
     "viewport",
     "panels",
@@ -82,6 +84,7 @@ impl Part {
     "transfer",
     "manual",
     "tutorial",
+    "flow",
   ];
 
   pub fn name(self) -> &'static str {
@@ -391,6 +394,7 @@ async fn run_file_part(shell: &Rc<Shell>, report: &Report, part: Part) {
     Part::Transfer => smoke_transfer::run(shell, report).await,
     Part::Manual => smoke_manual::run(shell, report).await,
     Part::Tutorial => smoke_tutorial::run(shell, report).await,
+    Part::Flow => smoke_flow::run(shell, report).await,
     _ => {}
   }
 }
@@ -459,7 +463,10 @@ pub fn start(app: &adw::Application, shell: Shell, part: Option<&str>) {
       std::process::exit(2);
     }
   };
-  block_real_input(&shell.window);
+  // A run with real input needs the events the block would swallow (its private compositor has no other user).
+  if !crate::smoke_input::requested() {
+    block_real_input(&shell.window);
+  }
   let report: Report = Rc::default();
   let shell = Rc::new(shell);
   let app = app.clone();
@@ -499,7 +506,7 @@ mod tests {
     assert_eq!(Part::parse("nope"), None);
     assert_eq!(parse_parts("window, edit"), Ok(vec![Part::Window, Part::Edit]));
     assert_eq!(parse_parts("edit,nope"), Err("nope"));
-    assert_eq!(Part::ALL.len(), 14);
+    assert_eq!(Part::ALL.len(), 15);
   }
 
   #[test]

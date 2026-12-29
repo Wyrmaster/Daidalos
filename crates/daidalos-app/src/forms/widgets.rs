@@ -784,6 +784,12 @@ impl FormPanel {
     true
   }
 
+  /// The "Select" toggle of a reference field, to be clicked with a real pointer (for the smoke run).
+  pub fn select_toggle(&self, field: &str) -> Option<gtk::ToggleButton> {
+    let found = self.captures.iter().find(|(id, _)| *id == field);
+    found.map(|(_, toggle)| toggle.clone())
+  }
+
   /// The text of the status line (for the smoke run).
   pub fn status_text(&self) -> String {
     self.status.text().to_string()

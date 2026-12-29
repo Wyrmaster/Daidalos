@@ -251,3 +251,50 @@ The owner chose option 5 (drafting compass) from `packaging/icon-options/`. It b
 ## Open questions
 - Spec AC-10.3 says mesh bodies can be "combined". The plan reads that as grouping for export, with no mesh
   boolean (union/cut) in v1. Is that right?
+
+## Part 9: Sketch basics, extrude from a sketch and picking for every tool (FR-12 to FR-17; T-68 to T-83)
+
+Status: Draft, waits for the owner's approval.
+
+**FR-17 (every tool takes what is picked):** the owner reports that Fillet cannot take an edge either. The tutorial smoke run does a Fillet of four edges through the window and passes, so it most likely selects without a real pointer click. Both Extrude and Fillet use the same path (the pick field of `FormSession`, `forms/pickset.rs`, `capture::PickRules`, `viewport/expand.rs`, `ToolHost::pick_item`), so one cause is likely. T-68 therefore reproduces Fillet and Extrude together with real pointer events; T-82 fixes and covers every tool of AC-17.5, T-83 proves it in the window.
+
+**What the code says today** (read on 2026-12-29; T-68 confirms each point in the running application before anything is fixed):
+- Settings: there is no settings window. `data/*.gschema.xml` holds window layout, `mesh-preset` and `manual-page`; `settings.rs` wraps them. No key for the grid.
+- Grid: `sketching/grid.rs` `grid_spacing(pixel_size)` picks a 1-2-5 spacing from the zoom, and `snap_to_grid` rounds to it. `Work::grid_snap` is the palette button; `SnapSettings::grid` carries the spacing into `sketching/snap.rs`.
+- Finish Sketch: the button sends the action `finish` (`tools/ui.rs`), `SketchTool::action` sets `ToolState::Committed` (`sketching/tool.rs`). The tutorial smoke part goes through Finish and passes, so the failure depends on something the smoke part does not do (real pointer and button events, the installed build, or a state the part never reaches). The cause is not known yet.
+- Measure: `measure/extract.rs` returns nothing for `SelectionItem::SketchElement` and `SelectionItem::Profile`. Measuring sketch geometry was never implemented.
+- Selection: `SelectionItem` has sketch elements and profiles but no item for a whole sketch, so a click on a sketch cannot be the input of Extrude.
+- Planes: `forms/profiles.rs::plane_frame` gives a frame only for origin planes and offset construction planes; for a sketch on a face (`PlaneRef::Face`) and other construction planes it returns none, so previews and anchors of the feature dialogs are missing there.
+
+**Audit of the pick paths (2026-12-29, by reading code and tests; T-68 confirms each point with real clicks):**
+- A click reaches a tool only through `Viewport::click_at`. Every existing check calls `click_at`, `selection().set([...])` or sends a `ToolEvent` directly; none goes through the GTK gesture (`viewport/controls.rs` `attach_drag`, which recognises a click from drag-begin and drag-end) or the real Finish button. The gesture layer, the event gate and the focus handling are therefore untested.
+- The pick fields of the dialogs fill from the viewport only while their "select" toggle is on (`FormPanel::set_select`, `forms/widgets.rs`); a plain click with the toggle off changes only the viewport selection. A selection made before the dialog opened is not shown to be taken over (AC-17.2). This is a likely reason for "clicking does nothing" and is checked first.
+- The pick fields by tool: Extrude (profile, plane, face, body); Revolve (profile, axis); Sweep (profile, path); Loft (profiles); Combine (bodies); Fillet and Chamfer (edges); Shell (faces, bodies); Hole (face, sketch); Draft (faces, axis, plane); Mirror (bodies, features, plane); Pattern (bodies, features, axis, path); Move and Scale (bodies, axis); construction planes and axes (edge, point, plane, axis). Measure picks from the viewport selection directly.
+- Covered with a programmatic selection only: Fillet (`smoke_modify.rs`, `selection().set`), tutorial (`smoke_tutorial.rs`). Not covered at all: Chamfer, Shell, Draft, Hole, Mirror, Pattern, Move, Scale, Sweep, Loft, construction tools with a pick.
+
+**Decisions**
+- Order: reproduce first (T-68), then fix Finish (T-69), then settings and snapping, then picking and measuring, then extrude. A regression test is written before each fix and must fail without it (AC-15.3).
+- The grid precision is a GSettings key `grid-precision` (type `d`, default 1.0). Validation is a pure function (`settings::grid_precision::parse`), the window only shows its message. The window is an `adw::PreferencesWindow` with one group, opened by `win.settings` (main menu, Ctrl+,); the shortcut table of the manual is generated from the registered accelerators, so it follows.
+- Snapping uses the precision at every zoom. The drawn lines come from `grid_spacing` and are multiples of the precision (the smallest multiple that keeps 14 px), so the lines never show a finer grid than the snap.
+- A whole sketch gets its own selection item `SelectionItem::Sketch { sketch }`. A form field that takes profiles expands it to the sketch's closed profiles (`forms/profiles.rs`); the field keeps profile references, so the stored step format does not change.
+- For sketches on faces the frame comes from the model (`Model::plane_of`, the same plane the rebuild uses) when `plane_frame` has none, so the dialogs do not need the rebuild to be done twice.
+- Proof in the real application (AC-15.1): a smoke part `sketch_flow` drives the window with real widget events and a pointer path through the viewport; it is added to `check-install.sh` and the `.deb` install test.
+
+**Parts of the solution**
+- `crates/daidalos-app/data` and `settings.rs`: the key and its pure validation (T-70).
+- `crates/daidalos-app/src/settings_window` (new): the window, the menu entry and the action (T-71).
+- `sketching/`: `grid.rs`, `snap.rs`, `work.rs`, `tool.rs`: precision, thinning, button state (T-72); Finish (T-69).
+- `viewport/` and `sketching/layer.rs`: picking sketch edges, vertices and profiles after Finish, highlights (T-73, T-74).
+- `measure/` and `properties/`: extraction and display for sketch geometry (T-75).
+- `forms/`: the sketch pick and the frames (T-76, T-77, T-78).
+- `smoke_*.rs`, `packaging/`: the smoke part and its use in the install checks (T-79).
+- `docs/manual/`: pages and screenshots (T-80).
+
+**Tests**
+- Unit: parse of the precision (every refused value), snapping at several zoom levels, thinning, the measure values of a 40 x 20 rectangle (40, 20, 800, 120), expansion of a sketch to profiles, plane frames for a face sketch.
+- Window-level: the smoke part `sketch_flow` (T-79); local before a release, like the other smoke parts.
+
+**Risks**
+- The Finish defect may be in the GTK event path (focus, gate, an observer that re-enters the tool), which unit tests do not reach. T-68 is a task of its own so that the fix is based on a reproduction.
+- Picking sketch edges next to body edges can be ambiguous; the rule is the existing priority (vertex, edge, face, then sketch geometry only where no body is hit nearer than the sketch).
+- Sketches on faces depend on the rebuild having run; the dialogs must show a clear state while it runs.
