@@ -14,9 +14,11 @@ pub const SCHEMA_ID: &str = "io.github.Wyrmaster.Daidalos";
 /// The manual page shown first (the schema default of `manual-page`).
 pub const DEFAULT_MANUAL_PAGE: &str = "index.md";
 
-pub const MIN_WINDOW_WIDTH: i32 = 360;
+/// The window floor: the header bar needs 720 px and the window's size request, set in window.rs. The schema ranges repeat these two
+/// numbers (a schema cannot reference a constant); a test compares them.
+pub const MIN_WINDOW_WIDTH: i32 = 720;
 pub const MAX_WINDOW_WIDTH: i32 = 16384;
-pub const MIN_WINDOW_HEIGHT: i32 = 294;
+pub const MIN_WINDOW_HEIGHT: i32 = 240;
 pub const MAX_WINDOW_HEIGHT: i32 = 16384;
 pub const MIN_PANEL_WIDTH: i32 = 180;
 pub const MAX_PANEL_WIDTH: i32 = 640;
@@ -265,6 +267,17 @@ mod tests {
     assert_eq!(hostile.height, MIN_WINDOW_HEIGHT);
     assert_eq!(hostile.browser_width, MIN_PANEL_WIDTH);
     assert_eq!(hostile.properties_width, MAX_PANEL_WIDTH);
+  }
+
+  #[test]
+  fn a_layout_saved_by_an_older_version_below_the_floor_is_raised_to_it() {
+    let old = WindowLayout {
+      width: 400,
+      height: 300,
+      ..WindowLayout::default()
+    }
+    .clamped();
+    assert_eq!((old.width, old.height), (MIN_WINDOW_WIDTH, 300));
   }
 
   #[test]

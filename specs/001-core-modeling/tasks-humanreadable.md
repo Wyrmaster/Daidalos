@@ -90,7 +90,7 @@ Status: In progress. Progress: 55 / 67
   - Note: desktop file, metainfo and compass icon are in `packaging/common/` and checked with `packaging/common/validate.sh`; the Debian package uses them (package rebuilt and install-tested in trixie and 24.04).
 - [x] [T-45](tasks.md#t-45) Flatpak package
   - Note: `packaging/flatpak/build.sh` builds `dist/daidalos-<version>-x86_64.flatpak` (OpenCascade from source, crates vendored, no file system permission). Installed and smoke-tested on this machine; the file chooser by hand and the GitHub run are still open (T-49, T-47).
-- [ ] [T-46](tasks.md#t-46) Automatic checks on every push (format, lint, tests without a window, complexity; the GUI tests run locally before a release)
+- [ ] [T-46](tasks.md#t-46) Automatic checks on every push (format, lint, tests without a window, complexity, offline vendored build, `.deb` build; the GUI tests run locally before a release)
   - Note: workflow written (`.github/workflows/ci.yml`), first run on GitHub pending, so not ticked.
 - [ ] [T-47](tasks.md#t-47) Automatic releases from tags
   - Note: workflow written (`.github/workflows/release.yml`, draft release with the .deb), first run on GitHub pending; the Flatpak job is written as well and not run on GitHub yet.

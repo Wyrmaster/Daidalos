@@ -157,7 +157,7 @@ headless, so model and rebuild logic is covered by tests without a display.
   tarball with only the modules we need (`FoundationClasses`, `ModelingData`, `ModelingAlgorithms`, `DataExchange`);
   vendored crates through `cargo-sources`. Dev loop stays `cargo run`.
 - CI: GitHub Actions on Fedora container: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` (no display), complexity
-  check (GUI tests run locally before a release, not in CI), `flatpak-builder` on tags. Release workflow on `v*.*.*` builds and attaches the Flatpak bundle.
+  check, the offline vendor build proof (`packaging/ci/vendor-offline.sh`) and a `.deb` build job without install test (GUI tests run locally before a release, not in CI), `flatpak-builder` on tags. Release workflow on `v*.*.*` builds and attaches the Flatpak bundle.
 - Complexity: `clippy.toml` with `cognitive-complexity-threshold = 10` and `clippy::cognitive_complexity = "deny"`;
   cyclomatic limit 11 enforced with `rust-code-analysis-cli` in `check-complexity.sh` (CI and local), since Clippy
   has no cyclomatic lint.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The CI checks (T-46). Runs INSIDE the build image (packaging/debian/Containerfile.build): format, Clippy, the tests that
-# need no window or display, and the complexity limit. The GUI tests (smoke parts, launch audit, benchmark, screenshot
+# need no window or display, the complexity limit and the offline vendor and build proof. The GUI tests (smoke parts, launch audit, benchmark, screenshot
 # generator) are NOT part of CI; they run locally before a release with `--gui`, which always starts its own Xvfb with
 # `xvfb-run` and `dbus-run-session` (both are in the image). On your own display instead, run
 # `DAIDALOS_GUI_TESTS=1 cargo test -p daidalos-app --test smoke`. Locally:
@@ -55,6 +55,9 @@ env -u DISPLAY -u WAYLAND_DISPLAY cargo test --workspace --locked
 
 step "check-complexity.sh"
 ./check-complexity.sh
+
+step "offline vendor and build proof (packaging/ci/vendor-offline.sh)"
+sh packaging/ci/vendor-offline.sh
 
 if [ "$gui" = 1 ]; then
   step "GUI tests: integration tests and smoke run (xvfb, llvmpipe), local opt-in"

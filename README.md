@@ -113,7 +113,10 @@ Details: `packaging/debian/README.md`. The desktop file, the AppStream metainfo 
 
 `.github/workflows/ci.yml` runs on every push and pull request inside the project's build image
 (`packaging/debian/Containerfile.build`, Ubuntu 24.04 with OpenCascade 7.9): `cargo fmt --check`, Clippy with
-`-D warnings`, `cargo test --workspace` (without a display) and `./check-complexity.sh`. The GUI tests (smoke run,
+`-D warnings`, `cargo test --workspace` (without a display), `./check-complexity.sh` and the offline vendor and build
+proof (`packaging/ci/vendor-offline.sh`: `cargo vendor`, then `cargo build --offline` from the vendored copy). A second job
+builds the `.deb` with `packaging/debian/build-deb.sh` and inspects it (`dpkg-deb`); it is not installed or run in CI
+(`test-install.sh` runs the smoke parts). The GUI tests (smoke run,
 launch audit, benchmark, screenshot generator) are not part of CI; run them locally before a release with
 `packaging/ci/check.sh --gui` or `DAIDALOS_GUI_TESTS=1 cargo test -p daidalos-app --test smoke`. Without
 `DAIDALOS_GUI_TESTS=1` those tests print that they were skipped. The same checks run locally: build the `ci` image stage

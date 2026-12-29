@@ -56,7 +56,7 @@ jobs:
 
       # The runner user has no entry in the image's /etc/passwd; dbus-daemon (dbus-run-session) refuses to start without
       # one, so the host's passwd and group files are mounted read-only.
-      - name: Format, Clippy, tests (no GUI), complexity
+      - name: Format, Clippy, tests (no GUI), complexity, offline vendor build
         run: |
           mkdir -p ~/ci-cache/cargo ~/ci-cache/target
           docker run --rm \
@@ -74,3 +74,44 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends desktop-file-utils appstream libglib2.0-bin >/dev/null
           packaging/common/validate.sh
+
+  # The .deb builds on every push (no display needed): the same build image stage and script as the release workflow
+  # (packaging/debian/build-deb.sh, CONTAINER_ENGINE=docker). The package is inspected, not installed or run:
+  # test-install.sh runs the smoke parts, which are GUI tests and not part of CI.
+  deb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BUILD_IMAGE: daidalos-build-ubuntu2404:occt79
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version comes from the git tags
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (cached, shared with the check job)
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/debian
+          file: packaging/debian/Containerfile.build
+          load: true
+          target: build
+          tags: ${{ env.BUILD_IMAGE }}
+          cache-from: type=gha,scope=build-image
+          cache-to: type=gha,scope=build-image,mode=max
+
+      - name: Build the .deb
+        env:
+          CONTAINER_ENGINE: docker
+          IMAGE: ${{ env.BUILD_IMAGE }}
+          DAIDALOS_BUILD: ${{ github.run_number }}
+          DAIDALOS_CONTAINER_CARGO: ${{ runner.temp }}/cargo-registry
+          HOMEPAGE: https://github.com/${{ github.repository }}
+        run: |
+          packaging/debian/build-deb.sh
+          ls -l dist
+          deb="$(ls dist/daidalos_*_amd64.deb)"
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb" | grep -E '\./usr/bin/daidalos( |$)'
+          dpkg-deb --contents "$deb" | grep -E '\./usr/lib/daidalos/daidalos-stepworker$'

@@ -19,6 +19,9 @@ packaging/debian/build-deb.sh       # writes dist/daidalos_<version>_amd64.deb (
 packaging/debian/test-install.sh    # installs it in debian:trixie and ubuntu:24.04, runs every `--smoke-part`, purges
 ```
 
+CI (`.github/workflows/ci.yml`, job `deb`) runs `build-deb.sh` on every push and inspects the package with `dpkg-deb`;
+`test-install.sh` is not run by CI because it runs the smoke parts (GUI tests, local before a release).
+
 `build-deb.sh` needs podman (or docker: `CONTAINER_ENGINE=docker`, used by the release workflow) and network access (apt, crates.io). Environment: `DAIDALOS_BUILD` (build number, default 0),
 `MAINTAINER`, `HOMEPAGE`, `IMAGE`, `DAIDALOS_CONTAINER_CARGO` (cargo registry cache). The cargo target directory is
 `packaging/debian/build/target` (gitignored); the repository is mounted read-only.

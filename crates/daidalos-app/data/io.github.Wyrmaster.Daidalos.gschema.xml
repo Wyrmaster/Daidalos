@@ -2,12 +2,12 @@
 <schemalist>
   <schema id="io.github.Wyrmaster.Daidalos" path="/io/github/Wyrmaster/Daidalos/">
     <key name="window-width" type="i">
-      <range min="360" max="16384"/>
+      <range min="720" max="16384"/>
       <default>1400</default>
       <summary>Window width</summary>
     </key>
     <key name="window-height" type="i">
-      <range min="294" max="16384"/>
+      <range min="240" max="16384"/>
       <default>900</default>
       <summary>Window height</summary>
     </key>
