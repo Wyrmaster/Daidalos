@@ -1,8 +1,9 @@
 #!/bin/sh
 # The CI checks (T-46). Runs INSIDE the build image (packaging/debian/Containerfile.build): format, Clippy, the tests that
 # need no window or display, and the complexity limit. The GUI tests (smoke parts, launch audit, benchmark, screenshot
-# generator) are NOT part of CI; they run locally before a release with `--gui` (Xvfb in the image, or your own
-# display). Locally:
+# generator) are NOT part of CI; they run locally before a release with `--gui`, which always starts its own Xvfb with
+# `xvfb-run` and `dbus-run-session` (both are in the image). On your own display instead, run
+# `DAIDALOS_GUI_TESTS=1 cargo test -p daidalos-app --test smoke`. Locally:
 #
 #   podman build --target ci -f packaging/debian/Containerfile.build -t daidalos-ci:occt79 packaging/debian
 #   mkdir -p ~/.cache/daidalos-ci-target
@@ -15,12 +16,23 @@
 # writable target directory (CARGO_TARGET_DIR) and a writable CARGO_HOME (in CI a cached directory, here /tmp/cargo).
 set -eu
 
+usage() { echo "usage: check.sh [--gui]   (--gui: also run the GUI tests under xvfb-run; not part of CI)"; }
+
 gui=0
+if [ "$#" -gt 1 ]; then usage >&2; exit 2; fi
 case "${1:-}" in
   "") ;;
   --gui) gui=1 ;;
-  *) echo "usage: check.sh [--gui]" >&2; exit 2 ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
 esac
+
+cd "$(dirname "$0")/../.."
+
+if [ "$gui" = 1 ]; then
+  command -v xvfb-run >/dev/null && command -v dbus-run-session >/dev/null \
+    || { echo "--gui needs xvfb-run and dbus-run-session (they are part of the build image)" >&2; exit 2; }
+fi
 
 # The OCCT libraries carry no run path of their own, so their dependencies are only found through this.
 export LD_LIBRARY_PATH="/opt/occt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

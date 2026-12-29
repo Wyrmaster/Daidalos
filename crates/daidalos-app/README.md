@@ -48,7 +48,8 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 
 Layout: the browser (left) and the properties panel (right) are `OverlaySplitView`s around the viewport; the timeline
 is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 760 sp both do
-(only the last matching `Breakpoint` is active, so the narrower one lists both splits). Keys: F9 browser, Shift+F9
+(the main window cannot get smaller than 720x240, the header bar sets the width; the manual window's minimum is
+560x200; only the last matching `Breakpoint` is active, so the narrower one lists both splits). Keys: F9 browser, Shift+F9
 properties, Ctrl+Q quit, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+M measure (`M` in the viewport), F2 rename and Delete in the browser (all in the shortcuts dialog), Ctrl+N/O/S and Ctrl+Shift+S new, open, save, save as.
 
 ## Session, browser, properties and measure (T-32)

@@ -50,7 +50,7 @@ fn gui_enabled() -> bool {
   use std::io::Write;
   let requested = std::env::var("DAIDALOS_GUI_TESTS").is_ok_and(|value| value == "1");
   let reason = if !requested {
-    "SKIPPED (GUI test): set DAIDALOS_GUI_TESTS=1 to run it (needs a display; CI does not run it)"
+    "SKIPPED (GUI test): set DAIDALOS_GUI_TESTS=1 (only the value 1 counts) to run it (needs a display; CI does not run it)"
   } else if !has_display() {
     "SKIPPED (GUI test): DAIDALOS_GUI_TESTS=1 is set but there is no WAYLAND_DISPLAY or DISPLAY"
   } else {

@@ -37,17 +37,21 @@ const WATCHDOG: u64 = 360;
 /// GTK and Adwaita log messages about a missing or too small window minimum size seen so far.
 static SIZE_WARNINGS: AtomicUsize = AtomicUsize::new(0);
 
+/// Whether a log text is about a missing minimum size ("... does not have a minimum size ...") or a content wider or
+/// taller than its Adw window or dialog ("... exceeds AdwWindow width: requested N px, M px available").
+fn is_size_message(text: &str) -> bool {
+  text.contains("does not have a minimum size")
+    || text.contains(" exceeds Adw") && (text.contains(" width:") || text.contains(" height:"))
+}
+
 /// Counts the size messages and passes every message on to the default writer.
 pub fn watch_size_warnings() {
   static INSTALLED: Once = Once::new();
   INSTALLED.call_once(|| {
     glib::log_set_writer_func(|level, fields| {
-      let size_message = fields.iter().any(|field| {
-        field.key() == "MESSAGE"
-          && field.value_str().is_some_and(|text| {
-            text.contains("does not have a minimum size") || text.contains("exceeds AdwApplicationWindow")
-          })
-      });
+      let size_message = fields
+        .iter()
+        .any(|field| field.key() == "MESSAGE" && field.value_str().is_some_and(is_size_message));
       if size_message {
         SIZE_WARNINGS.fetch_add(1, Ordering::Relaxed);
       }
@@ -94,4 +98,46 @@ pub fn start(app: &adw::Application, probe: Probe) {
   let app = app.clone();
   glib::spawn_future_local(audit(app, probe));
   glib::timeout_add_local_once(Duration::from_secs(WATCHDOG), || std::process::exit(2));
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// The writer is process-wide and can be installed only once; this is the only test that installs it.
+  #[test]
+  fn the_size_watcher_counts_only_minimum_size_messages_and_survives_a_second_install() {
+    watch_size_warnings();
+    watch_size_warnings();
+    let count = || SIZE_WARNINGS.load(Ordering::Relaxed);
+    let start = count();
+    glib::g_warning!(
+      "Adwaita",
+      "AdwApplicationWindow 0x1 does not have a minimum size, set the 'width-request' property"
+    );
+    assert_eq!(count(), start + 1);
+    glib::g_warning!(
+      "Adwaita",
+      "AdwDialog 0x2 exceeds AdwApplicationWindow width: requested 800 px, 720 px available"
+    );
+    assert_eq!(count(), start + 2);
+    glib::g_warning!(
+      "Adwaita",
+      "AdwWindow 0x3 exceeds AdwWindow width: requested 900 px, 560 px available"
+    );
+    glib::g_warning!(
+      "Adwaita",
+      "AdwDialog 0x4 exceeds AdwDialog height: requested 900 px, 500 px available"
+    );
+    assert_eq!(count(), start + 4);
+    glib::g_warning!("Adwaita", "AdwBin 0x5 exceeds nothing in particular");
+    assert_eq!(count(), start + 4);
+    glib::g_warning!("Gtk", "some unrelated warning about a minimum of something");
+    glib::g_message!("Gtk", "does not have a minimum size is only a message about a file");
+    assert_eq!(
+      count(),
+      start + 5,
+      "a message with the text counts whatever its level (documented behaviour)"
+    );
+  }
 }

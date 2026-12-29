@@ -107,7 +107,7 @@ Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, 
 - [x] [AC-11.4](spec.md#ac-11-4) the five pages exist and are linked from an index
 - [x] [AC-11.5](spec.md#ac-11-5) every tool has a manual entry; a test fails when a new tool has none (the entries are real text now)
 - [x] [AC-11.6](spec.md#ac-11-6) the shortcut table is generated from, or tested against, the real shortcuts
-- [ ] [AC-11.7](spec.md#ac-11-7) an automated run follows the tutorial and checks the STL it produces
+- [ ] [AC-11.7](spec.md#ac-11-7) an automated run follows the tutorial and checks the STL it produces (run locally before a release, not in CI)
 - [x] [AC-11.8](spec.md#ac-11-8) the viewer shows headings, lists, tables, bold/italic, code and links without a web engine (a small Rust Markdown parser feeds normal GTK widgets); images are shown too
 - [ ] [AC-11.9](spec.md#ac-11-9) a test finds broken links, and CI runs it
 - [x] [AC-11.10](spec.md#ac-11-10) a tool can be found by name within two interactions
