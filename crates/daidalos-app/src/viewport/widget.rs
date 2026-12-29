@@ -98,6 +98,8 @@ pub struct Viewport {
   pickable_sketches: RefCell<Vec<StepId>>,
   /// A preview model is shown: references made now would resolve against the wrong model (see `reference_for`).
   previewing: Cell<bool>,
+  /// A plain click toggles the item instead of replacing the selection (a dialog collects several edges or faces).
+  additive: Cell<bool>,
 }
 
 /// The reference a tool stores in a step for a selected face or edge.
@@ -105,6 +107,8 @@ pub struct Viewport {
 pub enum ItemReference {
   Face(FaceRef),
   Edge(EdgeRef),
+  /// A corner of a body: its position in mm (there is no reference that follows the corner).
+  Point([f64; 3]),
 }
 
 /// What a scene update changed, as far as the selection cares.
@@ -157,6 +161,7 @@ impl Viewport {
       filter_stack: RefCell::default(),
       pickable_sketches: RefCell::default(),
       previewing: Cell::new(false),
+      additive: Cell::new(false),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
@@ -758,8 +763,27 @@ impl Viewport {
     let (body, index, face) = match *item {
       SelectionItem::Face { body, index } => (body, index as usize, true),
       SelectionItem::Edge { body, index } => (body, index as usize, false),
-      _ => return Err("only a face or an edge has a reference".to_string()),
+      SelectionItem::Vertex { body, index } => return self.corner_of(body, index as usize),
+      _ => return Err("only a face, an edge or a corner has a reference".to_string()),
     };
+    let (model, _) = self.current_body(body)?;
+    let reference = if face {
+      model.face_ref_for(body, index).map(ItemReference::Face)
+    } else {
+      model.edge_ref_for(body, index).map(ItemReference::Edge)
+    };
+    reference.map_err(|error| error.to_string())
+  }
+
+  fn corner_of(&self, body: BodyId, index: usize) -> Result<ItemReference, String> {
+    let (_, geometry) = self.current_body(body)?;
+    let point = geometry.points.get(index).ok_or("the corner does not exist")?;
+    Ok(ItemReference::Point(point.map(f64::from)))
+  }
+
+  /// The model and the geometry of a body on screen, when the geometry was made from the model's shape of that body
+  /// (a rebuild under way or done since then makes it stale).
+  pub(super) fn current_body(&self, body: BodyId) -> Result<(Arc<Model>, Arc<BodyGeometry>), String> {
     let (model, geometry) = {
       let state = self.state.borrow();
       (state.model.clone(), state.scene.geometry(body).cloned())
@@ -769,12 +793,16 @@ impl Viewport {
     if geometry.shape != Arc::as_ptr(shape) as usize as u64 {
       return Err("the selection is stale: the model changed since the body was shown".to_string());
     }
-    let reference = if face {
-      model.face_ref_for(body, index).map(ItemReference::Face)
-    } else {
-      model.edge_ref_for(body, index).map(ItemReference::Edge)
-    };
-    reference.map_err(|error| error.to_string())
+    Ok((model, geometry))
+  }
+
+  /// Whether a plain click toggles the item under the pointer (a dialog that collects several edges or faces).
+  pub fn set_additive_clicks(&self, on: bool) {
+    self.additive.set(on);
+  }
+
+  pub fn additive_clicks(&self) -> bool {
+    self.additive.get()
   }
 
   pub fn select_all_bodies(&self) {

@@ -94,6 +94,9 @@ fn revolve_about_an_origin_axis_and_a_construction_axis() {
   built(&model);
   assert_near(volume(&model, first_body), PI * 400.0 * 40.0);
   assert_near(volume(&model, second_body), PI * 400.0 * 40.0);
+  let found = model.axis_of(axis).expect("the construction axis is kept in the model");
+  assert_eq!(found.direction, [1.0, 0.0, 0.0]);
+  assert!(model.axis_of(first).is_none(), "a revolve is no axis");
 }
 
 #[test]

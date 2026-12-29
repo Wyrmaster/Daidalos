@@ -270,6 +270,15 @@ async fn more_constraints(shell: &Shell, report: &Report) {
 /// The popovers of the palette open with their buttons (a popover is a surface of its own, so it is not in the window
 /// pictures).
 async fn popovers(shell: &Shell, report: &Report) {
+  // A popover only maps in an active window, and a part that ran before this one may have left it without the focus.
+  shell.window.present();
+  if !wait_for(|| shell.window.is_active()).await {
+    // A compositor may refuse the focus to a process that was started without a user action (the test harness).
+    report
+      .borrow_mut()
+      .note("constraints: palette popovers SKIPPED (the window did not become active, so a popover cannot map)");
+    return;
+  }
   let mut shown = 0;
   for index in 0..2 {
     let Some(popover) = shell.tools.palette_popover(index) else {

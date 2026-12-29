@@ -137,6 +137,7 @@ pub struct Model {
   pub(super) meshes: MeshSet,
   pub(super) sketches: BTreeMap<StepId, Arc<SketchOutput>>,
   pub(super) planes: BTreeMap<StepId, Plane>,
+  pub(super) axes: BTreeMap<StepId, Axis>,
   pub(super) mesh_problems: Vec<MeshProblem>,
   pub(super) stats: RebuildStats,
   pub(super) cancelled: bool,
@@ -215,6 +216,11 @@ impl Model {
       .get(&step)
       .copied()
       .or_else(|| self.sketches.get(&step).map(|output| output.plane))
+  }
+
+  /// The axis of a construction axis step when it was built.
+  pub fn axis_of(&self, step: StepId) -> Option<Axis> {
+    self.axes.get(&step).copied()
   }
 
   /// The plane of planar face `index` of a solid body (origin at the centre of the face, normal out of the body), for a

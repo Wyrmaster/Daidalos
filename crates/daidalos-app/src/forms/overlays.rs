@@ -2,7 +2,9 @@
 //! numbers of the profiles of a loft. Only sketches on an origin plane (or an offset of one) have a frame without a rebuild, so geometry of
 //! other sketches is not drawn.
 
-use daidalos_model::document::{AxisRef, Document, OriginAxis, PathRef, StepKind};
+use daidalos_kernel::{Axis, Plane};
+use daidalos_model::document::{AxisRef, Document, OriginAxis, OriginPlane, PathRef, PlaneRef, StepKind};
+use daidalos_model::rebuild::Model;
 use glam::Vec3;
 
 use super::candidates::{line_ends, path_points};
@@ -12,6 +14,100 @@ use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
 
 /// How far an origin axis is drawn to either side of the origin, in mm.
 const AXIS_REACH: f32 = 60.0;
+
+/// Half the side of the square that stands for a plane, in mm.
+pub const PLANE_HALF: f64 = 40.0;
+
+/// A plane as a translucent square with its outline and its name at a corner.
+pub fn plane_quad(plane: &Plane, name: &str) -> Vec<OverlayItem> {
+  let frame = SketchFrame::from_plane(plane);
+  let corners = [
+    (-PLANE_HALF, -PLANE_HALF),
+    (PLANE_HALF, -PLANE_HALF),
+    (PLANE_HALF, PLANE_HALF),
+    (-PLANE_HALF, PLANE_HALF),
+  ];
+  let mut outline = corners.to_vec();
+  outline.push(corners[0]);
+  vec![
+    OverlayItem::Fill {
+      frame,
+      rings: vec![corners.to_vec()],
+      stroke: Stroke::Guide,
+    },
+    OverlayItem::Curve {
+      frame,
+      points: outline,
+      stroke: Stroke::Construction,
+    },
+    OverlayItem::Label {
+      at: Anchor::Sketch {
+        frame,
+        u: -PLANE_HALF,
+        v: PLANE_HALF,
+      },
+      text: name.to_string(),
+      stroke: Stroke::Construction,
+    },
+  ]
+}
+
+/// An axis as a dashed line through its point with its name at one end.
+pub fn axis_line(axis: &Axis, name: &str) -> Vec<OverlayItem> {
+  let direction = glam::DVec3::from(axis.direction).normalize_or_zero();
+  if direction == glam::DVec3::ZERO {
+    return Vec::new();
+  }
+  let origin = glam::DVec3::from(axis.origin);
+  let (from, to) = (
+    origin - direction * f64::from(AXIS_REACH),
+    origin + direction * f64::from(AXIS_REACH),
+  );
+  vec![
+    OverlayItem::Polyline {
+      points: vec![Anchor::World(from.as_vec3()), Anchor::World(to.as_vec3())],
+      closed: false,
+      stroke: Stroke::Construction,
+    },
+    OverlayItem::Label {
+      at: Anchor::World(to.as_vec3()),
+      text: name.to_string(),
+      stroke: Stroke::Construction,
+    },
+  ]
+}
+
+/// The plane a reference stands for when it can be told without the body's faces: an origin plane or a construction
+/// plane of the model.
+pub fn plane_of_ref(plane: &PlaneRef, model: Option<&Model>) -> Option<Plane> {
+  match plane {
+    PlaneRef::Origin { plane } => Some(match plane {
+      OriginPlane::Xy => Plane::XY,
+      OriginPlane::Xz => Plane::XZ,
+      OriginPlane::Yz => Plane::YZ,
+    }),
+    PlaneRef::Construction { step } => model?.plane_of(*step),
+    PlaneRef::Face { .. } => None,
+  }
+}
+
+/// The plane of a reference as a square with a name (nothing for a face).
+pub fn plane_ref(plane: &PlaneRef, model: Option<&Model>, name: &str) -> Vec<OverlayItem> {
+  plane_of_ref(plane, model)
+    .map(|found| plane_quad(&found, name))
+    .unwrap_or_default()
+}
+
+/// The axis of a reference as a line (nothing for a straight edge: it is highlighted where it is).
+pub fn axis_ref(document: &Document, axis: &AxisRef, model: Option<&Model>) -> Vec<OverlayItem> {
+  match axis {
+    AxisRef::Construction { step } => model
+      .and_then(|model| model.axis_of(*step))
+      .map(|found| axis_line(&found, &axis_label(document, axis)))
+      .unwrap_or_default(),
+    other => self::axis(document, other),
+  }
+}
 
 /// The frame of a sketch on an origin plane.
 fn frame_of(document: &Document, sketch: daidalos_model::document::StepId) -> Option<SketchFrame> {

@@ -10,12 +10,20 @@ use super::registry::{ToolDef, ToolRegistry};
 use super::tool::Tool;
 use crate::forms::candidates;
 use crate::forms::combine::CombineEditor;
+use crate::forms::construct::{AxisEditor, PlaneEditor};
+use crate::forms::draft::DraftEditor;
+use crate::forms::dressup::DressUpEditor;
 use crate::forms::editor::StepEditor;
 use crate::forms::extrude::ExtrudeEditor;
+use crate::forms::hole::HoleEditor;
 use crate::forms::loft::LoftEditor;
+use crate::forms::mirror::MirrorEditor;
+use crate::forms::pattern::PatternEditor;
 use crate::forms::profiles::profiles_of;
 use crate::forms::revolve::RevolveEditor;
+use crate::forms::shell::ShellEditor;
 use crate::forms::sweep::SweepEditor;
+use crate::forms::transform::{MoveEditor, ScaleEditor};
 use crate::session::Snapshot;
 use crate::sketching::tool::SketchTool;
 
@@ -24,6 +32,17 @@ pub const REVOLVE: &str = "revolve";
 pub const SWEEP: &str = "sweep";
 pub const LOFT: &str = "loft";
 pub const COMBINE: &str = "combine";
+pub const FILLET: &str = "fillet";
+pub const CHAMFER: &str = "chamfer";
+pub const SHELL: &str = "shell";
+pub const HOLE: &str = "hole";
+pub const DRAFT: &str = "draft";
+pub const MIRROR: &str = "mirror";
+pub const PATTERN: &str = "pattern";
+pub const MOVE: &str = "move";
+pub const SCALE: &str = "scale";
+pub const PLANE: &str = "plane";
+pub const AXIS: &str = "axis";
 pub const SKETCH: &str = crate::sketching::tool::ID;
 
 pub fn extrude_tool() -> Box<dyn Tool> {
@@ -108,6 +127,216 @@ fn can_combine(snapshot: &Snapshot) -> bool {
   candidates::bodies(&snapshot.document).len() >= 2
 }
 
+/// The modification dialogs work on a solid body.
+fn has_solid(snapshot: &Snapshot) -> bool {
+  !candidates::bodies(&snapshot.document).is_empty()
+}
+
+/// Move and scale also work on imported mesh bodies.
+fn has_body(snapshot: &Snapshot) -> bool {
+  !snapshot.document.bodies().is_empty()
+}
+
+fn always(_: &Snapshot) -> bool {
+  true
+}
+
+/// One entry of the Modify, Transform and Construct sections of the Create menu.
+struct Dialog {
+  id: &'static str,
+  label: &'static str,
+  accel: &'static str,
+  section: &'static str,
+  enabled: fn(&Snapshot) -> bool,
+  create: fn() -> Box<dyn Tool>,
+  edit: super::registry::EditTool,
+}
+
+impl Dialog {
+  fn def(self) -> ToolDef {
+    ToolDef {
+      id: self.id,
+      label: self.label,
+      icon: ICONS
+        .iter()
+        .find(|(id, _)| *id == self.id)
+        .map_or("list-add-symbolic", |(_, icon)| icon),
+      accel: Some(self.accel),
+      section: self.section,
+      enabled: self.enabled,
+      create: self.create,
+      edit: Some(self.edit),
+    }
+  }
+}
+
+/// The symbolic icons of the dialogs of T-39 (`data/icons`).
+const ICONS: [(&str, &str); 11] = [
+  (FILLET, "daidalos-fillet-symbolic"),
+  (CHAMFER, "daidalos-chamfer-symbolic"),
+  (SHELL, "daidalos-shell-symbolic"),
+  (HOLE, "daidalos-hole-symbolic"),
+  (DRAFT, "daidalos-draft-symbolic"),
+  (MIRROR, "daidalos-mirror-symbolic"),
+  (PATTERN, "daidalos-pattern-symbolic"),
+  (MOVE, "daidalos-move-symbolic"),
+  (SCALE, "daidalos-scale-symbolic"),
+  (PLANE, "daidalos-plane-symbolic"),
+  (AXIS, "daidalos-axis-symbolic"),
+];
+
+/// Fillet, Chamfer, Shell, Hole and Draft: change one body.
+fn modify_dialogs() -> Vec<Dialog> {
+  vec![
+    Dialog {
+      id: FILLET,
+      label: "Fillet",
+      accel: "<Ctrl><Shift>f",
+      section: "Modify",
+      enabled: has_solid,
+      create: || FeatureTool::create(FILLET, Rc::new(DressUpEditor::fillet())),
+      edit: |kind, step| {
+        edit_with(
+          FILLET,
+          Rc::new(DressUpEditor::fillet()),
+          matches!(kind, StepKind::Fillet(_)),
+          step,
+        )
+      },
+    },
+    Dialog {
+      id: CHAMFER,
+      label: "Chamfer",
+      accel: "<Ctrl><Shift>h",
+      section: "Modify",
+      enabled: has_solid,
+      create: || FeatureTool::create(CHAMFER, Rc::new(DressUpEditor::chamfer())),
+      edit: |kind, step| {
+        edit_with(
+          CHAMFER,
+          Rc::new(DressUpEditor::chamfer()),
+          matches!(kind, StepKind::Chamfer(_)),
+          step,
+        )
+      },
+    },
+    Dialog {
+      id: SHELL,
+      label: "Shell",
+      accel: "<Ctrl><Shift>t",
+      section: "Modify",
+      enabled: has_solid,
+      create: || FeatureTool::create(SHELL, Rc::new(ShellEditor)),
+      edit: |kind, step| edit_with(SHELL, Rc::new(ShellEditor), matches!(kind, StepKind::Shell(_)), step),
+    },
+    Dialog {
+      id: HOLE,
+      label: "Hole",
+      accel: "<Ctrl><Alt>h",
+      section: "Modify",
+      enabled: has_solid,
+      create: || FeatureTool::create(HOLE, Rc::new(HoleEditor)),
+      edit: |kind, step| edit_with(HOLE, Rc::new(HoleEditor), matches!(kind, StepKind::Hole(_)), step),
+    },
+    Dialog {
+      id: DRAFT,
+      label: "Draft",
+      accel: "<Ctrl><Shift>d",
+      section: "Modify",
+      enabled: has_solid,
+      create: || FeatureTool::create(DRAFT, Rc::new(DraftEditor)),
+      edit: |kind, step| edit_with(DRAFT, Rc::new(DraftEditor), matches!(kind, StepKind::Draft(_)), step),
+    },
+  ]
+}
+
+/// Mirror, Pattern, Move and Scale.
+fn transform_dialogs() -> Vec<Dialog> {
+  vec![
+    Dialog {
+      id: MIRROR,
+      label: "Mirror",
+      accel: "<Ctrl><Shift>m",
+      section: "Transform",
+      enabled: has_solid,
+      create: || FeatureTool::create(MIRROR, Rc::new(MirrorEditor)),
+      edit: |kind, step| edit_with(MIRROR, Rc::new(MirrorEditor), matches!(kind, StepKind::Mirror(_)), step),
+    },
+    Dialog {
+      id: PATTERN,
+      label: "Pattern",
+      accel: "<Ctrl><Shift>p",
+      section: "Transform",
+      enabled: has_solid,
+      create: || FeatureTool::create(PATTERN, Rc::new(PatternEditor)),
+      edit: |kind, step| {
+        edit_with(
+          PATTERN,
+          Rc::new(PatternEditor),
+          matches!(kind, StepKind::Pattern(_)),
+          step,
+        )
+      },
+    },
+    Dialog {
+      id: MOVE,
+      label: "Move / Copy",
+      accel: "<Ctrl><Alt>m",
+      section: "Transform",
+      enabled: has_body,
+      create: || FeatureTool::create(MOVE, Rc::new(MoveEditor)),
+      edit: |kind, step| edit_with(MOVE, Rc::new(MoveEditor), matches!(kind, StepKind::Move(_)), step),
+    },
+    Dialog {
+      id: SCALE,
+      label: "Scale",
+      accel: "<Ctrl><Alt>c",
+      section: "Transform",
+      enabled: has_body,
+      create: || FeatureTool::create(SCALE, Rc::new(ScaleEditor)),
+      edit: |kind, step| edit_with(SCALE, Rc::new(ScaleEditor), matches!(kind, StepKind::Scale(_)), step),
+    },
+  ]
+}
+
+/// Construction plane and axis.
+fn construct_dialogs() -> Vec<Dialog> {
+  vec![
+    Dialog {
+      id: PLANE,
+      label: "Construction Plane",
+      accel: "<Ctrl><Alt>p",
+      section: "Construct",
+      enabled: always,
+      create: || FeatureTool::create(PLANE, Rc::new(PlaneEditor)),
+      edit: |kind, step| {
+        edit_with(
+          PLANE,
+          Rc::new(PlaneEditor),
+          matches!(kind, StepKind::ConstructionPlane(_)),
+          step,
+        )
+      },
+    },
+    Dialog {
+      id: AXIS,
+      label: "Construction Axis",
+      accel: "<Ctrl><Alt>a",
+      section: "Construct",
+      enabled: always,
+      create: || FeatureTool::create(AXIS, Rc::new(AxisEditor)),
+      edit: |kind, step| {
+        edit_with(
+          AXIS,
+          Rc::new(AxisEditor),
+          matches!(kind, StepKind::ConstructionAxis(_)),
+          step,
+        )
+      },
+    },
+  ]
+}
+
 pub fn registry() -> ToolRegistry {
   let mut registry = ToolRegistry::new();
   registry.register(ToolDef {
@@ -175,5 +404,12 @@ pub fn registry() -> ToolRegistry {
     combine_tool,
     edit_combine,
   ));
+  for dialog in modify_dialogs()
+    .into_iter()
+    .chain(transform_dialogs())
+    .chain(construct_dialogs())
+  {
+    registry.register(dialog.def());
+  }
   registry
 }

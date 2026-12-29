@@ -19,7 +19,7 @@ use daidalos_model::rebuild::{Engine, Model};
 use daidalos_sketch::{Dimension, Orientation, Position, ProfileOptions, Sketch};
 
 /// Names `--demo` accepts.
-pub const DEMOS: [&str; 5] = ["bracket", "block", "heavy", "sketch", "solids"];
+pub const DEMOS: [&str; 6] = ["bracket", "block", "heavy", "sketch", "solids", "parts"];
 
 pub(super) type DemoResult<T> = Result<T, String>;
 
@@ -280,6 +280,24 @@ fn block() -> DemoResult<(Arc<Model>, Engine)> {
   Ok((model, engine))
 }
 
+/// A 40 x 20 x 10 mm block centred on the origin (8000 mm3): the body the modify, transform and construct dialogs of T-39
+/// work on (`--demo parts`).
+fn parts() -> DemoResult<(Arc<Model>, Engine)> {
+  let mut builder = Document::builder();
+  let (sketch, profile) = rectangle_step(&mut builder, (-20.0, -10.0), (40.0, 20.0), "Block sketch")?;
+  let extruded = extrude(sketch, profile, "10 mm", Operation::NewBody)?;
+  let step = builder
+    .step(Some("Block extrude".into()), extruded)
+    .context("extrude")?;
+  builder
+    .body(Some("Block".into()), BodyKind::Solid { created_by: step })
+    .context("body")?;
+  let engine = Engine::new();
+  let model = rebuild(&engine, &builder.snapshot().context("document")?);
+  built(&model)?;
+  Ok((model, engine))
+}
+
 /// One sketch with a closed 40 x 20 mm rectangle and a parameter `height` (5 mm), no body yet: the starting point of the
 /// Extrude dialog (`--demo sketch`).
 fn sketch() -> DemoResult<(Arc<Model>, Engine)> {
@@ -371,6 +389,7 @@ pub fn build_demo_with_engine(name: &str) -> DemoResult<(Arc<Model>, Engine)> {
     "heavy" => super::demo_heavy::heavy(),
     "sketch" => sketch(),
     "solids" => solids(),
+    "parts" => parts(),
     other => Err(format!("unknown demo '{other}' (available: {})", DEMOS.join(", "))),
   }
 }

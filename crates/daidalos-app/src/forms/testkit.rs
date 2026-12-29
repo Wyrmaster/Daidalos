@@ -233,3 +233,35 @@ pub fn rebuilt(document: &Document) -> Arc<Model> {
     &mut |_| {},
   )
 }
+
+/// The references to the faces of a body (as `RefValue::Face`) whose signature `keep` accepts.
+pub fn faces_where(
+  model: &Model,
+  body: BodyId,
+  step: StepId,
+  keep: impl Fn(&daidalos_model::document::GeometryHint) -> bool,
+) -> Vec<RefValue> {
+  let kernel = Kernel::lock();
+  let topology = BodyTopology::new(&kernel, model.body(body).expect("the body is built"));
+  let hints = topology.faces().unwrap().to_vec();
+  (0..hints.len())
+    .filter(|&index| keep(&hints[index]))
+    .map(|index| RefValue::Face(topology.face_ref(step, Some(body), index).unwrap()))
+    .collect()
+}
+
+/// The same for edges.
+pub fn edges_where(
+  model: &Model,
+  body: BodyId,
+  step: StepId,
+  keep: impl Fn(&daidalos_model::document::GeometryHint) -> bool,
+) -> Vec<RefValue> {
+  let kernel = Kernel::lock();
+  let topology = BodyTopology::new(&kernel, model.body(body).expect("the body is built"));
+  let hints = topology.edges().unwrap().to_vec();
+  (0..hints.len())
+    .filter(|&index| keep(&hints[index]))
+    .map(|index| RefValue::Edge(topology.edge_ref(step, Some(body), index).unwrap()))
+    .collect()
+}

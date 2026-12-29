@@ -386,6 +386,9 @@ calls `ensure_test_worker()` first.
 plane of a planar face (origin at the face centre, normal out of the body; takes the kernel lock). The app uses them to
 draw and edit sketches on any plane.
 
+T-39: `Model::axis_of(step)` is the axis of a built construction axis step (the rebuild keeps them next to the planes), so the
+viewport can draw construction axes and the dialogs can show them.
+
 ## Projected edges (T-37)
 
 `SketchStep::projected_edges` (edges of bodies) are projected into the plane of the sketch on every rebuild

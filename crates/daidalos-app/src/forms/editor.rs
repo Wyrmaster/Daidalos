@@ -3,7 +3,9 @@
 //! editing, and says how the step is added to or replaced in a document.
 
 use daidalos_model::document::{Document, StepId, StepKind};
+use daidalos_model::rebuild::Model;
 
+use super::capture::PickRules;
 use super::field::{FieldDesc, FormProblem, FormValues, RefKind, RefValue};
 use super::session::FormMode;
 use crate::session::{EditError, EditResult};
@@ -33,6 +35,10 @@ pub trait StepEditor {
     _document: &Document,
   ) -> Vec<(String, RefValue)> {
     Vec::new()
+  }
+  /// What a pick in a face or edge field stands for besides itself (the tangent chain of an edge, the edges of a face).
+  fn pick_rules(&self, _field: &str, _values: &FormValues) -> PickRules {
+    PickRules::default()
   }
   /// A line under the field that depends on the values (the unit a distance is in, what the extent reaches); `None`
   /// keeps the descriptor's hint.
@@ -74,5 +80,15 @@ pub trait StepEditor {
   /// What to draw over the viewport for these values (an arrow with the distance, for example).
   fn overlay(&self, _values: &FormValues, _document: &Document) -> Vec<OverlayItem> {
     Vec::new()
+  }
+  /// The same with the model of the last good preview and the id of the step the form makes or edits, for what only the
+  /// rebuild knows (where a construction plane or axis ended up).
+  fn overlay_with(
+    &self,
+    values: &FormValues,
+    document: &Document,
+    _preview: Option<(&Model, StepId)>,
+  ) -> Vec<OverlayItem> {
+    self.overlay(values, document)
   }
 }

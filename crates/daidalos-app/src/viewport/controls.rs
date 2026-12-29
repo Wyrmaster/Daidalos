@@ -118,6 +118,14 @@ pub fn click_plan(press: Press, double: bool) -> (ClickMode, bool) {
   )
 }
 
+/// While a dialog collects several edges or faces a plain click toggles the item, and a double click is just two clicks.
+pub fn additive_plan(additive: bool, mode: ClickMode, whole_body: bool) -> (ClickMode, bool) {
+  match (additive, mode) {
+    (true, ClickMode::Replace) => (ClickMode::Toggle, false),
+    _ => (mode, whole_body),
+  }
+}
+
 /// Whether a click at `at` (time `time` ms) is the second of a double click after the click `previous`.
 pub fn is_double_click(previous: Option<(u32, Vec2)>, time: u32, at: Vec2, limit_ms: u32) -> bool {
   previous.is_some_and(|(earlier, place)| {
@@ -333,6 +341,7 @@ fn finish_click(viewport: &Viewport, target: DragTarget, click: Click, previous:
       let double = is_double_click(previous.get(), click.time, click.at, limit);
       previous.set(if double { None } else { Some((click.time, click.at)) });
       let (mode, whole_body) = click_plan(click.press, double);
+      let (mode, whole_body) = additive_plan(viewport.additive_clicks(), mode, whole_body);
       viewport.click_at(click.at, mode, whole_body);
     }
     _ => {}
@@ -482,6 +491,19 @@ fn restart_hover_timer(viewport: &Rc<Viewport>, over_scene: bool) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn additive_clicks_toggle_and_keep_the_other_modes() {
+    assert_eq!(
+      additive_plan(true, ClickMode::Replace, true),
+      (ClickMode::Toggle, false)
+    );
+    assert_eq!(
+      additive_plan(false, ClickMode::Replace, true),
+      (ClickMode::Replace, true)
+    );
+    assert_eq!(additive_plan(true, ClickMode::Add, false), (ClickMode::Add, false));
+  }
 
   #[test]
   fn buttons_and_modifiers_choose_the_drag_action() {

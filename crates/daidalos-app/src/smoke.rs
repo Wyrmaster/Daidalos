@@ -5,8 +5,8 @@
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
 use crate::{
-  about, smoke_constraints, smoke_edit, smoke_features, smoke_gl, smoke_panels, smoke_sketch, smoke_tools, style,
-  window::Shell,
+  about, smoke_constraints, smoke_edit, smoke_features, smoke_gl, smoke_modify, smoke_panels, smoke_sketch,
+  smoke_tools, style, window::Shell,
 };
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
@@ -40,10 +40,11 @@ pub enum Part {
   Sketch,
   Constraints,
   Edit,
+  Modify,
 }
 
 impl Part {
-  pub const ALL: [Self; 8] = [
+  pub const ALL: [Self; 9] = [
     Self::Window,
     Self::Viewport,
     Self::Panels,
@@ -52,6 +53,7 @@ impl Part {
     Self::Sketch,
     Self::Constraints,
     Self::Edit,
+    Self::Modify,
   ];
 
   pub fn name(self) -> &'static str {
@@ -64,6 +66,7 @@ impl Part {
       Self::Sketch => "sketch",
       Self::Constraints => "constraints",
       Self::Edit => "edit",
+      Self::Modify => "modify",
     }
   }
 
@@ -347,9 +350,18 @@ async fn run_part(shell: &Rc<Shell>, report: &Report, part: Part) {
     Part::Panels => smoke_panels::run(shell, report).await,
     Part::Tools => smoke_tools::run(shell, report).await,
     Part::Features => smoke_features::run(shell, report).await,
+    other => run_sketch_part(shell, report, other).await,
+  }
+}
+
+/// The parts that came with the sketch tools and the dialogs after them.
+async fn run_sketch_part(shell: &Rc<Shell>, report: &Report, part: Part) {
+  match part {
     Part::Sketch => smoke_sketch::run(shell, report).await,
     Part::Constraints => smoke_constraints::run(shell, report).await,
     Part::Edit => smoke_edit::run(shell, report).await,
+    Part::Modify => smoke_modify::run(shell, report).await,
+    _ => {}
   }
 }
 
@@ -394,12 +406,21 @@ fn block_real_input(window: &adw::ApplicationWindow) {
   window.add_controller(legacy);
 }
 
+/// The parts a `--smoke-part` value names: one, or several separated by commas (run in the order given); `Err` is the
+/// first name that is no part.
+fn parse_parts(value: &str) -> Result<Vec<Part>, &str> {
+  value
+    .split(',')
+    .map(|name| Part::parse(name.trim()).ok_or(name))
+    .collect()
+}
+
 /// Schedules the smoke run (one part, or all) on the main loop.
 pub fn start(app: &adw::Application, shell: Shell, part: Option<&str>) {
-  let parts = match part.map(|name| (name, Part::parse(name))) {
+  let parts = match part.map(parse_parts) {
     None => Part::ALL.to_vec(),
-    Some((_, Some(part))) => vec![part],
-    Some((name, None)) => {
+    Some(Ok(parts)) => parts,
+    Some(Err(name)) => {
       let names: Vec<&str> = Part::ALL.iter().map(|part| part.name()).collect();
       println!(
         "smoke: unknown part '{name}' (available: {})\nsmoke: FAILED",
@@ -446,7 +467,9 @@ mod tests {
       assert_eq!(Part::parse(part.name()), Some(part));
     }
     assert_eq!(Part::parse("nope"), None);
-    assert_eq!(Part::ALL.len(), 8);
+    assert_eq!(parse_parts("window, edit"), Ok(vec![Part::Window, Part::Edit]));
+    assert_eq!(parse_parts("edit,nope"), Err("nope"));
+    assert_eq!(Part::ALL.len(), 9);
   }
 
   #[test]

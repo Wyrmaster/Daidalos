@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
-use daidalos_kernel::{Kernel, Plane};
+use daidalos_kernel::{Axis, Kernel, Plane};
 
 use super::assets::AssetSource;
 use super::cache::{Cache, CacheEntry, Outcome, is_suppressed};
@@ -444,7 +444,7 @@ impl<'a> Run<'a> {
       })
       .collect();
     let (bodies, meshes) = last_built(cache, walked);
-    let (sketches, planes) = datums(cache, walked);
+    let (sketches, planes, axes) = datums(cache, walked);
     Model {
       document,
       reports,
@@ -452,6 +452,7 @@ impl<'a> Run<'a> {
       meshes,
       sketches,
       planes,
+      axes,
       mesh_problems: Self::seed(cache).problems.clone(),
       stats,
       cancelled,
@@ -475,9 +476,15 @@ impl<'a> Run<'a> {
   }
 }
 
-/// The sketches and construction planes of the steps that were built.
-fn datums(cache: &Cache, walked: usize) -> (BTreeMap<StepId, Arc<SketchOutput>>, BTreeMap<StepId, Plane>) {
-  let (mut sketches, mut planes) = (BTreeMap::new(), BTreeMap::new());
+/// What the steps that were built left behind: sketches, construction planes and construction axes.
+type Datums = (
+  BTreeMap<StepId, Arc<SketchOutput>>,
+  BTreeMap<StepId, Plane>,
+  BTreeMap<StepId, Axis>,
+);
+
+fn datums(cache: &Cache, walked: usize) -> Datums {
+  let (mut sketches, mut planes, mut axes) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
   for index in 0..walked.min(cache.entries.len()) {
     let entry = &cache.entries[index];
     if entry.outcome != Outcome::Built || is_suppressed(&entry.step) {
@@ -490,10 +497,13 @@ fn datums(cache: &Cache, walked: usize) -> (BTreeMap<StepId, Arc<SketchOutput>>,
       Datum::Plane(plane) => {
         planes.insert(entry.step.id, *plane);
       }
+      Datum::Axis(axis) => {
+        axes.insert(entry.step.id, *axis);
+      }
       _ => {}
     }
   }
-  (sketches, planes)
+  (sketches, planes, axes)
 }
 
 /// The bodies and mesh bodies after the last step that was built (the loaded meshes when none was).
@@ -524,6 +534,7 @@ impl Model {
       meshes: MeshSet::new(),
       sketches: BTreeMap::new(),
       planes: BTreeMap::new(),
+      axes: BTreeMap::new(),
       mesh_problems: Vec::new(),
       stats: RebuildStats::default(),
       cancelled: false,

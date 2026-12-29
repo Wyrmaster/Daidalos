@@ -7,6 +7,7 @@ pub mod controls;
 pub mod cube;
 pub mod demo;
 pub mod demo_heavy;
+pub mod expand;
 pub mod geometry;
 pub mod gl;
 pub mod job;

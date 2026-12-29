@@ -110,7 +110,7 @@ fn field_status(desc: &FieldDesc, values: &FormValues, document: &Document) -> F
       },
     },
     FieldKind::Reference { kind, .. } if values.refs(desc.id).is_empty() => {
-      FieldStatus::Missing(format!("Select a {}.", kind.noun()))
+      FieldStatus::Missing(format!("Select {} {}.", article(kind.noun()), kind.noun()))
     }
     FieldKind::List { kind, min } if values.refs(desc.id).len() < *min => FieldStatus::Missing(format!(
       "Add at least {min} {}s (now {}).",
@@ -118,6 +118,15 @@ fn field_status(desc: &FieldDesc, values: &FormValues, document: &Document) -> F
       values.refs(desc.id).len()
     )),
     _ => FieldStatus::Fine,
+  }
+}
+
+/// `a` or `an` for the noun.
+fn article(noun: &str) -> &'static str {
+  if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+    "an"
+  } else {
+    "a"
   }
 }
 
@@ -263,6 +272,11 @@ impl FormSession {
 
   pub fn is_picking(&self) -> bool {
     self.picking.get()
+  }
+
+  /// What a pick in the field stands for besides itself, for the current values.
+  pub fn pick_rules(&self, field: &str) -> super::capture::PickRules {
+    self.editor.pick_rules(field, &self.values())
   }
 
   /// What a list picker offers for a reference field.
@@ -459,7 +473,15 @@ impl FormSession {
   /// What the editor draws over the viewport.
   pub fn overlay(&self) -> Vec<OverlayItem> {
     let values = self.values();
-    self.editor.overlay(&values, &self.base)
+    let model = self.preview_model();
+    let step = match self.mode {
+      FormMode::Edit(id) => Some(id),
+      FormMode::Create => model
+        .as_ref()
+        .and_then(|model| model.document().timeline().last().map(|step| step.id)),
+    };
+    let preview = model.as_deref().zip(step);
+    self.editor.overlay_with(&values, &self.base, preview)
   }
 
   // ----- buttons and closing -----

@@ -161,4 +161,59 @@ mod tests {
       "a sketch opens in sketch mode"
     );
   }
+
+  /// The dialogs of T-39 are in the Modify, Transform and Construct sections, with a symbolic icon each, and know their steps.
+  #[test]
+  fn the_modify_transform_and_construct_dialogs_are_registered_and_enabled_by_what_they_need() {
+    use crate::viewport::demo::build_demo;
+    use daidalos_model::document::Document;
+    let registry = builtin::registry();
+    assert_eq!(
+      registry.sections(),
+      ["Sketch", "Solid", "Modify", "Transform", "Construct"]
+    );
+    let wanted = [
+      ("fillet", "Modify"),
+      ("chamfer", "Modify"),
+      ("shell", "Modify"),
+      ("hole", "Modify"),
+      ("draft", "Modify"),
+      ("mirror", "Transform"),
+      ("pattern", "Transform"),
+      ("move", "Transform"),
+      ("scale", "Transform"),
+      ("plane", "Construct"),
+      ("axis", "Construct"),
+    ];
+    let model = build_demo("block").unwrap();
+    let with_body = Snapshot {
+      document: model.document().clone(),
+      model: Some(model),
+      view: Default::default(),
+    };
+    let empty = Snapshot {
+      document: std::sync::Arc::new(Document::new()),
+      model: None,
+      view: Default::default(),
+    };
+    for (id, section) in wanted {
+      let def = registry.get(id).unwrap_or_else(|| panic!("{id} is registered"));
+      assert_eq!(def.section, section, "{id}");
+      assert!(
+        def.icon.starts_with("daidalos-") && def.icon.ends_with("-symbolic"),
+        "{id}: {}",
+        def.icon
+      );
+      assert!(def.edit.is_some(), "{id} edits its steps");
+      assert!((def.enabled)(&with_body), "{id} works with a body");
+      let needs_nothing = section == "Construct";
+      assert_eq!((def.enabled)(&empty), needs_nothing, "{id} on an empty document");
+    }
+    let fillet = StepKind::Fillet(daidalos_model::document::EdgeDressUp {
+      body: daidalos_model::document::BodyId(1),
+      edges: Vec::new(),
+      size: daidalos_model::document::Expression::new("1 mm").unwrap(),
+    });
+    assert!(registry.editing(&fillet, StepId(1)).is_some());
+  }
 }

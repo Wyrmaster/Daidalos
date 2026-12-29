@@ -24,9 +24,9 @@ use crate::smoke_tools::{press_escape, wait_idle};
 use crate::tools::tool::ToolState;
 use crate::window::Shell;
 
-type Dialog = (Rc<FormPanel>, Rc<FormSession>);
+pub(crate) type Dialog = (Rc<FormPanel>, Rc<FormSession>);
 
-async fn open(shell: &Shell, id: &str) -> Option<Dialog> {
+pub(crate) async fn open(shell: &Shell, id: &str) -> Option<Dialog> {
   ActionGroupExt::activate_action(&shell.window, &format!("tool-{id}"), None);
   wait_for(|| shell.tools.form_panel().is_some()).await;
   Some((shell.tools.form_panel()?, shell.tools.form()?))
@@ -48,18 +48,18 @@ fn candidate(form: &FormSession, field: &str, kind: RefKind, name: &str) -> RefV
   found.unwrap_or_else(|| panic!("no candidate '{name}' for {field}")).1
 }
 
-async fn ready(form: &FormSession) -> bool {
+pub(crate) async fn ready(form: &FormSession) -> bool {
   wait_for(|| matches!(form.preview_status(), PreviewStatus::Ready)).await
 }
 
-fn preview_volume(form: &FormSession) -> Option<f64> {
+pub(crate) fn preview_volume(form: &FormSession) -> Option<f64> {
   let model = form.preview_model()?;
   let kernel = Kernel::lock();
   let id = *model.bodies().keys().next()?;
   model.measure(&kernel, id).ok()?.volume
 }
 
-fn model_volumes(shell: &Shell) -> Vec<f64> {
+pub(crate) fn model_volumes(shell: &Shell) -> Vec<f64> {
   let Some(model) = shell.session.model() else {
     return Vec::new();
   };
@@ -71,7 +71,7 @@ fn model_volumes(shell: &Shell) -> Vec<f64> {
     .collect()
 }
 
-fn near(value: Option<f64>, expected: f64) -> bool {
+pub(crate) fn near(value: Option<f64>, expected: f64) -> bool {
   value.is_some_and(|value| (value - expected).abs() < 1e-3 * expected.max(1.0))
 }
 
@@ -89,19 +89,19 @@ async fn shots(shell: &Shell, report: &Report, what: &str) {
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 
-async fn commit(shell: &Shell, panel: &FormPanel, tool: &'static str) -> bool {
+pub(crate) async fn commit(shell: &Shell, panel: &FormPanel, tool: &'static str) -> bool {
   panel.press_ok();
   let done = wait_for(|| shell.tools.last_end() == Some((tool, ToolState::Committed))).await;
   wait_idle(shell).await;
   done
 }
 
-async fn undo(shell: &Shell) {
+pub(crate) async fn undo(shell: &Shell) {
   ActionGroupExt::activate_action(&shell.window, "undo", None);
   wait_idle(shell).await;
 }
 
-async fn escape(shell: &Shell) {
+pub(crate) async fn escape(shell: &Shell) {
   press_escape(shell);
   wait_for(|| shell.tools.active_tool().is_none()).await;
 }
@@ -285,7 +285,7 @@ async fn check_loft(shell: &Shell, report: &Report) {
   undo(shell).await;
 }
 
-fn last_step(shell: &Shell) -> StepId {
+pub(crate) fn last_step(shell: &Shell) -> StepId {
   shell.session.document().timeline().last().expect("a step").id
 }
 

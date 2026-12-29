@@ -350,7 +350,8 @@ fn check_hover(viewport: &Viewport, report: &Report, targets: &Targets) {
   );
 }
 
-/// A selected face or edge becomes a model reference for a tool; vertices, bodies and stale indices are refused.
+/// A selected face or edge becomes a model reference for a tool and a corner its position; bodies and stale indices are
+/// refused.
 fn check_references(viewport: &Viewport, report: &Report, targets: &Targets) {
   let (body, top, edge) = (targets.block, targets.top.0, targets.edge.0);
   let face = viewport.reference_for(&SelectionItem::Face { body, index: top });
@@ -365,8 +366,10 @@ fn check_references(viewport: &Viewport, report: &Report, targets: &Targets) {
       && matches!(&line, Ok(ItemReference::Edge(r)) if r.key == format!("e{edge}")),
   );
   report.check(
-    "viewport: vertices, bodies and stale indices have no reference (readable error)",
-    vertex.is_err() && whole.is_err() && stale.is_err_and(|message| message.contains("99999")),
+    "viewport: a corner is a position (T-39); bodies and stale indices have no reference (readable error)",
+    matches!(vertex, Ok(ItemReference::Point(_)))
+      && whole.is_err()
+      && stale.is_err_and(|message| message.contains("99999")),
   );
 }
 

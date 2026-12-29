@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 39 / 51
+Status: In progress. Progress: 40 / 51
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -58,7 +58,7 @@ Status: In progress. Progress: 39 / 51
 - [x] [T-33](tasks.md#t-33) Keep the view smooth
   - Note: measured with `daidalos --bench`: a frame with 50 000 triangles costs about 0.3 ms here, far below the 33 ms budget; the GL function lookup cost about 5 % of the CPU time and is fixed. How to check by hand: `docs/performance.md`.
 
-## Step 7: Tools in the UI  (5 / 8)
+## Step 7: Tools in the UI  (6 / 8)
 
 - [x] [T-34](tasks.md#t-34) Common base for all tools
   - Note: the Extrude dialog is the first one: pick the profile, type a distance (units and parameter names work), see the result live, press OK for one undo step or Escape to leave nothing behind. Try it with `daidalos --demo sketch` and the + (Create) button.
@@ -67,7 +67,8 @@ Status: In progress. Progress: 39 / 51
 - [x] [T-37](tasks.md#t-37) Sketch editing in the UI
   - Note: snapping to points, midpoints, centres, quadrants, intersections, body corners and edges with switches (hold Alt for none); the Project button takes edges and faces of bodies into the sketch and they follow the body; trim, extend, offset, mirror, patterns (with a panel), fillet and chamfer; click a shaded region to pick a profile for Extrude. Not yet: projecting corners, trimming against projected lines, moving or rotating selections.
 - [x] [T-38](tasks.md#t-38) Create solids from the UI
-- [ ] [T-39](tasks.md#t-39) More features in the UI
+- [x] [T-39](tasks.md#t-39) More features in the UI
+  - Note: Create menu sections Modify (Fillet, Chamfer, Shell, Hole, Draft), Transform (Mirror, Pattern, Move / Copy, Scale) and Construct (Plane, Axis). Edges and faces are collected in the viewport with the Select button (plain clicks add and remove, a face brings all its edges, "Tangent chain" brings the edges that continue a picked one); hovering a chip lights the edge. Construction planes and axes are drawn in the viewport and are references in the other dialogs. Not possible with the file format as it is: a mirror or pattern that makes a new body, a per-axis scale, two distances for a chamfer, a plane midway between two planes. Try it with `daidalos --demo parts`.
 - [ ] [T-40](tasks.md#t-40) The timeline at the bottom
 - [ ] [T-41](tasks.md#t-41) Named parameters in the UI
 

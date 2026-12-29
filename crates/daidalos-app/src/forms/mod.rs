@@ -12,19 +12,30 @@
 
 pub mod candidates;
 pub mod capture;
+pub mod chain;
 pub mod combine;
+pub mod construct;
+pub mod draft;
+pub mod dressup;
 pub mod editor;
 pub mod expr;
 pub mod extrude;
 pub mod field;
+pub mod helpers;
+pub mod hole;
 pub mod loft;
+pub mod mirror;
 pub mod operation;
 pub mod overlays;
+pub mod pattern;
+pub mod pickset;
 pub mod preview;
 pub mod profiles;
 pub mod revolve;
 pub mod session;
+pub mod shell;
 pub mod sweep;
+pub mod transform;
 pub mod widgets;
 
 #[cfg(test)]
@@ -33,3 +44,7 @@ mod testkit;
 mod tests;
 #[cfg(test)]
 mod tests_features;
+#[cfg(test)]
+mod tests_modify;
+#[cfg(test)]
+mod tests_transform;

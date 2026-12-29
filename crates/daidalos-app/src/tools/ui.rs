@@ -24,7 +24,7 @@ use super::tool::{
 };
 use crate::properties::PropertiesPanel;
 use crate::session::{Change, Session};
-use crate::sketching::layer::{ProfileMarks, sketch_layer, visible_sketches};
+use crate::sketching::layer::{ProfileMarks, construction_layer, sketch_layer, visible_sketches};
 use crate::viewport::controls::ViewportMode;
 use crate::viewport::selection::SelectionEvent;
 use crate::viewport::widget::Viewport;
@@ -611,7 +611,11 @@ impl ToolsUi {
     let items = snapshot
       .model
       .as_ref()
-      .map(|model| sketch_layer(&snapshot.document, model, &snapshot.view, skip, &marks))
+      .map(|model| {
+        let mut items = construction_layer(&snapshot.document, model, &snapshot.view);
+        items.extend(sketch_layer(&snapshot.document, model, &snapshot.view, skip, &marks));
+        items
+      })
       .unwrap_or_default();
     *self.layer_marks.borrow_mut() = marks;
     *self.layer.borrow_mut() = Rc::new(items);

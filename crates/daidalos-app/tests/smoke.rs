@@ -11,7 +11,7 @@ const EXIT_NO_DISPLAY: i32 = 77;
 /// The most one part may take (the binary has its own watchdog of 120 s inside).
 const LIMIT: Duration = Duration::from_secs(150);
 /// The parts of the smoke run, in the order `--smoke` runs them (`smoke::Part::ALL`).
-const PARTS: [&str; 8] = [
+const PARTS: [&str; 9] = [
   "window",
   "viewport",
   "panels",
@@ -20,9 +20,14 @@ const PARTS: [&str; 8] = [
   "sketch",
   "constraints",
   "edit",
+  "modify",
 ];
 /// The benchmark builds a plate with 133 holes first.
 const BENCH_LIMIT: Duration = Duration::from_secs(120);
+
+/// The runs open windows on the same display and a popover only maps in the active window, so two of them at once (the test
+/// harness runs tests in parallel) take the focus from each other: one run at a time.
+static ONE_WINDOW_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn has_display() -> bool {
   ["WAYLAND_DISPLAY", "DISPLAY"]
@@ -141,6 +146,9 @@ fn smoke_parts_pass_one_after_the_other() {
     eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
     return;
   }
+  let _alone = ONE_WINDOW_AT_A_TIME
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner());
   for part in PARTS {
     let Some(stdout) = run_part(part) else {
       eprintln!("skipped: the display could not be opened");
@@ -162,6 +170,9 @@ fn bench_run_reports_numbers() {
     eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
     return;
   }
+  let _alone = ONE_WINDOW_AT_A_TIME
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner());
   let child = Command::new(env!("CARGO_BIN_EXE_daidalos"))
     .args(["--bench", "--bench-frames", "30"])
     .stdout(Stdio::piped())

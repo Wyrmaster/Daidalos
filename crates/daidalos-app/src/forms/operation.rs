@@ -136,7 +136,7 @@ pub fn replace(document: &mut Document, id: StepId, kind: StepKind) -> EditResul
 }
 
 /// The message when the body of a feature cannot be given up.
-fn in_use(document: &Document, error: &DocumentError) -> EditError {
+pub(super) fn in_use(document: &Document, error: &DocumentError) -> EditError {
   let DocumentError::BodyInUse { body, user } = error else {
     return EditError::from(error.clone());
   };

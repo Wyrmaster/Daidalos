@@ -6,6 +6,7 @@ use daidalos_model::document::{Document, StepId, StepKind};
 use daidalos_model::rebuild::Model;
 
 use super::render::{Marks, profile_fills, sketch_items};
+use crate::forms::overlays;
 use crate::session::{RowKey, ViewState};
 use crate::tools::overlay::{OverlayItem, SketchFrame};
 use crate::viewport::selection::{PickFilter, SelectionItem};
@@ -49,6 +50,27 @@ pub fn visible_sketches(document: &Document, view: &ViewState, skip: Option<Step
     .filter(|step| matches!(step.kind, StepKind::Sketch(_)) && Some(step.id) != skip)
     .filter(|step| view.is_visible(&RowKey::Step(step.id)))
     .map(|step| step.id)
+    .collect()
+}
+
+/// The construction planes and axes that were built and whose eye is on: a translucent square with the name, a dashed line
+/// with the name (`forms/overlays.rs` sizes them).
+pub fn construction_layer(document: &Document, model: &Model, view: &ViewState) -> Vec<OverlayItem> {
+  document
+    .timeline()
+    .iter()
+    .filter(|step| view.is_visible(&RowKey::Step(step.id)))
+    .flat_map(|step| match &step.kind {
+      StepKind::ConstructionPlane(_) => model
+        .plane_of(step.id)
+        .map(|plane| overlays::plane_quad(&plane, &step.name))
+        .unwrap_or_default(),
+      StepKind::ConstructionAxis(_) => model
+        .axis_of(step.id)
+        .map(|axis| overlays::axis_line(&axis, &step.name))
+        .unwrap_or_default(),
+      _ => Vec::new(),
+    })
     .collect()
 }
 

@@ -24,46 +24,53 @@ pub enum RefKind {
   Path,
   /// A whole sketch.
   Sketch,
+  /// A corner of a body (its position is kept, not a reference that follows the body).
+  Point,
+  /// An earlier feature step whose tool a mirror or a pattern repeats (chosen from a list).
+  Feature,
 }
+
+/// Every kind with the noun a descriptor, a message and a chip use for it.
+const NOUNS: [(RefKind, &str); 10] = [
+  (RefKind::Profile, "profile"),
+  (RefKind::Face, "face"),
+  (RefKind::Edge, "edge"),
+  (RefKind::Body, "body"),
+  (RefKind::Plane, "plane"),
+  (RefKind::Axis, "axis"),
+  (RefKind::Path, "path"),
+  (RefKind::Sketch, "sketch"),
+  (RefKind::Point, "point"),
+  (RefKind::Feature, "feature"),
+];
 
 impl std::str::FromStr for RefKind {
   type Err = String;
 
-  /// The kind by the noun a descriptor uses: `profile`, `face`, `edge`, `body`, `plane`, `axis`, `path` or `sketch`.
+  /// The kind by the noun a descriptor uses: `profile`, `face`, `edge`, `body`, `plane`, `axis`, `path`, `sketch`, `point` or
+  /// `feature`.
   fn from_str(noun: &str) -> Result<Self, String> {
-    match noun {
-      "profile" => Ok(Self::Profile),
-      "face" => Ok(Self::Face),
-      "edge" => Ok(Self::Edge),
-      "body" => Ok(Self::Body),
-      "plane" => Ok(Self::Plane),
-      "axis" => Ok(Self::Axis),
-      "path" => Ok(Self::Path),
-      "sketch" => Ok(Self::Sketch),
-      other => Err(format!("unknown kind of reference '{other}'")),
-    }
+    NOUNS
+      .iter()
+      .find(|(_, known)| *known == noun)
+      .map(|(kind, _)| *kind)
+      .ok_or_else(|| format!("unknown kind of reference '{noun}'"))
   }
 }
 
 impl RefKind {
   /// The noun for messages and chips.
   pub fn noun(self) -> &'static str {
-    match self {
-      Self::Profile => "profile",
-      Self::Face => "face",
-      Self::Edge => "edge",
-      Self::Body => "body",
-      Self::Plane => "plane",
-      Self::Axis => "axis",
-      Self::Path => "path",
-      Self::Sketch => "sketch",
-    }
+    NOUNS
+      .iter()
+      .find(|(kind, _)| *kind == self)
+      .map_or("reference", |(_, noun)| noun)
   }
 
   /// Whether a pick of this kind makes a face or edge reference, which has to resolve against the real model: the
   /// preview is hidden while such a field is in select mode (`FormSession::set_picking`).
   pub fn needs_base_model(self) -> bool {
-    matches!(self, Self::Face | Self::Edge | Self::Plane | Self::Axis)
+    matches!(self, Self::Face | Self::Edge | Self::Plane | Self::Axis | Self::Point)
   }
 }
 
@@ -80,6 +87,8 @@ pub enum FieldKind {
     kind: RefKind,
     multiple: bool,
   },
+  /// Several references of one kind, none needed (a mirror takes bodies, features or both).
+  OptionalRefs(RefKind),
   /// An ordered list of references (the profiles of a loft): picks are added at the end, entries are removed and
   /// moved up or down, and fewer than `min` entries is a problem.
   List {
@@ -111,6 +120,9 @@ pub enum RefValue {
   Axis(AxisRef),
   Path(PathRef),
   Sketch(StepId),
+  /// A position in mm.
+  Point([f64; 3]),
+  Feature(StepId),
 }
 
 impl RefValue {
@@ -125,6 +137,8 @@ impl RefValue {
       Self::Axis(_) => RefKind::Axis,
       Self::Path(_) => RefKind::Path,
       Self::Sketch(_) => RefKind::Sketch,
+      Self::Point(_) => RefKind::Point,
+      Self::Feature(_) => RefKind::Feature,
     }
   }
 
@@ -139,8 +153,19 @@ impl RefValue {
       Self::Axis(axis) => axis_label(document, axis),
       Self::Path(path) => path_label(document, path),
       Self::Sketch(id) => step_name(document, *id),
+      Self::Point(point) => point_label(point),
+      Self::Feature(id) => step_name(document, *id),
     }
   }
+}
+
+/// `Point (10, 5, 0) mm`, `Origin` for the origin.
+pub fn point_label(point: &[f64; 3]) -> String {
+  if point.iter().all(|value| value.abs() < 1e-9) {
+    return "Origin".to_string();
+  }
+  let [x, y, z] = point.map(super::expr::format_number);
+  format!("Point ({x}, {y}, {z}) mm")
 }
 
 fn profile_label(document: &Document, profile: &ProfileRef) -> String {
@@ -175,6 +200,8 @@ impl RefValue {
       Self::Axis(axis) => axis_step(axis),
       Self::Path(path) => Some(path.sketch),
       Self::Sketch(step) => Some(*step),
+      Self::Point(_) => None,
+      Self::Feature(step) => Some(*step),
     }
   }
 }
@@ -349,6 +376,8 @@ mod tests {
       RefKind::Axis,
       RefKind::Path,
       RefKind::Sketch,
+      RefKind::Point,
+      RefKind::Feature,
     ] {
       assert_eq!(kind.noun().parse::<RefKind>(), Ok(kind));
     }

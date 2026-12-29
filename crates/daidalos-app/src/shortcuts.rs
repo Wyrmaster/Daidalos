@@ -37,10 +37,33 @@ fn browser_and_measuring() -> gtk::ShortcutsGroup {
 }
 
 /// The creating tools, and the keys that work while a sketch is edited (they are no actions).
-fn tools_and_sketching() -> [gtk::ShortcutsGroup; 2] {
+fn tools_and_sketching() -> [gtk::ShortcutsGroup; 3] {
   let tools = group(
     "Tools",
-    &[("New Sketch", "win.tool-sketch"), ("Extrude", "win.tool-extrude")],
+    &[
+      ("New Sketch", "win.tool-sketch"),
+      ("Extrude", "win.tool-extrude"),
+      ("Revolve", "win.tool-revolve"),
+      ("Sweep", "win.tool-sweep"),
+      ("Loft", "win.tool-loft"),
+      ("Combine", "win.tool-combine"),
+    ],
+  );
+  let modify = group(
+    "Modify, Transform and Construct",
+    &[
+      ("Fillet", "win.tool-fillet"),
+      ("Chamfer", "win.tool-chamfer"),
+      ("Shell", "win.tool-shell"),
+      ("Hole", "win.tool-hole"),
+      ("Draft", "win.tool-draft"),
+      ("Mirror", "win.tool-mirror"),
+      ("Pattern", "win.tool-pattern"),
+      ("Move / Copy", "win.tool-move"),
+      ("Scale", "win.tool-scale"),
+      ("Construction Plane", "win.tool-plane"),
+      ("Construction Axis", "win.tool-axis"),
+    ],
   );
   let sketching = group(
     "Sketch Mode",
@@ -59,7 +82,7 @@ fn tools_and_sketching() -> [gtk::ShortcutsGroup; 2] {
       ("Delete the selected entities", "Delete"),
     ],
   );
-  [tools, sketching]
+  [tools, modify, sketching]
 }
 
 fn view() -> gtk::ShortcutsGroup {

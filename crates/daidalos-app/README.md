@@ -25,9 +25,10 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `measure/` | The measure tool (T-32): pure `geom.rs`, `shape.rs`, `report.rs`, `format.rs`; `extract.rs` (selection to shapes, kernel distance of two bodies); `tool.rs` (card and overlay line) |
 | `smoke_panels.rs` | The panels part of the smoke run (T-32): browser, properties, measure, session checks and screenshots of the whole window |
 | `tools/` | The tool framework (T-34): `Tool`, `ToolHost`, `ToolController` (`tool.rs`), events, overlay primitives, `Command`, registry and the built-in tools, `FeatureTool`; GTK side `ui.rs`, `host.rs`, `paint.rs` |
-| `forms/` | Feature dialogs (T-34, T-38): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows, ordered lists), `candidates.rs` (lists for the pickers), `overlays.rs`, `operation.rs` (new body / join / cut / intersect shared by four dialogs), the dialogs `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`, `combine.rs` |
+| `forms/` | Feature dialogs (T-34, T-38): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows, ordered lists), `candidates.rs` (lists for the pickers), `overlays.rs`, `operation.rs` (new body / join / cut / intersect shared by four dialogs), the dialogs `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`, `combine.rs`; T-39: `dressup.rs` (fillet, chamfer), `shell.rs`, `hole.rs`, `draft.rs`, `mirror.rs`, `pattern.rs`, `transform.rs` (move, scale), `construct.rs` (plane, axis), `helpers.rs`, `pickset.rs`, `chain.rs` |
+| `smoke_modify.rs` | The modify part of the smoke run (T-39): the eleven dialogs of Modify, Transform and Construct on the `parts` demo, the select mode with a picked face, failure paths, Edit Feature, screenshots |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
-| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit): `--smoke-part <name>`, `--smoke` runs all |
+| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify): `--smoke-part <name>`, `--smoke` runs all |
 | `smoke_features.rs` | The feature dialogs part of the smoke run (T-38): Revolve, Sweep, Loft, Combine, Extrude to a plane and the New body to Join switch on the `solids` demo, screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
@@ -51,7 +52,7 @@ dirty) when they differ (`Change::States`), then `Change::Model` tells everyone.
 run after the change with no borrow held, so they may read the session and edit again. `Change`: `Document` (edit, undo,
 redo, load), `States`, `Model`, `View`, `Rebuild` (started, progress, ended). The progress and a Cancel button are in the
 bottom bar; the window subtitle says "Unsaved changes" while the history is dirty. `drive::feed_viewport` shows each model
-in the viewport; `--demo bracket|block|heavy|sketch` loads a built demo (with its engine, so the first edit rebuilds from where
+in the viewport; `--demo bracket|block|heavy|sketch|solids|parts` loads a built demo (with its engine, so the first edit rebuilds from where
 something changed). `Session::load_document` (opening a project, T-42) exists for tests until then. The GTK-free core has
 unit tests (`session/tests.rs`) that run rebuilds with `poll`.
 
@@ -258,6 +259,71 @@ snap sources in T-37 and T-38); T-39 reuses `RefKind::Plane` and `Axis` (constru
 Extrude dialog with the Create menu or Ctrl+Shift+X. `smoke_tools.rs` runs the dialog through the window's actions on that
 demo (open, edit with a burst of edits, preview body in the scene with the session untouched, inline expression error,
 OK with the analytic volume, undo, Escape, a step the kernel refuses) and writes `tools-extrude-{preview,error}-{dark,light}.png`.
+
+## Modify, transform and construct dialogs (T-39, `src/forms/`)
+
+Eleven more `StepEditor`s in the Create menu (sections **Modify**, **Transform**, **Construct**), each with a symbolic icon, an
+accelerator with modifiers (a registry test keeps them unique and free of IBus keys), an enabled predicate (the modify, mirror
+and pattern dialogs need a solid body, move and scale any body, the construction dialogs nothing), "Edit Feature..." through
+`win.edit-step` (a fillet, a hole and the like have no browser row until T-40's timeline; plane and axis steps are rows of the
+Construction group) and the same preview, failure and undo behaviour as the dialogs of T-38. `--demo parts` is a 40 x 20 x 10 mm block
+to try them on (`smoke_modify.rs` does).
+
+| Dialog | Keys | Fields and rules |
+|---|---|---|
+| Fillet, Chamfer (`dressup.rs`, AC-4.4) | Ctrl+Shift+F, Ctrl+Shift+H | edges (several), "Tangent chain", radius or distance (equal on both faces: the payload has one size). The body comes from the edges. A radius that is too large is the kernel's message in the dialog |
+| Shell (`shell.rs`, AC-4.5) | Ctrl+Shift+T | body (preselected when there is only one), faces to remove (at least one), thickness; the walls grow inwards (the kernel has no other direction) |
+| Hole (`hole.rs`, AC-4.5) | Ctrl+Alt+H | position: a face with an offset X/Y from its middle, or a sketch on a face (one hole per point that belongs to no curve and per circle centre; the sketch's coordinates are the centres because a sketch on a face has the face's frame); type Simple, Counterbore (head diameter, head depth) or Countersink (head diameter, angle); depth a distance (counting the head) or through all. The fields of a type show only for it |
+| Draft (`draft.rs`, AC-4.5) | Ctrl+Shift+D | faces, neutral plane (plane or flat face), pull direction (axis or straight edge, Z by default), angle (a positive one narrows the body along the pull direction) |
+| Mirror (`mirror.rs`, AC-4.7) | Ctrl+Shift+M | bodies and/or earlier join or cut features (`RefKind::Feature`, listed by `candidates::features`), plane (origin, construction or a flat face). The image is always joined (no operation in the payload) |
+| Pattern (`pattern.rs`, AC-4.7) | Ctrl+Shift+P | bodies and/or features; Rectangular (direction, count, spacing, optional second direction), Circular (axis, count, full circle, or a total angle, or the angle between copies written as `angle x (count - 1)`), Along a path (path of a sketch, count, whole path or a length). A count above `MAX_PATTERN_COUNT` is named under the field and limited by the rebuild with a warning on the step. Copies are always joined |
+| Move / Copy, Scale (`transform.rs`, AC-4.9) | Ctrl+Alt+M, Ctrl+Alt+C | Move: bodies (meshes too), X, Y, Z, optional rotation about an axis (first), Copy: one new body record per copied body, added and removed with the step in one edit (like the operation of an extrusion). Scale: bodies and one factor about the origin (0.001 to 1000) |
+| Construction Plane (`construct.rs`, AC-4.8) | Ctrl+Alt+P | Offset from a plane or flat face, Angle to a plane about an axis, Through three points |
+| Construction Axis (`construct.rs`, AC-4.8) | Ctrl+Alt+A | Through two points, Along a straight edge |
+
+**Collecting edges and faces.** The select toggle of a multiple face or edge field (`widgets.rs`) makes plain clicks toggle the item
+(`Viewport::set_additive_clicks`, `controls::additive_plan`; a double click is just two clicks) and keeps a `PickSet`
+(`pickset.rs`, pure): which selected item made which references, so selecting adds them, deselecting takes them away, and removing
+a chip deselects its item. `StepEditor::pick_rules` says what a pick stands for besides itself (`capture::PickRules`): with
+`face_edges` (fillet, chamfer) the filter is Smart and a picked face adds all its edges (`Viewport::edges_of_face`, from the
+kernel's edge-face map), with `tangent_chain` an edge brings its chain (`Viewport::tangent_chain_of`). The chain is the pure
+`chain::tangent_chain`: edges that meet at a point (0.1 micron), leave it in opposite directions within 3 degrees and border a
+common face; the directions come from the edge polylines, corrected for the lean of the first chord of an arc
+(`chain::ends_of_polyline`, tested on a real rounded plate: the top outline is 4 lines and 4 arcs). Hovering a chip lights its edge or face
+(`Viewport::item_of_edge/_face`, only while the real model is shown, i.e. in select mode, because the key is an index into
+that model). While a face or edge field is in select mode the real model is shown (the T-38 rule), so the preview of a fillet
+appears when the Select toggle is switched off.
+
+**Corners.** `ItemReference::Point` (a vertex of a body, rounded to 1 micron) is `RefKind::Point` / `RefValue::Point`; the plane
+through three points and the axis through two points keep the coordinates as numbers (`helpers::length_expression`), so they do
+not follow the body when it changes. The origin is offered in the list. Loading such a step into the dialog evaluates the
+expressions to points.
+
+**Other framework additions.** `FieldKind::OptionalRefs(kind)` (several references, none needed: a mirror takes bodies or
+features), `RefKind::Feature`, `StepEditor::overlay_with(values, document, preview)` (the model of the last good preview and the id
+of the step: where a construction plane or axis ended up, a mirror plane, the directions of a pattern), the missing text says
+"Select an edge" (`a`/`an`). `Model::axis_of` (model README).
+
+**Construction geometry in the viewport.** `sketching/layer.rs::construction_layer` adds every built construction plane (a 80 mm
+square, translucent, dashed outline, its name) and axis (a 120 mm dashed line, its name) whose eye is on to the layer of
+finished sketches; while a plane or axis dialog is open its preview is drawn the same way. The size does not follow the model.
+
+**Tests.** `tests_modify.rs` and `tests_transform.rs` run the forms on the real kernel with analytic values: fillet (1 - pi/4) r2 L,
+chamfer d2/2 L, the four chamfered edges of a face (with the d3/3 corner overlap), shell of a box with one open face, simple /
+counterbore / countersink hole volumes, a hole per sketch point, a frustum by draft, mirror = 2 x volume with symmetric bounds, a
+3 x 2 rectangular pattern = 6 x volume, circular and along-a-path patterns, move / rotate / copy bounds, scale = f3 V, an offset plane
+with a block extruded on it (bounds z 12 to 22), angled and three-point planes, axes along an edge and through points; each
+dialog's load / build round trip, one undo step, Edit, and a failing step (fillet radius, shell thickness, hole outside the
+body, draft angle 0, collinear points, equal points) that keeps its error while the model before it stays usable.
+
+**Limits of T-39.** Not in the payloads, so not in the dialogs: a mirror or pattern operation (new body), a per-axis or off-origin
+scale, two distances or distance and angle for a chamfer, a shell direction, a midplane, an axis from two planes or normal to a
+face, a pattern extent instead of a spacing, picking a hole centre by clicking a point on the face (use the offsets or a sketch on the
+face; the sketch has to lie on a face, not on a plane that happens to coincide with it). A hole step with several positions is not
+edited by the dialog. A pattern or mirror of a feature only repeats extrusions, revolves, sweeps and lofts that join, cut or
+intersect. The chain of a tangent edge needs the real model on screen. The select toggle of a multiple field stays on until it is
+switched off (no preview meanwhile). Construction planes and axes have a fixed drawing size. Edges and faces that are selected in
+the viewport when a dialog opens are not taken (profiles are).
 
 ## Sketch mode (T-35, `src/sketching/`)
 
@@ -593,8 +659,7 @@ sketch tools of T-34/T-35 set it with `Viewport::set_mode`). The view cube alway
 `Model::face_ref_for` / `edge_ref_for` (kernel lock inside, the step is the last built one, the body is set). It refuses
 with a readable message when the item is stale: the body on screen was tessellated from another kernel shape than the
 current model has (`BodyGeometry::shape` against the model's `Arc<Shape>`; a rebuild is under way or done), or the index
-does not exist. A `Body` is referenced by its id. There is no vertex reference type yet: derive it from the edges that end
-in the corner or keep `BodyGeometry::points[index]`. Selections of items that a tool does not accept are its own business
+does not exist. A `Body` is referenced by its id. A corner is `ItemReference::Point` (its position, T-39). Selections of items that a tool does not accept are its own business
 (it filters with `item.kind()`).
 
 ### Model feed
@@ -707,8 +772,8 @@ cargo run -p daidalos-app            # normal start
 ## Smoke mode
 
 ```
-target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 55 s on the development machine)
-target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit (watchdog 120 s; 3 to 18 s each)
+target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 65 s on the development machine)
+target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
 DAIDALOS_SCREENSHOT_DIR=/some/dir target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```

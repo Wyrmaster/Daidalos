@@ -87,8 +87,73 @@ fn sketch_lines(step: &Step) -> Vec<(String, RefValue)> {
     .collect()
 }
 
-/// The sketch steps that have at least one curve, by name (the list for a `RefKind::Sketch` field; T-39 uses it).
-#[cfg(test)]
+/// Every body, imported meshes included (what move and scale work on).
+pub fn all_bodies(document: &Document) -> Vec<(String, RefValue)> {
+  document
+    .bodies()
+    .iter()
+    .map(|body| (body.name.clone(), RefValue::Body(body.id)))
+    .collect()
+}
+
+/// The earlier extrusions, revolves, sweeps and lofts that cut into or joined a body: what a mirror or a pattern can repeat
+/// (a feature that made a body of its own is repeated by repeating the body).
+pub fn features(document: &Document) -> Vec<(String, RefValue)> {
+  document
+    .timeline()
+    .iter()
+    .filter(|step| repeatable(&step.kind))
+    .map(|step| (step.name.clone(), RefValue::Feature(step.id)))
+    .collect()
+}
+
+fn repeatable(kind: &StepKind) -> bool {
+  use daidalos_model::document::Operation;
+  let operation = match kind {
+    StepKind::Extrude(step) => &step.operation,
+    StepKind::Revolve(step) => &step.operation,
+    StepKind::Sweep(step) => &step.operation,
+    StepKind::Loft(step) => &step.operation,
+    _ => return false,
+  };
+  *operation != Operation::NewBody
+}
+
+/// The origin, the one point that needs no body to pick it (corners are picked in the viewport).
+pub fn origin_point() -> Vec<(String, RefValue)> {
+  vec![("Origin".to_string(), RefValue::Point([0.0; 3]))]
+}
+
+/// The points that belong to curves, and the centres of circles.
+fn curve_points_and_centres(sketch: &Sketch) -> (Vec<daidalos_sketch::EntityId>, Vec<daidalos_sketch::EntityId>) {
+  let (mut used, mut centres) = (Vec::new(), Vec::new());
+  for (_, entity) in sketch.entities() {
+    match &entity.kind {
+      EntityKind::Line { a, b } => used.extend([*a, *b]),
+      EntityKind::Circle { center, .. } => centres.push(*center),
+      EntityKind::Arc { center, start, end, .. } => used.extend([*center, *start, *end]),
+      EntityKind::Ellipse { center, major, .. } => used.extend([*center, *major]),
+      EntityKind::Spline { points, .. } => used.extend(points.iter().copied()),
+      EntityKind::Point { .. } => {}
+    }
+  }
+  (used, centres)
+}
+
+/// The positions in the sketch where holes can go: points that belong to no curve, and the centres of circles. In the
+/// sketch's own coordinates.
+pub fn drill_points(sketch: &Sketch) -> Vec<(f64, f64)> {
+  let (used, centres) = curve_points_and_centres(sketch);
+  sketch
+    .entities()
+    .filter(|(id, entity)| {
+      matches!(entity.kind, EntityKind::Point { .. }) && (centres.contains(id) || !used.contains(id))
+    })
+    .filter_map(|(id, _)| sketch.point(id).ok())
+    .collect()
+}
+
+/// The sketch steps that have at least one curve, by name (the list for a `RefKind::Sketch` field).
 pub fn sketches(document: &Document) -> Vec<(String, RefValue)> {
   document
     .timeline()
@@ -98,7 +163,7 @@ pub fn sketches(document: &Document) -> Vec<(String, RefValue)> {
     .collect()
 }
 
-fn sketch_of_step(step: &Step) -> Option<Sketch> {
+pub fn sketch_of_step(step: &Step) -> Option<Sketch> {
   let StepKind::Sketch(sketch) = &step.kind else {
     return None;
   };

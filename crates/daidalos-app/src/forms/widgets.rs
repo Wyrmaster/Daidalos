@@ -9,11 +9,12 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::glib;
 
-use super::capture::{filter_for, from_selection};
+use super::capture::{Expander, expand_item, filter_for, filter_with, from_selection};
 use super::field::{FieldDesc, FieldKind, RefKind, RefValue, moved};
+use super::pickset::PickSet;
 use super::preview::PreviewStatus;
 use super::session::{FieldStatus, FieldView, FormSession, Request};
-use crate::viewport::selection::SelectionEvent;
+use crate::viewport::selection::{SelectionEvent, SelectionItem};
 use crate::viewport::widget::Viewport;
 
 /// One field's widgets: the list rows it adds and how it redraws from the session's view.
@@ -33,7 +34,7 @@ pub struct FormPanel {
   rows: Vec<Row>,
   status: gtk::Label,
   ok: gtk::Button,
-  captures: Vec<gtk::ToggleButton>,
+  captures: Vec<(&'static str, gtk::ToggleButton)>,
 }
 
 fn error_label() -> (gtk::ListBoxRow, gtk::Label) {
@@ -160,6 +161,26 @@ struct RefSpec {
   ordered: bool,
 }
 
+impl RefSpec {
+  /// Faces and edges are collected over several clicks: a click toggles the item (see `PickSet`).
+  fn accumulates(self) -> bool {
+    self.multiple && !self.ordered && matches!(self.kind, RefKind::Face | RefKind::Edge)
+  }
+}
+
+/// The viewport's expansions of a pick.
+struct ViewportExpander<'a>(&'a Viewport);
+
+impl Expander for ViewportExpander<'_> {
+  fn edges_of_face(&self, face: &SelectionItem) -> Result<Vec<SelectionItem>, String> {
+    self.0.edges_of_face(face)
+  }
+
+  fn tangent_chain(&self, edge: &SelectionItem) -> Result<Vec<SelectionItem>, String> {
+    self.0.tangent_chain_of(edge)
+  }
+}
+
 /// The references after toggling `value` in the current ones.
 fn toggled(current: &[RefValue], value: &RefValue, on: bool, multiple: bool) -> Vec<RefValue> {
   let mut refs: Vec<RefValue> = if multiple { current.to_vec() } else { Vec::new() };
@@ -177,7 +198,44 @@ fn later(form: &Rc<FormSession>, id: &'static str, refs: Vec<RefValue>) {
   glib::idle_add_local_once(move || target.set_refs(id, refs));
 }
 
-fn chip(form: &Rc<FormSession>, id: &'static str, refs: &[RefValue], index: usize) -> gtk::Button {
+/// The item on screen that a chip stands for, while the real model is shown.
+fn item_of(viewport: &Viewport, value: &RefValue) -> Option<SelectionItem> {
+  match value {
+    RefValue::Edge(edge) => viewport.item_of_edge(edge),
+    RefValue::Face(face) => viewport.item_of_face(face),
+    _ => None,
+  }
+}
+
+/// Hovering a chip lights its edge or face in the viewport (only while the real model is shown, which is when the field is
+/// in select mode: the references' indices belong to that model).
+fn light_on_hover(button: &gtk::Button, form: &Rc<FormSession>, viewport: &Rc<Viewport>, value: &RefValue) {
+  if !matches!(value, RefValue::Edge(_) | RefValue::Face(_)) {
+    return;
+  }
+  let motion = gtk::EventControllerMotion::new();
+  let (enter_form, enter_viewport, enter_value) = (Rc::clone(form), Rc::clone(viewport), value.clone());
+  motion.connect_enter(move |_, _, _| {
+    if enter_form.is_picking() {
+      enter_viewport
+        .selection()
+        .set_hover(item_of(&enter_viewport, &enter_value));
+    }
+  });
+  let leave_viewport = Rc::clone(viewport);
+  motion.connect_leave(move |_| {
+    leave_viewport.selection().set_hover(None);
+  });
+  button.add_controller(motion);
+}
+
+fn chip(
+  form: &Rc<FormSession>,
+  viewport: &Rc<Viewport>,
+  id: &'static str,
+  refs: &[RefValue],
+  index: usize,
+) -> gtk::Button {
   let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
   content.append(&gtk::Label::new(Some(&form.chip_label(&refs[index]))));
   content.append(&gtk::Image::from_icon_name("window-close-symbolic"));
@@ -187,6 +245,7 @@ fn chip(form: &Rc<FormSession>, id: &'static str, refs: &[RefValue], index: usiz
   let name = form.chip_label(&refs[index]);
   button.set_tooltip_text(Some(&format!("Remove {name}")));
   button.update_property(&[gtk::accessible::Property::Label(&format!("Remove {name}"))]);
+  light_on_hover(&button, form, viewport, &refs[index]);
   let (target, remaining) = (Rc::clone(form), refs.to_vec());
   button.connect_clicked(move |_| {
     let mut remaining = remaining.clone();
@@ -196,11 +255,11 @@ fn chip(form: &Rc<FormSession>, id: &'static str, refs: &[RefValue], index: usiz
   button
 }
 
-fn fill_chips(flow: &gtk::FlowBox, form: &Rc<FormSession>, id: &'static str) {
+fn fill_chips(flow: &gtk::FlowBox, form: &Rc<FormSession>, viewport: &Rc<Viewport>, id: &'static str) {
   flow.remove_all();
   let refs = form.values().refs(id).to_vec();
   for index in 0..refs.len() {
-    flow.append(&chip(form, id, &refs, index));
+    flow.append(&chip(form, viewport, id, &refs, index));
   }
 }
 
@@ -338,8 +397,9 @@ fn capture_toggle(
   viewport: &Rc<Viewport>,
   note: &adw::ActionRow,
   (id, spec): (&'static str, RefSpec),
+  tracker: &Rc<RefCell<PickSet>>,
 ) -> Option<gtk::ToggleButton> {
-  let filter = filter_for(spec.kind)?;
+  filter_for(spec.kind)?;
   let toggle = gtk::ToggleButton::with_label("Select");
   toggle.set_valign(gtk::Align::Center);
   let label = format!("Pick the {} in the viewport", spec.kind.noun());
@@ -347,17 +407,23 @@ fn capture_toggle(
   toggle.update_property(&[gtk::accessible::Property::Label(&label)]);
   let handle = Rc::new(Cell::new(None));
   let pushed = Rc::new(Cell::new(false));
-  let (form, viewport, note) = (Rc::clone(form), Rc::clone(viewport), note.clone());
+  let (form, viewport, note, tracker) = (Rc::clone(form), Rc::clone(viewport), note.clone(), Rc::clone(tracker));
   toggle.connect_toggled(move |toggle| {
     if toggle.is_active() {
+      let filter = filter_with(spec.kind, form.pick_rules(id)).unwrap_or_default();
       viewport.push_pick_filter(filter);
       pushed.set(true);
+      if spec.accumulates() {
+        viewport.set_additive_clicks(true);
+        tracker.borrow_mut().begin(&viewport.selection().items());
+      }
       // Faces and edges are referenced in the real model: the preview is hidden while this is on.
       form.set_picking(spec.kind.needs_base_model());
-      let observer = capture_observer(&form, &viewport, &note, (id, spec, toggle.downgrade()));
+      let observer = capture_observer(&form, &viewport, &note, (id, spec, toggle.downgrade()), &tracker);
       handle.set(Some(viewport.selection().connect(observer)));
     } else {
       form.set_picking(false);
+      viewport.set_additive_clicks(false);
       if pushed.replace(false) {
         viewport.pop_pick_filter();
       }
@@ -374,19 +440,58 @@ fn capture_observer(
   viewport: &Rc<Viewport>,
   note: &adw::ActionRow,
   (id, spec, toggle): (&'static str, RefSpec, glib::WeakRef<gtk::ToggleButton>),
+  tracker: &Rc<RefCell<PickSet>>,
 ) -> impl Fn(&crate::viewport::selection::SelectionStore, SelectionEvent) + 'static {
   let (form, viewport, note) = (Rc::clone(form), Rc::downgrade(viewport), note.clone());
+  let tracker = Rc::clone(tracker);
   move |store, event| {
     let Some(viewport) = viewport.upgrade().filter(|_| event == SelectionEvent::Selection) else {
       return;
     };
     let items = store.items();
+    if spec.accumulates() {
+      accumulate(&form, &viewport, (id, spec), &note, (&items, &tracker));
+      return;
+    }
     match from_selection(spec.kind, &items, &|item| viewport.reference_for(item)) {
       Ok(picked) if !picked.is_empty() => picked_refs(&form, (id, spec), picked, (&toggle, &note)),
       Ok(_) => {}
       Err(message) => note.set_subtitle(&message),
     }
   }
+}
+
+/// A selection change in a field that collects faces or edges: what was selected is added (with its expansion), what was
+/// deselected goes.
+fn accumulate(
+  form: &Rc<FormSession>,
+  viewport: &Rc<Viewport>,
+  (id, spec): (&'static str, RefSpec),
+  note: &adw::ActionRow,
+  (items, tracker): (&[SelectionItem], &Rc<RefCell<PickSet>>),
+) {
+  let (rules, current) = (form.pick_rules(id), form.values().refs(id).to_vec());
+  let expander = ViewportExpander(viewport);
+  let make = |item: &SelectionItem| {
+    let expanded = expand_item(spec.kind, rules, item, &expander)?;
+    from_selection(spec.kind, &expanded, &|item| viewport.reference_for(item))
+  };
+  let update = tracker.borrow_mut().update(items, &current, &make);
+  let usable: Vec<RefValue> = update
+    .refs
+    .iter()
+    .filter(|value| form.is_available(value))
+    .cloned()
+    .collect();
+  let message = match (&update.problem, usable.len() != update.refs.len()) {
+    (Some(problem), _) => problem.as_str(),
+    (None, true) => NOT_BEFORE_THE_STEP,
+    (None, false) => "",
+  };
+  if !message.is_empty() {
+    note.set_subtitle(message);
+  }
+  form.set_refs(id, usable);
 }
 
 /// What the field says when a pick comes from a step after the edited one.
@@ -438,22 +543,24 @@ fn reference_row(
 ) -> (Row, Option<gtk::ToggleButton>) {
   let id = desc.id;
   let row = adw::ActionRow::builder().title(desc.label).subtitle(desc.hint).build();
-  let toggle = capture_toggle(form, viewport, &row, (id, spec));
+  let tracker: Rc<RefCell<PickSet>> = Rc::default();
+  let toggle = capture_toggle(form, viewport, &row, (id, spec), &tracker);
   let (menu, sync) = candidate_menu(form, id, spec);
   row.add_suffix(&menu);
   if let Some(toggle) = &toggle {
     row.add_suffix(toggle);
   }
-  let (entries, refill) = entries_widget(form, id, spec.ordered);
+  let (entries, refill) = entries_widget(form, viewport, id, spec.ordered);
   let entries_row = gtk::ListBoxRow::new();
   entries_row.set_child(Some(&entries));
   entries_row.set_activatable(false);
   entries_row.set_selectable(false);
   refill();
-  let (target, hint) = (Rc::clone(form), desc.hint);
+  let (target, hint, deselect) = (Rc::clone(form), desc.hint, Rc::clone(viewport));
   let (shown, shown_row) = (Rc::new(RefCell::new(target.values().refs(id).to_vec())), row.clone());
   let update = move |view: &FieldView| {
     let current = target.values().refs(id).to_vec();
+    deselect_orphans(&deselect, &tracker, &current);
     if *shown.borrow() != current {
       refill();
       *shown.borrow_mut() = current;
@@ -473,6 +580,17 @@ fn reference_row(
   (built, toggle)
 }
 
+/// A chip that was removed also leaves the viewport selection (so a click on its item selects it again).
+fn deselect_orphans(viewport: &Viewport, tracker: &RefCell<PickSet>, current: &[RefValue]) {
+  let gone = tracker.borrow_mut().orphans(current);
+  if gone.is_empty() {
+    return;
+  }
+  let store = viewport.selection();
+  let remaining: Vec<SelectionItem> = store.items().into_iter().filter(|item| !gone.contains(item)).collect();
+  store.set(remaining);
+}
+
 /// The line under a field: what is missing or wrong, else the hint that depends on the values, else the fixed hint.
 fn subtitle_of(view: &FieldView, hint: &str) -> String {
   match &view.status {
@@ -483,7 +601,12 @@ fn subtitle_of(view: &FieldView, hint: &str) -> String {
 }
 
 /// The widget that shows a field's references (chips, or the numbered entries of a list) and the function that fills it.
-fn entries_widget(form: &Rc<FormSession>, id: &'static str, ordered: bool) -> (gtk::Widget, Box<dyn Fn()>) {
+fn entries_widget(
+  form: &Rc<FormSession>,
+  viewport: &Rc<Viewport>,
+  id: &'static str,
+  ordered: bool,
+) -> (gtk::Widget, Box<dyn Fn()>) {
   if ordered {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
     list.set_margin_start(12);
@@ -498,8 +621,11 @@ fn entries_widget(form: &Rc<FormSession>, id: &'static str, ordered: bool) -> (g
   flow.set_margin_start(12);
   flow.set_margin_end(12);
   flow.set_margin_bottom(8);
-  let (target, shown) = (Rc::clone(form), flow.clone());
-  (flow.upcast(), Box::new(move || fill_chips(&shown, &target, id)))
+  let (target, shown, source) = (Rc::clone(form), flow.clone(), Rc::clone(viewport));
+  (
+    flow.upcast(),
+    Box::new(move || fill_chips(&shown, &target, &source, id)),
+  )
 }
 
 // ----- the panel -----
@@ -561,7 +687,7 @@ impl FormPanel {
         group.add(widget);
       }
       rows.push(row);
-      captures.extend(toggle);
+      captures.extend(toggle.map(|toggle| (desc.id, toggle)));
     }
     widget.append(&group);
     let (bar, ok) = buttons(form);
@@ -644,9 +770,18 @@ impl FormPanel {
 
   /// Ends select mode of every reference field (restores the viewport's pick filter).
   pub fn dispose(&self) {
-    for toggle in &self.captures {
+    for (_, toggle) in &self.captures {
       toggle.set_active(false);
     }
+  }
+
+  /// Switches the select mode of a reference field on or off, as the toggle button does (for the smoke run).
+  pub fn set_select(&self, field: &str, on: bool) -> bool {
+    let Some((_, toggle)) = self.captures.iter().find(|(id, _)| *id == field) else {
+      return false;
+    };
+    toggle.set_active(on);
+    true
   }
 
   /// The text of the status line (for the smoke run).
@@ -688,6 +823,16 @@ fn build_row(form: &Rc<FormSession>, viewport: &Rc<Viewport>, desc: &FieldDesc) 
       RefSpec {
         kind: *kind,
         multiple: *multiple,
+        ordered: false,
+      },
+    ),
+    FieldKind::OptionalRefs(kind) => reference_row(
+      form,
+      viewport,
+      desc,
+      RefSpec {
+        kind: *kind,
+        multiple: true,
         ordered: false,
       },
     ),
