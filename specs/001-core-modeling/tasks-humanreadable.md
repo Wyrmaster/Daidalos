@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 48 / 53
+Status: In progress. Progress: 54 / 67
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -99,3 +99,21 @@ Status: In progress. Progress: 48 / 53
 - [ ] [T-48](tasks.md#t-48) Put it on GitHub, private
 - [ ] [T-49](tasks.md#t-49) Final check of everything
   - Note: from T-42, the file chooser, the close prompt and crash recovery after a real kill still need a manual check.
+
+## Step 10: User manual  (6 / 14)
+
+- [x] [T-54](tasks.md#t-54) Set up the manual folder, add the Markdown parser crate (checked to build offline) and build the pages into the program
+- [x] [T-55](tasks.md#t-55) Show Markdown as GTK widgets (headings, lists, tables, code, links, images) without a web engine
+- [x] [T-56](tasks.md#t-56) The manual window: Help menu, F1, contents, search, links, last page, version and licence footer
+- [x] [T-57](tasks.md#t-57) Tests that every tool has a manual entry and the shortcut table matches the real shortcuts
+- [x] [T-58](tasks.md#t-58) The screenshot command `daidalos --screenshots <folder>` that draws the app's own windows offscreen (never the desktop)
+- [x] [T-59](tasks.md#t-59) Size limits, naming and consistency tests for the images, and the committed images
+- [ ] [T-60](tasks.md#t-60) Write Getting started (about 15 minutes) with screenshots
+- [ ] [T-61](tasks.md#t-61) Write the Tool reference with a screenshot per tool
+- [ ] [T-62](tasks.md#t-62) Write Files and export
+- [ ] [T-63](tasks.md#t-63) Write Keyboard shortcuts and Troubleshooting
+- [ ] [T-64](tasks.md#t-64) Install the manual in the .deb and the Flatpak and check F1 there
+- [ ] [T-65](tasks.md#t-65) CI checks for links and images
+- [ ] [T-66](tasks.md#t-66) Smoke run that follows the tutorial and checks the STL
+- [ ] [T-67](tasks.md#t-67) Review for accuracy against the code, tester pass, acceptance of the manual
+  - Note: the pages are written from the real behaviour of the app and checked by the Reviewer against the code; screenshots are never taken from your desktop.

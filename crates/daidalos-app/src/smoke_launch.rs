@@ -1,78 +1,68 @@
-//! The launch check (`--smoke-launch`): the window as the normal `activate()` leaves it, with no smoke driver holding
-//! the shell. Actions that hold only weak references to the tool UI do nothing when the shell was dropped (the Create
-//! menu once did nothing for this reason), so this run drives the window through its action group only and reads the
-//! result from the widget tree.
+//! The launch audit (`--smoke-launch`): the window as the normal `activate()` leaves it, with nothing holding the shell
+//! or any widget but the application and its widget tree. Actions that hold only weak references to the tool UI do
+//! nothing when the shell was dropped (the Create menu once did nothing for this reason), so every function is driven
+//! through the window's action group, its header and palette buttons, its dialogs and the key controllers, and the
+//! effect is read from the widget tree and from weak handles (`Probe`).
+//!
+//! - `static_checks`: menus, header buttons, accelerators and the shortcuts window name real actions.
+//! - `table`: the window actions that need no special document.
+//! - `sketch`: New Sketch, drawing, constraints and every palette function.
+//! - `scenario`: the end-to-end run from New to Export and Import.
+
+mod audit;
+mod drive;
+mod menus;
+mod more;
+mod scenario;
+mod sketch;
+mod states;
+mod static_checks;
+mod table;
+mod widgets;
 
 use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::gio::prelude::ActionGroupExt;
 
-use crate::smoke::{SmokeReport, mark_failed};
+use crate::smoke::mark_failed;
+use crate::smoke_panels::wait_for;
+use audit::Audit;
+pub use audit::Probe;
 
-/// How long the window gets to settle before the actions are activated.
-const SETTLE: Duration = Duration::from_millis(1000);
+/// The whole audit may take this long (seconds) before the process is killed with exit code 2.
+const WATCHDOG: u64 = 240;
 
-/// The first visible widget with the CSS class `class` below `root`.
-fn find_visible(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
-  if root.is_visible() && root.has_css_class(class) {
-    return Some(root.clone());
-  }
-  let mut child = root.first_child();
-  while let Some(widget) = child {
-    if let Some(found) = find_visible(&widget, class) {
-      return Some(found);
-    }
-    child = widget.next_sibling();
-  }
-  None
-}
-
-fn hint_text(window: &gtk::ApplicationWindow) -> Option<String> {
-  let hint = find_visible(window.upcast_ref(), "daidalos-hint")?;
-  hint.downcast_ref::<gtk::Label>().map(|label| label.text().to_string())
-}
-
-fn measure_is_on(window: &gtk::ApplicationWindow) -> bool {
-  window
-    .action_state("measure")
-    .and_then(|state| state.get::<bool>())
-    .unwrap_or(false)
-}
-
-fn check(app: &adw::Application) -> SmokeReport {
-  let mut report = SmokeReport::default();
-  let Some(window) = app.active_window().and_downcast::<gtk::ApplicationWindow>() else {
-    report.check("launch: the application has a window", false);
-    return report;
-  };
-  ActionGroupExt::activate_action(&window, "tool-sketch", None);
-  let hint = hint_text(&window);
-  report.check(
-    "launch: the Create menu's New Sketch shows the plane hint",
-    hint.is_some_and(|text| text.contains("plane")),
-  );
-  report.check(
-    "launch: New Sketch shows the plane palette",
-    find_visible(window.upcast_ref(), "daidalos-palette").is_some(),
-  );
-  ActionGroupExt::activate_action(&window, "measure", None);
-  report.check(
-    "launch: the Measure action switches the measure tool on",
-    measure_is_on(&window),
-  );
-  report
-}
-
-/// Checks the launched window after `SETTLE` and quits the application.
-pub fn start(app: &adw::Application) {
-  let app = app.clone();
-  glib::timeout_add_local_once(SETTLE, move || {
-    let report = check(&app);
-    print!("{}", report.render());
-    if !report.passed() {
-      mark_failed();
-    }
+async fn audit(app: adw::Application, probe: Probe) {
+  let Some(window) = app.active_window().and_downcast::<adw::ApplicationWindow>() else {
+    println!("FAIL launch: the application has a window\nsmoke: FAILED");
+    mark_failed();
     app.quit();
-  });
+    return;
+  };
+  wait_for(|| window.is_mapped()).await;
+  let audit = Audit::new(&app, window, probe);
+  audit.ran(
+    "launch",
+    "the shell is alive after activate() returned",
+    audit.probe.alive(),
+  );
+  if audit.probe.alive() {
+    static_checks::run(&audit);
+    table::run(&audit).await;
+    scenario::run(&audit).await;
+    scenario::coverage(&audit);
+    more::quit(&audit);
+  }
+  print!("{}", audit.render());
+  if !audit.passed() {
+    mark_failed();
+  }
+  app.quit();
+}
+
+/// Runs the audit on the main loop once the window is up.
+pub fn start(app: &adw::Application, probe: Probe) {
+  let app = app.clone();
+  glib::spawn_future_local(audit(app, probe));
+  glib::timeout_add_local_once(Duration::from_secs(WATCHDOG), || std::process::exit(2));
 }

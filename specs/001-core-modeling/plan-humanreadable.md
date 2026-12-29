@@ -28,6 +28,17 @@ Status: In progress. Details in [plan.md](plan.md).
    (a table with live checks, applied in one go).
 7. **Packaging** ([T-44 to T-49](tasks.md#t-44)): version from the git tag, Flatpak with OpenCascade inside, automatic
    checks and releases, then the private GitHub repo (only after you approve this plan).
+8. **User manual** ([T-54 to T-67](tasks.md#t-54), [FR-11](spec.md#fr-11-user-manual)): Markdown pages in `docs/manual/` are the
+   only copy of the text. They are built into the program, so the manual works offline in the `.deb` and the Flatpak
+   (plain Markdown copies are installed too). A small Rust Markdown parser (`pulldown-cmark`, version pinned, checked to
+   build offline for the Flatpak) feeds normal GTK widgets, no web engine. Help in the menu and F1 open it in its own window
+   with contents and search. Screenshots are made by the program itself: `daidalos --screenshots <folder>` draws its own
+   windows offscreen at a fixed size and theme and saves PNGs; it never photographs your desktop or screen (hard rule).
+   The images are saved in the repository (each at most 150 KB, 4 MB in all) and renewed by hand with that command. The command also writes the PNG files itself in a compact form (using a compression library that is already part of the build), so no extra tool is needed to stay within the size limit. Tests
+   check that every tool has a manual entry, that the shortcut table matches the real shortcuts, that links and images
+   exist, and that the images the pages use are exactly the ones the command makes. A smoke run follows the tutorial and
+   checks the STL. The Developer writes the pages from how the program really behaves, and the Reviewer checks them
+   against the code.
 
 ## Quality rules
 Zero warnings, Clippy clean, complexity limits (10 and 11 per function) checked by script, 2-space formatting, unit
@@ -35,6 +46,7 @@ tests per crate, fuzz tests for all file readers, and an end-to-end test that bu
 exports and checks the size.
 
 ## Main risks
+- Manual: screenshots of the 3D view drawn offscreen can differ between graphics drivers, so they are made on the software path and stored, not made by CI. Pages can drift from the program; the tests above and the review limit that.
 - Editing an early step can break references of later steps (the classic "topological naming" problem). We match by
   stable keys and geometry, and show a clear error when we cannot.
 - OpenCascade sweep, loft and draft fail on odd input; each feature reports its own error and keeps the last good model.

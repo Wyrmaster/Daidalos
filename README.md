@@ -64,6 +64,19 @@ cargo test --workspace
 `check-complexity.sh` needs `rust-code-analysis-cli` (`cargo install rust-code-analysis-cli`) and fails when a function
 has a cyclomatic complexity above 11. Clippy enforces a cognitive complexity of at most 10.
 
+## Manual
+
+Press F1 (or Help in the main menu) for the manual. Its pages are the Markdown files in [`docs/manual/`](docs/manual/index.md);
+the application contains the same text. The screenshots in `docs/manual/images/` are made by the application itself:
+
+```
+xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- target/debug/daidalos --screenshots docs/manual/images
+```
+
+Hard rule: the desktop and the screen are never captured. The command renders only the application's own widgets offscreen;
+no screenshot portal, root capture or screenshot tool is used anywhere (a test checks the code, scripts and CI). Details:
+`crates/daidalos-app/README.md`.
+
 ## Version
 
 The version comes from the git tag (`v1.2.3`), never from the source. `DAIDALOS_VERSION` is `major.minor.patch`,

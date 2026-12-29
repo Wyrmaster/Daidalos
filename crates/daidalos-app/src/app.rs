@@ -5,7 +5,7 @@ use crate::settings::LayoutStore;
 use crate::smoke_launch;
 use crate::viewport::actions;
 use crate::workers;
-use crate::{about, shortcuts, smoke, window};
+use crate::{about, screenshots, shortcuts, smoke, window};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::process::ExitCode;
@@ -28,6 +28,10 @@ pub struct Options {
   pub demo: Option<String>,
   /// `--bench [--bench-frames <n>] [--bench-json <file>]`: the performance benchmark on the `heavy` demo (T-33).
   pub bench: Option<BenchOptions>,
+  /// `--screenshots <dir>`: render the application's own widgets to PNG files for the manual and exit (T-58).
+  pub screenshots: Option<std::path::PathBuf>,
+  /// `--screenshots` was given without a directory.
+  pub screenshots_without_dir: bool,
   pub rest: Vec<String>,
 }
 
@@ -58,6 +62,18 @@ fn take_bench_option(options: &mut Options, name: &str, args: &mut impl Iterator
   }
 }
 
+/// Applies `--screenshots <dir>` or one of the `--bench*` options.
+fn take_run_option(options: &mut Options, name: &str, args: &mut impl Iterator<Item = String>) {
+  if name == "--screenshots" {
+    match args.next() {
+      Some(dir) => options.screenshots = Some(dir.into()),
+      None => options.screenshots_without_dir = true,
+    }
+  } else {
+    take_bench_option(options, name, args);
+  }
+}
+
 /// Splits `--smoke`, `--bench` and `--demo <name>` (or `--demo=<name>`) from the arguments. There is deliberately no
 /// environment variable for them.
 pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
@@ -68,6 +84,8 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
     version: false,
     demo: None,
     bench: None,
+    screenshots: None,
+    screenshots_without_dir: false,
     rest: Vec::new(),
   };
   let mut args = args.into_iter();
@@ -84,7 +102,9 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
       }
       "--version" => options.version = true,
       "--demo" => options.demo = args.next(),
-      "--bench" | "--bench-frames" | "--bench-json" => take_bench_option(&mut options, &arg, &mut args),
+      "--bench" | "--bench-frames" | "--bench-json" | "--screenshots" => {
+        take_run_option(&mut options, &arg, &mut args);
+      }
       _ => match arg.strip_prefix("--demo=") {
         Some(name) => options.demo = Some(name.to_string()),
         None => options.rest.push(arg),
@@ -94,7 +114,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   options
 }
 
-const ACCELERATORS: [(&str, &[&str]); 15] = [
+pub const ACCELERATORS: [(&str, &[&str]); 15] = [
   ("app.quit", &["<Primary>q"]),
   ("win.new", &["<Primary>n"]),
   ("win.open", &["<Primary>o"]),
@@ -108,8 +128,8 @@ const ACCELERATORS: [(&str, &[&str]); 15] = [
   ("win.redo", &["<Primary><Shift>z"]),
   ("win.parameters", &["<Primary><Alt>r"]),
   ("win.measure", &["<Primary>m"]),
-  ("app.preferences", &["<Primary>comma"]),
   ("app.shortcuts", &["<Primary>question"]),
+  ("app.help", &[crate::manual::ACCELERATOR]),
 ];
 
 /// The application's resources (its icons) are part of the binary; the icon theme looks into them.
@@ -152,11 +172,8 @@ fn add_app_actions(app: &adw::Application) {
     }
   ));
   app.add_action(&shortcuts);
-  let preferences = gio::SimpleAction::new("preferences", None);
-  preferences.set_enabled(false);
   app.add_action(&quit);
   app.add_action(&about);
-  app.add_action(&preferences);
   for (action, keys) in ACCELERATORS {
     app.set_accels_for_action(action, keys);
   }
@@ -170,6 +187,7 @@ struct Launch {
   smoke_launch: bool,
   bench: Option<BenchOptions>,
   demo: Option<String>,
+  screenshots: Option<std::path::PathBuf>,
 }
 
 fn activate(app: &adw::Application, launch: &Launch) {
@@ -177,9 +195,12 @@ fn activate(app: &adw::Application, launch: &Launch) {
     window.present();
     return;
   }
-  let scripted = launch.smoke || launch.bench.is_some();
+  let scripted = launch.smoke || launch.bench.is_some() || launch.screenshots.is_some();
   let store = Rc::new(LayoutStore::open(scripted));
   let shell = window::build(app, store, !scripted);
+  if launch.screenshots.is_some() {
+    screenshots::fix_size(&shell.window);
+  }
   shell.window.present();
   let demo = launch.demo.as_deref().or(launch.bench.as_ref().map(|_| "heavy"));
   if let Some(name) = demo {
@@ -187,9 +208,13 @@ fn activate(app: &adw::Application, launch: &Launch) {
   }
   if let Some(options) = &launch.bench {
     bench::start(app, shell, options.clone());
+  } else if let Some(dir) = &launch.screenshots {
+    screenshots::start(app, shell, dir.clone());
   } else if launch.smoke_launch {
+    // The audit reads the window through weak handles only; `keep_alive` is the normal launch's only strong holder.
+    let probe = smoke_launch::Probe::of(&shell);
     keep_alive(shell);
-    smoke_launch::start(app);
+    smoke_launch::start(app, probe);
   } else if launch.smoke {
     smoke::start(app, shell, launch.smoke_part.as_deref());
   } else {
@@ -206,6 +231,17 @@ fn keep_alive(shell: window::Shell) {
   });
 }
 
+/// The name of the scripted run that was asked for.
+fn scripted_name(options: &Options) -> &'static str {
+  if options.smoke {
+    "smoke"
+  } else if options.screenshots.is_some() {
+    "screenshots"
+  } else {
+    "bench"
+  }
+}
+
 /// Exit code of a smoke run that could not open a display; the integration test treats it as "skipped".
 pub const EXIT_NO_DISPLAY: u8 = 77;
 
@@ -216,12 +252,13 @@ pub fn run() -> ExitCode {
     println!("{} {}", about::APP_NAME.to_lowercase(), about::app_version());
     return ExitCode::SUCCESS;
   }
-  let scripted = options.smoke || options.bench.is_some();
+  if options.screenshots_without_dir {
+    eprintln!("daidalos: --screenshots needs a directory for the images");
+    return ExitCode::from(2);
+  }
+  let scripted = options.smoke || options.bench.is_some() || options.screenshots.is_some();
   if scripted && adw::init().is_err() {
-    println!(
-      "{}: SKIPPED (no display)",
-      if options.smoke { "smoke" } else { "bench" }
-    );
+    println!("{}: SKIPPED (no display)", scripted_name(&options));
     return ExitCode::from(EXIT_NO_DISPLAY);
   }
   // A smoke or bench run must neither forward to a running Daidalos nor be swallowed by one.
@@ -239,6 +276,7 @@ pub fn run() -> ExitCode {
     smoke_launch: options.smoke_launch,
     bench: options.bench,
     demo: options.demo,
+    screenshots: options.screenshots,
   };
   app.connect_activate(move |app| activate(app, &launch));
   let code = app.run_with_args(&options.rest);
@@ -306,6 +344,17 @@ mod tests {
       bench::DEFAULT_FRAMES
     );
     assert!(parse_options(args(&["daidalos"])).bench.is_none());
+  }
+
+  #[test]
+  fn screenshots_takes_a_directory_in_every_run() {
+    let options = parse_options(args(&["daidalos", "--screenshots", "out", "-x"]));
+    assert_eq!(options.screenshots, Some("out".into()));
+    assert_eq!(options.rest, args(&["daidalos", "-x"]));
+    assert!(!options.screenshots_without_dir);
+    let missing = parse_options(args(&["daidalos", "--screenshots"]));
+    assert!(missing.screenshots.is_none() && missing.screenshots_without_dir);
+    assert!(parse_options(args(&["daidalos"])).screenshots.is_none());
   }
 
   #[test]

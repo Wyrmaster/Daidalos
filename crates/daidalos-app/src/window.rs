@@ -2,6 +2,7 @@
 
 use crate::browser::Browser;
 use crate::files::Files;
+use crate::manual::Manual;
 use crate::measure::tool::MeasureTool;
 use crate::parameters::dialog::ParametersDialog;
 use crate::properties::PropertiesPanel;
@@ -109,6 +110,8 @@ pub struct Shell {
   pub files: Option<Rc<Files>>,
   /// Export and import of 3D files.
   pub transfer: Rc<Transfer>,
+  /// The manual window (F1, Help in the main menu).
+  pub manual: Rc<Manual>,
 }
 
 /// How a panel toggle reads and writes its flag in the layout.
@@ -283,6 +286,7 @@ fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>)
 /// Builds the main window (not yet presented).
 /// `real_run` is false for smoke and bench runs: they neither autosave, nor offer recovery, nor touch the recent list.
 pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> Shell {
+  let manual_store = Rc::clone(&store);
   let keeper = LayoutKeeper::new(store);
   let layout = keeper.current();
 
@@ -350,6 +354,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
     Files::install(&window, &session, &toasts, &title, &recent, Some(thumbnail), real_run)
   });
   let transfer = Transfer::install(&window, &session, files.clone(), &viewport.selection(), &toasts);
+  let manual = Manual::install(app, &window, manual_store);
   add_parameters_action(&window, &session);
   add_measure_action(&window, &measure);
   let tools = ToolsUi::install(
@@ -401,5 +406,6 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
     keeper,
     files,
     transfer,
+    manual,
   }
 }

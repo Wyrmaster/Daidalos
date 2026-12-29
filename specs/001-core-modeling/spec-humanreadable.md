@@ -99,8 +99,27 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 - [ ] [AC-10.5](spec.md#ac-10-5) imported data is stored inside the project
 - [ ] [AC-10.6](spec.md#ac-10-6) broken files are rejected, never crash the app
 
+### [FR-11](spec.md#fr-11-user-manual) User manual
+Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, also in the Flatpak and the `.deb`. The same pages are Markdown files in `docs/manual/` and read well on GitHub; there is only one copy of the text. It has a getting-started tutorial (first printable part: sketch, extrude, fillet, export STL), a tool reference, files and export, keyboard shortcuts and troubleshooting. English only. The tutorial is one page of about 15 minutes. The pages have screenshots; the application makes them itself with `daidalos --screenshots <folder>`, drawing its own windows offscreen. It never takes a picture of your desktop or screen, so nothing private can end up in the manual. The pictures are kept in `docs/manual/images/` and are renewed by running that command.
+- [x] [AC-11.1](spec.md#ac-11-1) Help menu entry and F1 open the manual with a table of contents and working links
+- [ ] [AC-11.2](spec.md#ac-11-2) works offline and is installed in the Flatpak and the `.deb`
+- [x] [AC-11.3](spec.md#ac-11-3) the Markdown files under `docs/manual/` are the single source
+- [ ] [AC-11.4](spec.md#ac-11-4) the five pages exist and are linked from an index
+- [x] [AC-11.5](spec.md#ac-11-5) every tool has a manual entry; a test fails when a new tool has none (stub text for now, final text with T-61)
+- [x] [AC-11.6](spec.md#ac-11-6) the shortcut table is generated from, or tested against, the real shortcuts
+- [ ] [AC-11.7](spec.md#ac-11-7) an automated run follows the tutorial and checks the STL it produces
+- [x] [AC-11.8](spec.md#ac-11-8) the viewer shows headings, lists, tables, bold/italic, code and links without a web engine (a small Rust Markdown parser feeds normal GTK widgets); images are shown too
+- [ ] [AC-11.9](spec.md#ac-11-9) a test finds broken links, and CI runs it
+- [x] [AC-11.10](spec.md#ac-11-10) a tool can be found by name within two interactions
+- [x] [AC-11.11](spec.md#ac-11-11) the manual shows the version, author and licence
+- [x] [AC-11.12](spec.md#ac-11-12) `daidalos --screenshots <folder>` renders the app's own widgets offscreen to PNG files at a fixed size and theme
+- [x] [AC-11.13](spec.md#ac-11-13) the desktop or screen is never captured, only the app's own widgets
+- [ ] [AC-11.14](spec.md#ac-11-14) every tool page and every tutorial step has a screenshot with alt text
+- [ ] [AC-11.15](spec.md#ac-11-15) images are in `docs/manual/images/`, at most 150 KB each and 4 MB in total, and are installed with the app
+- [x] [AC-11.16](spec.md#ac-11-16) a test fails when a screenshot is missing, unused or stale
+
 ## Not part of this version
-Assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
+Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
 slicer hand-off, anything online, scripting, Windows/macOS.
 
 Also not handled in v1 (found in testing, accepted):
@@ -112,4 +131,5 @@ Also not handled in v1 (found in testing, accepted):
 Sweep and loft stay, splines are in, licence is MIT, import is in (new FR-10), STL/3MF export is in.
 
 ## Still open
+- Nothing open for the manual: viewer (Rust Markdown parser, no web engine), separate window, one-page tutorial and screenshots are decided.
 - STL/3MF imports are meshes, so they cannot take fillets or shell. Is "reference, measure, combine, re-export" enough for v1?

@@ -1,0 +1,238 @@
+//! The states of the application that the manual shows (T-58), reached through the same drivers as the smoke run
+//! (`smoke_*.rs`) and through the window's own actions.
+
+use super::Scene;
+use crate::forms::dressup;
+use crate::forms::extrude;
+use crate::forms::field::RefValue;
+use crate::forms::profiles::profiles_of;
+use crate::parameters::dialog::ParametersDialog;
+use crate::smoke::{Report, SmokeReport, fresh_demo, sleep};
+use crate::smoke_features::{open, ready};
+use crate::smoke_panels::{bodies, measure_faces, show_measure, wait_for};
+use crate::smoke_tools::press_escape;
+use crate::transfer::export_dialog::ExportDialog;
+use crate::transfer::export_draft::{ExportDraft, ExportRequest};
+use crate::transfer::import_dialog::ImportDialog;
+use crate::transfer::{read_import, write};
+use crate::viewport::pose::StandardView;
+use crate::viewport::selection::SelectionItem;
+use crate::window::Shell;
+use daidalos_io::export::ExportFormat;
+use daidalos_model::document::Document;
+use daidalos_model::expr::Unit;
+use gtk::gio::prelude::ActionGroupExt;
+
+/// A report for the smoke drivers: the scene fails when one of their checks does.
+fn checked(report: &Report) -> Result<(), String> {
+  let failed: Vec<String> = failed_checks(&report.borrow());
+  if failed.is_empty() {
+    Ok(())
+  } else {
+    Err(format!("a step of the driver failed: {}", failed.join("; ")))
+  }
+}
+
+fn failed_checks(report: &SmokeReport) -> Vec<String> {
+  report
+    .render()
+    .lines()
+    .filter_map(|line| line.strip_prefix("FAIL ").map(str::to_string))
+    .collect()
+}
+
+fn reached(done: bool, what: &str) -> Result<(), String> {
+  done.then_some(()).ok_or_else(|| format!("did not reach: {what}"))
+}
+
+/// Loads the bracket demo (a plate and a block, with parameters) and waits until the viewport shows both bodies.
+async fn load_bracket(shell: &Shell) -> bool {
+  let before = shell.session.document();
+  crate::session::drive::load_demo(&shell.session, "bracket");
+  let changed = wait_for(|| !std::sync::Arc::ptr_eq(&before, &shell.session.document())).await;
+  let shown = changed
+    && wait_for(|| {
+      shell.session.model().is_some_and(|model| model.is_complete())
+        && !shell.session.is_rebuilding()
+        && shell.viewport.body_count() == 2
+        && shell.viewport.is_complete()
+    })
+    .await;
+  shell.viewport.show_view_fitted(StandardView::Isometric, false);
+  shown
+}
+
+async fn empty_document(shell: &Shell) -> Result<(), String> {
+  ActionGroupExt::activate_action(&shell.window, "new", None);
+  let empty = wait_for(|| *shell.session.document() == Document::new()).await;
+  reached(empty, "an empty document")
+}
+
+async fn sketch_constraints(shell: &Shell) -> Result<(), String> {
+  let report = Report::default();
+  let step = crate::smoke_constraints::start(shell, &report).await;
+  let step = step.ok_or("the sketch did not start")?;
+  crate::smoke_constraints::draw_and_constrain(shell, &report, step).await;
+  crate::smoke_constraints::more_constraints(shell, &report).await;
+  // The sketch is small in the plane; come closer so that the glyphs and the dimensions can be read.
+  shell.viewport.zoom_by(0.4);
+  shell.viewport.settle_camera();
+  sleep(300).await;
+  checked(&report)
+}
+
+async fn extrude_dialog(shell: &Shell) -> Result<(), String> {
+  reached(fresh_demo(shell, "sketch").await, "the sketch demo")?;
+  let (_, form) = open(shell, "extrude").await.ok_or("the Extrude dialog did not open")?;
+  let profile = profiles_of(&shell.session.document())
+    .into_iter()
+    .next()
+    .ok_or("the demo has no profile")?;
+  form.set_refs(extrude::PROFILE, vec![RefValue::Profile(profile.reference)]);
+  form.set_text(extrude::DISTANCE, "12 mm");
+  shell.viewport.show_view_fitted(StandardView::Isometric, false);
+  reached(ready(&form).await, "the extrude preview")
+}
+
+async fn load_parts(shell: &Shell) -> Result<(), String> {
+  crate::session::drive::load_demo(&shell.session, "parts");
+  let loaded = wait_for(|| {
+    shell.session.document().timeline().len() == 2
+      && shell.session.model().is_some_and(|model| model.is_complete())
+      && shell.viewport.body_count() == 1
+  })
+  .await;
+  shell.viewport.show_view_fitted(StandardView::Isometric, false);
+  sleep(400).await;
+  reached(loaded, "the parts demo")
+}
+
+async fn fillet_dialog(shell: &Shell) -> Result<(), String> {
+  load_parts(shell).await?;
+  let (panel, form) = open(shell, "fillet").await.ok_or("the Fillet dialog did not open")?;
+  let item = crate::smoke_modify::top_item(shell).ok_or("the block has no top face")?;
+  panel.set_select(dressup::EDGES, true);
+  sleep(300).await;
+  shell.viewport.selection().set([item]);
+  reached(
+    wait_for(|| form.values().refs(dressup::EDGES).len() == 4).await,
+    "the four edges of the top face",
+  )?;
+  panel.set_select(dressup::EDGES, false);
+  form.set_text(dressup::SIZE, "1 mm");
+  reached(ready(&form).await, "the fillet preview")
+}
+
+async fn timeline(shell: &Shell) -> Result<(), String> {
+  load_parts(shell).await
+}
+
+async fn parameters_dialog(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  ParametersDialog::present(&shell.session, &shell.window);
+  reached(
+    wait_for(|| ParametersDialog::open().is_some()).await,
+    "the Parameters dialog",
+  )
+}
+
+async fn export_dialog(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let dialog = ExportDialog::new(shell.transfer.export_inputs(), |_| {});
+  dialog.present(&shell.window);
+  reached(wait_for(|| ExportDialog::open().is_some()).await, "the Export dialog")
+}
+
+/// A temporary STL of the document for the import dialog.
+fn temp_stl() -> std::path::PathBuf {
+  std::env::temp_dir().join(format!("daidalos-screenshots-{}.stl", std::process::id()))
+}
+
+async fn import_dialog(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let mut draft = ExportDraft::new(false);
+  draft.format = ExportFormat::StlBinary;
+  let request = ExportRequest {
+    draft,
+    selected: Vec::new(),
+  };
+  let path = temp_stl();
+  let prepared = shell.transfer.prepare(&request).await?;
+  write(prepared, &path).await?;
+  let preview = read_import(&path, Unit::Mm).await;
+  if let Err(error) = std::fs::remove_file(&path) {
+    eprintln!("daidalos: temporary file not removed: {error}");
+  }
+  let dialog = ImportDialog::new(preview?, |_| {});
+  dialog.present(&shell.window);
+  reached(wait_for(|| ImportDialog::open().is_some()).await, "the Import dialog")
+}
+
+async fn measure_card(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let (_, block) = bodies(shell).ok_or("the demo has no two bodies")?;
+  let faces = measure_faces(shell, block).ok_or("the block has no left and right face")?;
+  show_measure(shell, faces, block).await;
+  Ok(())
+}
+
+async fn browser(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let (plate, _) = bodies(shell).ok_or("the demo has no two bodies")?;
+  shell.viewport.selection().set([SelectionItem::Body(plate)]);
+  sleep(400).await;
+  Ok(())
+}
+
+/// Drives the application into the state of `scene`.
+pub async fn enter(shell: &Shell, scene: Scene) -> Result<(), String> {
+  match scene {
+    Scene::EmptyDocument => empty_document(shell).await,
+    Scene::SketchConstraints => sketch_constraints(shell).await,
+    Scene::Extrude => extrude_dialog(shell).await,
+    Scene::Fillet => fillet_dialog(shell).await,
+    Scene::Timeline => timeline(shell).await,
+    other => enter_document_tool(shell, other).await,
+  }
+}
+
+/// The scenes of the dialogs and panels that work on the bracket demo.
+async fn enter_document_tool(shell: &Shell, scene: Scene) -> Result<(), String> {
+  match scene {
+    Scene::Parameters => parameters_dialog(shell).await,
+    Scene::Export => export_dialog(shell).await,
+    Scene::Import => import_dialog(shell).await,
+    Scene::Measure => measure_card(shell).await,
+    _ => browser(shell).await,
+  }
+}
+
+/// Puts the application back into a neutral state after the image of `scene` was taken.
+pub async fn leave(shell: &Shell, scene: Scene) {
+  match scene {
+    Scene::SketchConstraints => crate::smoke_constraints::leave(shell).await,
+    Scene::Extrude | Scene::Fillet => {
+      press_escape(shell);
+      wait_for(|| shell.tools.active_tool().is_none()).await;
+    }
+    Scene::Measure => {
+      shell.measure.set_active(false);
+      shell.viewport.selection().clear();
+    }
+    Scene::Browser => {
+      shell.viewport.selection().clear();
+    }
+    other => close_dialog(other),
+  }
+  sleep(300).await;
+}
+
+/// Closes the dialog of `scene`, if it has one.
+fn close_dialog(scene: Scene) {
+  match scene {
+    Scene::Parameters => ParametersDialog::open().iter().for_each(|dialog| dialog.dismiss()),
+    Scene::Export => ExportDialog::open().iter().for_each(|dialog| dialog.dismiss()),
+    Scene::Import => ImportDialog::open().iter().for_each(|dialog| dialog.dismiss()),
+    _ => {}
+  }
+}

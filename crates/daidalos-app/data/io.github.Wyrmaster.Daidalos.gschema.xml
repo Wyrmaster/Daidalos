@@ -42,5 +42,9 @@
       <default>"normal"</default>
       <summary>Mesh quality preset</summary>
     </key>
+    <key name="manual-page" type="s">
+      <default>"index.md"</default>
+      <summary>Last page of the manual</summary>
+    </key>
   </schema>
 </schemalist>

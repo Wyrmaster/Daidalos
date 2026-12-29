@@ -62,7 +62,7 @@ fn measured(shell: &Shell, label: &str) -> Option<String> {
 }
 
 /// The bodies of the demo: the plate (first) and the block (second).
-fn bodies(shell: &Shell) -> Option<(BodyId, BodyId)> {
+pub(crate) fn bodies(shell: &Shell) -> Option<(BodyId, BodyId)> {
   let ids: Vec<BodyId> = shell.session.document().bodies().iter().map(|body| body.id).collect();
   Some((*ids.first()?, *ids.get(1)?))
 }
@@ -410,20 +410,8 @@ async fn screenshots(shell: &Shell, report: &Report, (plate, block): (BodyId, Bo
   }
 }
 
-async fn measure_shot(shell: &Shell, report: &Report, block: BodyId, name: &str) {
-  let faces = shell.viewport.geometry(block).and_then(|geometry| {
-    Some((
-      face_facing(&geometry, [-1.0, 0.0, 0.0])?,
-      face_facing(&geometry, [1.0, 0.0, 0.0])?,
-    ))
-  });
-  let Some((left, right)) = faces else {
-    report.borrow_mut().check(
-      "smoke: the block has left and right faces for the measure screenshot",
-      false,
-    );
-    return;
-  };
+/// Switches the measure tool on with the two faces of `block` picked and waits for the distance.
+pub(crate) async fn show_measure(shell: &Shell, (left, right): (u32, u32), block: BodyId) {
   shell.measure.set_active(true);
   shell.viewport.selection().set([
     SelectionItem::Face {
@@ -436,6 +424,26 @@ async fn measure_shot(shell: &Shell, report: &Report, block: BodyId, name: &str)
     },
   ]);
   wait_for(|| measured(shell, "Distance").is_some()).await;
+}
+
+/// The left and right faces of the block that the measure card is shown for.
+pub(crate) fn measure_faces(shell: &Shell, block: BodyId) -> Option<(u32, u32)> {
+  let geometry = shell.viewport.geometry(block)?;
+  Some((
+    face_facing(&geometry, [-1.0, 0.0, 0.0])?,
+    face_facing(&geometry, [1.0, 0.0, 0.0])?,
+  ))
+}
+
+async fn measure_shot(shell: &Shell, report: &Report, block: BodyId, name: &str) {
+  let Some(faces) = measure_faces(shell, block) else {
+    report.borrow_mut().check(
+      "smoke: the block has left and right faces for the measure screenshot",
+      false,
+    );
+    return;
+  };
+  show_measure(shell, faces, block).await;
   sleep(400).await;
   screenshot_retry(shell, report, &format!("panels-measure-{name}")).await;
   shell.measure.set_active(false);
@@ -443,7 +451,7 @@ async fn measure_shot(shell: &Shell, report: &Report, block: BodyId, name: &str)
 }
 
 /// Loads the demo into the session when the viewport part did not (no GL), and waits for the model.
-async fn ensure_demo(shell: &Shell) -> bool {
+pub(crate) async fn ensure_demo(shell: &Shell) -> bool {
   if shell.session.document().bodies().is_empty() {
     crate::session::drive::load_demo(&shell.session, "bracket");
   }

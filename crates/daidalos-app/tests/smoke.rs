@@ -11,7 +11,7 @@ const EXIT_NO_DISPLAY: i32 = 77;
 /// The most one part may take (the binary has its own watchdog of 120 s inside).
 const LIMIT: Duration = Duration::from_secs(150);
 /// The parts of the smoke run, in the order `--smoke` runs them (`smoke::Part::ALL`).
-const PARTS: [&str; 12] = [
+const PARTS: [&str; 13] = [
   "window",
   "viewport",
   "panels",
@@ -24,6 +24,7 @@ const PARTS: [&str; 12] = [
   "timeline",
   "files",
   "transfer",
+  "manual",
 ];
 /// The benchmark builds a plate with 133 holes first.
 const BENCH_LIMIT: Duration = Duration::from_secs(120);
@@ -165,8 +166,9 @@ fn smoke_parts_pass_one_after_the_other() {
   }
 }
 
-/// The window as a normal launch leaves it (no smoke driver owns the shell): the Create menu's New Sketch and the Measure
-/// action must work, which they did not when the shell was dropped at the end of `activate()`.
+/// The window as a normal launch leaves it (no smoke driver owns the shell): the launch audit drives every action, button,
+/// menu, dialog and key of the window (the Create menu's New Sketch and the Measure action did nothing when the shell was
+/// dropped at the end of `activate()`) and runs New to Export and Import as one scenario.
 #[test]
 fn launched_window_answers_its_actions() {
   if !has_display() {
@@ -192,10 +194,19 @@ fn launched_window_answers_its_actions() {
     "launch check failed or timed out; failed checks:\n{}\n\nreport:\n{stdout}",
     failures(&stdout)
   );
-  assert!(
-    stdout.contains("ok   launch: the Create menu's New Sketch shows the plane hint"),
-    "{stdout}"
-  );
+  // The audit drove every function through the launched window; it has to have run the whole scenario.
+  for line in [
+    "ok   launch: the shell is alive after activate() returned",
+    "ok   win.tool-sketch: New Sketch asks for a plane",
+    "ok   win.tool-extrude: Extrude OK makes the ring body",
+    "ok   win.save-as: ",
+    "ok   export.step: ",
+    "ok   win.import: ",
+    "ok   app.quit: ",
+  ] {
+    assert!(stdout.contains(line), "missing '{line}' in:\n{stdout}");
+  }
+  assert!(stdout.contains("audit: "), "no audit summary in:\n{stdout}");
 }
 
 /// The benchmark prints its numbers and passes without looking at them: machines differ, so nothing here depends on a
@@ -235,4 +246,53 @@ fn bench_run_reports_numbers() {
     "failed checks:\n{}\n\nreport:\n{stdout}",
     failures(&stdout)
   );
+}
+
+/// `daidalos --screenshots <dir>` (T-58): the application renders its own widgets to one PNG per state, with the names of
+/// the images under `docs/manual/images/`, each within the size budget. The images themselves are not compared with the
+/// committed ones (fonts and the renderer differ between machines); CI never regenerates them.
+#[test]
+fn screenshots_are_rendered_by_the_application_itself() {
+  if !has_display() {
+    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+    return;
+  }
+  let _alone = ONE_WINDOW_AT_A_TIME
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner());
+  let target = std::env::temp_dir().join(format!("daidalos-screenshots-test-{}", std::process::id()));
+  let child = Command::new(env!("CARGO_BIN_EXE_daidalos"))
+    .arg("--screenshots")
+    .arg(&target)
+    .stdout(Stdio::piped())
+    .spawn()
+    .expect("the binary can be started");
+  let (code, stdout) = wait_with_watchdog(child, LIMIT);
+  if code == Some(EXIT_NO_DISPLAY) {
+    eprintln!("skipped: the display could not be opened");
+    return;
+  }
+  assert_eq!(code, Some(0), "the generator failed:\n{}\n{stdout}", failures(&stdout));
+  let names = |dir: &std::path::Path| -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+      .expect("the folder exists")
+      .flatten()
+      .filter_map(|entry| entry.file_name().into_string().ok())
+      .filter(|name| name.ends_with(".png"))
+      .collect();
+    names.sort();
+    names
+  };
+  let committed = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/images");
+  assert_eq!(
+    names(&target),
+    names(&committed),
+    "the generator and docs/manual/images differ"
+  );
+  for name in names(&target) {
+    let bytes = std::fs::read(target.join(&name)).expect("the image can be read");
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "{name} is no PNG file");
+    assert!(bytes.len() <= 150 * 1024, "{name} is {} KB", bytes.len() / 1024);
+  }
+  let _ = std::fs::remove_dir_all(&target);
 }

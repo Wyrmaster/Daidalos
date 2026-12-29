@@ -153,7 +153,7 @@ async fn shots(shell: &Shell, report: &Report, what: &str) {
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 
-async fn start(shell: &Shell, report: &Report) -> Option<StepId> {
+pub(crate) async fn start(shell: &Shell, report: &Report) -> Option<StepId> {
   if !crate::smoke::fresh_demo(shell, "sketch").await {
     report
       .borrow_mut()
@@ -184,7 +184,7 @@ async fn start(shell: &Shell, report: &Report) -> Option<StepId> {
   step.filter(|_| active)
 }
 
-async fn draw_and_constrain(shell: &Shell, report: &Report, step: StepId) {
+pub(crate) async fn draw_and_constrain(shell: &Shell, report: &Report, step: StepId) {
   action(shell, "rectangle");
   click(shell, (-10.0, -6.0));
   click(shell, (10.0, 6.0));
@@ -232,7 +232,7 @@ async fn draw_and_constrain(shell: &Shell, report: &Report, step: StepId) {
   );
 }
 
-async fn more_constraints(shell: &Shell, report: &Report) {
+pub(crate) async fn more_constraints(shell: &Shell, report: &Report) {
   action(shell, "circle");
   click(shell, (-17.0, 0.0));
   type_text(shell, "3");
@@ -418,6 +418,14 @@ async fn conflict(shell: &Shell, report: &Report, step: StepId) {
     "constraints: undoing the conflicting edit clears the status again",
     cleared,
   );
+}
+
+/// Finishes the sketch that is being edited (Escape leaves the tool, Finish commits it).
+pub(crate) async fn leave(shell: &Shell) {
+  key(shell, ToolKey::Escape);
+  action(shell, "finish");
+  wait_for(|| shell.tools.last_end() == Some(("sketch", ToolState::Committed))).await;
+  wait_idle(shell).await;
 }
 
 async fn finish_and_follow(shell: &Shell, report: &Report, step: StepId) {

@@ -11,6 +11,9 @@ use std::path::PathBuf;
 /// GSettings schema id, also the application id.
 pub const SCHEMA_ID: &str = "io.github.Wyrmaster.Daidalos";
 
+/// The manual page shown first (the schema default of `manual-page`).
+pub const DEFAULT_MANUAL_PAGE: &str = "index.md";
+
 pub const MIN_WINDOW_WIDTH: i32 = 360;
 pub const MAX_WINDOW_WIDTH: i32 = 16384;
 pub const MIN_WINDOW_HEIGHT: i32 = 294;
@@ -98,6 +101,8 @@ impl WindowLayout {
 pub struct LayoutStore {
   settings: Option<gio::Settings>,
   memory: RefCell<WindowLayout>,
+  /// The last manual page when there are no settings.
+  manual_page: RefCell<String>,
 }
 
 /// Directories with compiled schemas to try before the system installation: the entries of `GSETTINGS_SCHEMA_DIR`
@@ -145,6 +150,7 @@ impl LayoutStore {
     Self {
       settings: None,
       memory: RefCell::new(WindowLayout::default()),
+      manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
     }
   }
 
@@ -159,6 +165,25 @@ impl LayoutStore {
     Self {
       settings: Some(settings),
       memory: RefCell::new(WindowLayout::default()),
+      manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
+    }
+  }
+
+  /// The manual page the reader was on last (a file name; the manual checks that it exists).
+  pub fn manual_page(&self) -> String {
+    match &self.settings {
+      Some(settings) => settings.string("manual-page").to_string(),
+      None => self.manual_page.borrow().clone(),
+    }
+  }
+
+  /// Remembers the manual page; a write error is ignored like for the layout.
+  pub fn set_manual_page(&self, page: &str) {
+    match &self.settings {
+      Some(settings) => {
+        let _ = settings.set_string("manual-page", page);
+      }
+      None => *self.manual_page.borrow_mut() = page.to_string(),
     }
   }
 
@@ -295,6 +320,15 @@ mod tests {
     let xml = key_xml(name);
     let start = xml.find("<default>").expect("default exists") + "<default>".len();
     &xml[start..start + xml[start..].find("</default>").expect("default is closed")]
+  }
+
+  #[test]
+  fn the_manual_page_is_remembered_and_defaults_to_the_index() {
+    let store = LayoutStore::in_memory();
+    assert_eq!(store.manual_page(), "index.md");
+    store.set_manual_page("shortcuts.md");
+    assert_eq!(store.manual_page(), "shortcuts.md");
+    assert_eq!(default_of("manual-page"), format!("\"{DEFAULT_MANUAL_PAGE}\""));
   }
 
   #[test]

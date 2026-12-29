@@ -56,7 +56,7 @@ fn is_top(normal: [f32; 3]) -> bool {
   normal[2] > 0.99
 }
 
-fn top_item(shell: &Shell) -> Option<SelectionItem> {
+pub(crate) fn top_item(shell: &Shell) -> Option<SelectionItem> {
   let body = block_body(shell)?;
   Some(SelectionItem::Face {
     body,

@@ -49,8 +49,8 @@ fn main_menu() -> gio::Menu {
   general.append(Some("Save _As…"), Some("win.save-as"));
   general.append(Some("_Import…"), Some("win.import"));
   general.append(Some("_Export…"), Some("win.export"));
-  general.append(Some("_Preferences"), Some("app.preferences"));
   general.append(Some("_Keyboard Shortcuts"), Some("app.shortcuts"));
+  general.append(Some("_Help"), Some("app.help"));
   menu.append_section(None, &general);
   let app = gio::Menu::new();
   app.append(Some("_About Daidalos"), Some("app.about"));

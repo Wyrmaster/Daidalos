@@ -34,5 +34,11 @@ glow = "=0.18.0"
 glam = "=0.34.4"
 libloading = "=0.8.9"
 
+# Manual viewer (T-55, FR-11): pure-Rust Markdown parser; no default features (no HTML renderer, no SIMD, no getopts).
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+# Smaller PNG files for the manual's screenshots (T-58): the generator encodes its images itself. Already in Cargo.lock
+# (the zip crate of daidalos-io uses it), same backend, so nothing new is vendored.
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
+
 [lints]
 workspace = true

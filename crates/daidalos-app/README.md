@@ -36,12 +36,15 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `smoke_files.rs` | The files part of the smoke run (T-42): New, Save As to a temporary path, reopen |
 | `smoke_timeline.rs` | The timeline part of the smoke run (T-40, T-41): chips, Parameters dialog, rollback, error chip, menu, double click, reorder, screenshots |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
-| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer): `--smoke-part <name>`, `--smoke` runs all |
+| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer, manual): `--smoke-part <name>`, `--smoke` runs all |
 | `smoke_features.rs` | The feature dialogs part of the smoke run (T-38): Revolve, Sweep, Loft, Combine, Extrude to a plane and the New body to Join switch on the `solids` demo, screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
+| `manual/` | The user manual (FR-11, T-54 to T-57), see Manual below: `data.rs` (pages and images of `docs/manual/` embedded by `build.rs`), pure `blocks.rs` (Markdown to a block tree) and `inline.rs`, `links.rs`, `nav.rs` (history, contents, search, footer text), GTK `view.rs` (page widgets) and `window.rs` (`ManualWindow`), `mod.rs` (`Manual`, `app.help`), `tests.rs` (pages against the application) |
+| `screenshots/` | The generator `daidalos --screenshots <dir>` (T-58, T-59), see Screenshots below: the table `SHOTS`, `scenes.rs` (drivers), `render.rs`, `png.rs`, `guard.rs` (test) |
+| `smoke_manual.rs` | The manual part of the smoke run (T-56): F1, every page drawn with its images, search by name, links, back and forward, reopen at the last page, footer |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
-| `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema |
+| `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema, embeds `docs/manual/` (`manual_data.rs`) |
 
 Layout: the browser (left) and the properties panel (right) are `OverlaySplitView`s around the viewport; the timeline
 is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 700 sp both do
@@ -843,6 +846,8 @@ pull `gdk4`/`gsk4` 0.11.5 and `glib`/`gio`/`pango` 0.22. `glib`, `gio` and `pang
 feature levels of Ubuntu 24.04 (`v2_80`, `v2_80`, `v1_52`), only to lower the levels of the lower layers; the code
 uses them through the `gtk` re-exports.
 
+`pulldown-cmark =0.13.6` (default features off) renders the manual's Markdown (T-55); it brings `bitflags` and `memchr` (already in the lock) and `unicase`. `flate2 =1.1.11` (feature `zlib-rs`, already in the lock through `zip`) encodes the screenshots' PNG files. Both build from `cargo vendor --locked --versioned-dirs` offline (proved in the CI image without network, T-54).
+
 **Baseline (T-50).** The application runs on GTK 4.14 and libadwaita 1.5 and looks right on newer systems:
 
 | System | GTK | libadwaita | GLib | Pango |
@@ -888,7 +893,7 @@ cargo run -p daidalos-app            # normal start
 
 ```
 target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 65 s on the development machine)
-target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
+target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer, manual (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
 DAIDALOS_SCREENSHOT_DIR=/some/dir target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```
@@ -930,10 +935,66 @@ not forward to a running instance; without a display it prints `bench: SKIPPED` 
 were drawn without GL errors (`cargo test` runs it with 30 frames); fps are printed, never asserted. Numbers, the
 procedure to measure by hand with the GTK inspector and what was optimised: `docs/performance.md`.
 
+## Manual (FR-11, `src/manual/`, `docs/manual/`)
+
+The manual is the Markdown pages of `docs/manual/` (`index.md`, `getting-started.md`, `tool-reference.md`,
+`files-and-export.md`, `shortcuts.md`, `troubleshooting.md`) and the images of `docs/manual/images/`. They are the only
+copy of the text: `build.rs` writes `OUT_DIR/manual_data.rs` with an `include_str!`/`include_bytes!` entry per page and
+image and re-runs when the folder changes, so the manual is part of the binary and nothing is read at run time (it opens
+the same from `cargo run`, the `.deb` and the Flatpak). A new page file must also be added to `data::ORDER` (a test checks
+that both lists agree).
+
+- **Renderer (T-55).** `pulldown-cmark =0.13.6` (no default features; it needs `bitflags`, `memchr` and `unicase`, the
+  only new crates, and builds offline from `cargo vendor`) turns a page into events; `blocks.rs` folds them into a block
+  tree (`Block`, `Inline`: headings with GitHub style anchors, paragraphs, lists, tables, code blocks, quotes, bold,
+  italic, inline code, links, images) that is tested without a display; `view.rs` draws it with labels (Pango markup),
+  boxes, a grid and pictures (images with alt text). No web engine. A link to a web address is handed to the system, any
+  other link is followed inside the manual (`links.rs`).
+- **Window (T-56).** `app.help` (F1 and Help in the main menu) shows one `ManualWindow` (its own `adw::Window`, not
+  modal): contents list (pages and their headings) with a search entry that filters by name (type the name, Enter opens
+  the first match), back and forward (Alt+Left/Right), the footer with the version without build number, the author and the
+  MIT licence. Closing the window only hides it (`hide_on_close`), so there is no `closed` signal to wait for and no
+  dialog slot to keep; it is destroyed with the main window. The last page is the GSettings key `manual-page` (checked to
+  exist when it is read).
+- **Tests without a display (`manual/tests.rs`).** Every link and image reference of every page resolves (also an
+  anchor to a heading); the tool index of `tool-reference.md` lists exactly the ids of the tool registry plus the dialogs
+  (`UTILITIES`), so a new tool fails the build until it has an entry; the shortcut tables of `shortcuts.md` equal the
+  registered accelerators (the app's, the view's, the tools' and the keys of the 3D view; a new accelerator needs a title in
+  the test and a row in the page); the images the pages refer to are exactly the images of `screenshots::SHOTS` and exactly
+  the committed files; each image is at most 150 KB, all together at most 4 MB. CI runs them with `cargo test`; CI never
+  regenerates images. The smoke part `manual` draws every page under a display.
+
+## Screenshots for the manual (T-58, T-59, `src/screenshots/`)
+
+```
+xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
+  target/debug/daidalos --screenshots docs/manual/images
+```
+
+`daidalos --screenshots <dir>` opens the window at a fixed size (1280 x 800 content, whatever the window manager or a shadow does; it makes the window ask for that size and not resizable) in the light colour scheme,
+drives the application into each state of the table `SHOTS` (empty document, sketch with constraints, Extrude dialog,
+Fillet dialog, timeline, Parameters dialog, Export dialog, Import dialog, measure card, browser) with the drivers of
+the smoke run (`smoke_constraints`, `smoke_features`, `smoke_modify`, `smoke_panels`, `smoke_transfer`), renders the
+window's widget tree to a PNG file with a deterministic name (`<name>.png`) and exits non-zero when a state cannot be
+reached, the window has not the fixed size or an image is over 150 KB. Run it under Xvfb with the software renderer
+(`LIBGL_ALWAYS_SOFTWARE=1`, as the smoke run does), so that the images do not depend on the machine; then commit the
+changed files. Images are never made by CI.
+
+**HARD RULE: the desktop and the screen are never captured.** The desktop can show private content. The generator renders
+only the application's own widgets offscreen (`WidgetPaintable` and the window's `GskRenderer`, as `files/thumbnail.rs`
+does for the project thumbnail). No screenshot portal, no X root capture (`magick x:root`, `import -window root`), no
+`grim`, `spectacle`, `gnome-screenshot` or any other tool, and no screen recording: not in code, scripts, tests or CI.
+`screenshots/guard.rs` fails the tests when such a name appears in a source, script or CI file. Do not make a manual
+image by hand either; add a state to `SHOTS` and a driver to `scenes.rs`.
+
+Image size: an image is rendered at 75 % (60 % for views with the origin planes and the grid) of its area in the window,
+is encoded by `png.rs` (8-bit RGB, adaptive row filters, best deflate level of `flate2`, which is already in `Cargo.lock`
+for the zip crate; about 25 % smaller than GTK's own PNG writer) and has to stay within the budget.
+
 ## Settings
 
 Schema: `data/io.github.Wyrmaster.Daidalos.gschema.xml` (window size and maximized state, panel visibility and widths,
-mesh preset). `build.rs` compiles it (`--strict`) into `OUT_DIR/schemas`; debug builds bake that path in (untrusted
+mesh preset, last page of the manual). `build.rs` compiles it (`--strict`) into `OUT_DIR/schemas`; debug builds bake that path in (untrusted
 load), release builds do not, so no installation is needed in development. Lookup order: `GSETTINGS_SCHEMA_DIR` (a path
 list), the build directory (debug only), the installed schemas. Unit tests compare the schema XML with the Rust constants. When none has the
 schema (for example `glib-compile-schemas` was missing), the store keeps the layout in memory only and the app still
@@ -966,3 +1027,17 @@ and adjust `header.rs`, `panels.rs` and the CSS there.
 - Window size is saved on close and on panel/maximize changes, not on every resize.
 - Panel widths are stored and applied at start but cannot be resized by the user yet.
 - The app icon is the drafting compass (T-44): `packaging/common/icons/`, compiled into the binary through a symlink in `data/icons/scalable/apps/`; the window itself has no default icon name set, so under `cargo run` only the About dialog shows it.
+
+## Launch audit (`--smoke-launch`) and what it does not cover
+
+`daidalos --smoke-launch` starts the application through the normal `activate()` and `keep_alive` path (the audit holds only weak handles) and drives the real window: its actions, header buttons, menus, palette buttons, dialogs, context-menu actions and key controllers, then one end-to-end scenario (New, sketch, Extrude, Fillet, undo/redo, timeline, browser, Save As, New, Open, export and import, Measure, Parameters). Every check names an observable effect. Set `DAIDALOS_AUDIT_TRACE=1` to print each check as it is recorded. Waits are on conditions; the few short pauses only keep a dialog from being closed before the compositor focused it (that races GTK's Wayland text input).
+
+"functions driven" counts ids the audit recorded, including meta ids (for example `menus`, `accelerators`, `state.*`, `draw.*`, `launch`), so it is larger than the number of GActions. The list of what is not drivable is printed with it.
+
+Not covered by the audit:
+- Real pointer gestures (click-select, hover, orbit, pan, pinch): a gesture needs a GdkEvent for its button; tool pointer events are fed through `ToolsUi::dispatch` instead.
+- Delivery of accelerator key presses: only their parsing, their actions and clashes are checked; the key controllers of the viewport, timeline chips and browser are driven by emitting their signals.
+- Drag and drop (timeline marker and chips, browser rows).
+- Autosave, the recovery question, the recent-projects list and GSettings layout memory: scripted runs switch them off (`real_run = false`).
+- Native choosers (Open, first Save, Save As, Export, Import): the steps after them are driven directly (`Files::open_path`, `write_to`, `Transfer::prepare`/`write`, the Import dialog).
+- The narrow-window layout is checked only when the compositor lets the window shrink (otherwise it is listed as not drivable).

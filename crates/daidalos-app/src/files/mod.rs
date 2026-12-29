@@ -209,6 +209,12 @@ impl Files {
     });
   }
 
+  /// The unsaved-changes question is on screen or has just been answered and not yet released (for the launch audit,
+  /// which waits for it instead of sleeping).
+  pub fn is_asking(&self) -> bool {
+    self.asking.get()
+  }
+
   /// Called by the close request of the window. Returns true when the window may close now; otherwise the question
   /// is shown and the window closes itself after the answer.
   pub fn may_close(self: &Rc<Self>) -> bool {

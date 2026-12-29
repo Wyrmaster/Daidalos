@@ -75,7 +75,48 @@ fn compile_resources() {
   );
 }
 
+/// Writes `OUT_DIR/manual_data.rs`: the Markdown pages and the images of `docs/manual/` as `include_str!` and
+/// `include_bytes!` entries (T-54, AC-11.3), so the manual is part of the binary and nothing is read at run time.
+fn embed_manual() {
+  let root =
+    std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo"))
+      .join("../../docs/manual");
+  println!("cargo:rerun-if-changed={}", root.display());
+  let names = |dir: &std::path::Path, extension: &str| -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+      .into_iter()
+      .flatten()
+      .flatten()
+      .filter_map(|entry| entry.file_name().into_string().ok())
+      .filter(|name| name.ends_with(extension))
+      .collect();
+    names.sort();
+    names
+  };
+  let mut code = String::new();
+  let mut table = |kind: &str, dir: &std::path::Path, extension: &str, include: &str, prefix: &str| {
+    code.push_str(&format!(
+      "pub const {kind}: &[(&str, &{})] = &[\n",
+      if include == "include_str" { "str" } else { "[u8]" }
+    ));
+    for name in names(dir, extension) {
+      let path = dir.canonicalize().expect("manual folder exists").join(&name);
+      code.push_str(&format!(
+        "  (\"{prefix}{name}\", {include}!({:?})),\n",
+        path.display().to_string()
+      ));
+    }
+    code.push_str("];\n");
+  };
+  table("PAGES", &root, ".md", "include_str", "");
+  table("IMAGES", &root.join("images"), ".png", "include_bytes", "images/");
+  let out =
+    std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo")).join("manual_data.rs");
+  std::fs::write(out, code).expect("the manual table can be written");
+}
+
 fn main() {
+  embed_manual();
   compile_resources();
   emit_occt_rpath();
   compile_schemas();

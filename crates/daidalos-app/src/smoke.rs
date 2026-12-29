@@ -5,8 +5,8 @@
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
 use crate::{
-  about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_gl, smoke_modify, smoke_panels,
-  smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, style, window::Shell,
+  about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_gl, smoke_manual, smoke_modify,
+  smoke_panels, smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, style, window::Shell,
 };
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
@@ -44,10 +44,11 @@ pub enum Part {
   Timeline,
   Files,
   Transfer,
+  Manual,
 }
 
 impl Part {
-  pub const ALL: [Self; 12] = [
+  pub const ALL: [Self; 13] = [
     Self::Window,
     Self::Viewport,
     Self::Panels,
@@ -60,10 +61,11 @@ impl Part {
     Self::Timeline,
     Self::Files,
     Self::Transfer,
+    Self::Manual,
   ];
 
   /// The names in the order of `ALL` (and of the variants).
-  const NAMES: [&'static str; 12] = [
+  const NAMES: [&'static str; 13] = [
     "window",
     "viewport",
     "panels",
@@ -76,6 +78,7 @@ impl Part {
     "timeline",
     "files",
     "transfer",
+    "manual",
   ];
 
   pub fn name(self) -> &'static str {
@@ -376,6 +379,7 @@ async fn run_sketch_part(shell: &Rc<Shell>, report: &Report, part: Part) {
     Part::Timeline => smoke_timeline::run(shell, report).await,
     Part::Files => smoke_files::run(shell, report).await,
     Part::Transfer => smoke_transfer::run(shell, report).await,
+    Part::Manual => smoke_manual::run(shell, report).await,
     _ => {}
   }
 }
@@ -397,7 +401,7 @@ async fn sequence(shell: &Rc<Shell>, report: &Report, parts: &[Part]) {
 /// Stops the pointer, keys and scrolling of the real user (or a pointer that rests where the window opens) from reaching
 /// the window: the run feeds its tools with events of its own, and a stray motion event between two of them moves the tool's
 /// pointer somewhere else (the cause of the flaky marker check). Actions and calls are not input events and still work.
-fn block_real_input(window: &adw::ApplicationWindow) {
+pub(crate) fn block_real_input(window: &adw::ApplicationWindow) {
   use gtk::gdk::EventType;
   let legacy = gtk::EventControllerLegacy::new();
   legacy.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -484,7 +488,7 @@ mod tests {
     assert_eq!(Part::parse("nope"), None);
     assert_eq!(parse_parts("window, edit"), Ok(vec![Part::Window, Part::Edit]));
     assert_eq!(parse_parts("edit,nope"), Err("nope"));
-    assert_eq!(Part::ALL.len(), 12);
+    assert_eq!(Part::ALL.len(), 13);
   }
 
   #[test]
