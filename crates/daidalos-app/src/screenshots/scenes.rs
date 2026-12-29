@@ -234,6 +234,16 @@ pub async fn enter(shell: &Shell, scene: Scene) -> Result<(), String> {
     Scene::Extrude => extrude_dialog(shell).await,
     Scene::Fillet => fillet_dialog(shell).await,
     Scene::Timeline => timeline(shell).await,
+    other => enter_other(shell, other).await,
+  }
+}
+
+/// The scenes of the menu, the sketch buttons, the tool dialogs and the panels.
+async fn enter_other(shell: &Shell, scene: Scene) -> Result<(), String> {
+  match scene {
+    Scene::NewSketch => new_sketch(shell).await,
+    Scene::CreateMenu => create_menu(shell).await,
+    other if super::tools::handles(other) => super::tools::enter(shell, other).await,
     other => enter_document_tool(shell, other).await,
   }
 }
@@ -249,24 +259,66 @@ async fn enter_document_tool(shell: &Shell, scene: Scene) -> Result<(), String> 
   }
 }
 
+/// New Sketch from the menu with nothing selected: the buttons that ask for the plane.
+async fn new_sketch(shell: &Shell) -> Result<(), String> {
+  empty_document(shell).await?;
+  shell.viewport.selection().clear();
+  ActionGroupExt::activate_action(&shell.window, "tool-sketch", None);
+  let asking =
+    wait_for(|| shell.tools.active_tool() == Some("sketch") && shell.tools.palette_buttons() == Some(3)).await;
+  sleep(300).await;
+  reached(asking, "the plane buttons of New Sketch")
+}
+
+/// The open Create menu over an empty document.
+async fn create_menu(shell: &Shell) -> Result<(), String> {
+  empty_document(shell).await?;
+  let button = super::render::create_button(shell).ok_or("the header has no Create button")?;
+  button.popup();
+  reached(
+    wait_for(|| {
+      button
+        .popover()
+        .is_some_and(|popover| popover.is_mapped() && popover.width() > 0)
+    })
+    .await,
+    "the open Create menu",
+  )?;
+  sleep(800).await;
+  Ok(())
+}
+
 /// Puts the application back into a neutral state after the image of `scene` was taken.
 pub async fn leave(shell: &Shell, scene: Scene) {
   match scene {
     Scene::SketchConstraints => crate::smoke_constraints::leave(shell).await,
-    Scene::Extrude | Scene::Fillet => {
+    Scene::Extrude | Scene::Fillet | Scene::NewSketch => {
       press_escape(shell);
       wait_for(|| shell.tools.active_tool().is_none()).await;
+    }
+    other => leave_other(shell, other).await,
+  }
+  sleep(300).await;
+}
+
+async fn leave_other(shell: &Shell, scene: Scene) {
+  match scene {
+    Scene::CreateMenu => {
+      super::render::create_button(shell)
+        .iter()
+        .for_each(|button| button.popdown());
+      sleep(400).await;
     }
     Scene::Measure => {
       shell.measure.set_active(false);
       shell.viewport.selection().clear();
     }
-    Scene::Browser => {
+    Scene::Browser | Scene::Properties => {
       shell.viewport.selection().clear();
     }
+    other if super::tools::handles(other) => super::tools::leave(shell).await,
     other => close_dialog(other),
   }
-  sleep(300).await;
 }
 
 /// Closes the dialog of `scene`, if it has one.

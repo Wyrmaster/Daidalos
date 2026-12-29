@@ -173,6 +173,20 @@ async fn check_reopen(shell: &Shell, manual: &Rc<ManualWindow>, report: &Report)
   );
 }
 
+/// A long page scrolls and its last heading can be reached (the page layout reports sizes GTK accepts, see T-60..T-63).
+async fn check_long_page(manual: &Rc<ManualWindow>, report: &Report) {
+  manual.go(Location {
+    page: "tool-reference.md".into(),
+    anchor: Some("import".into()),
+  });
+  let scrolled = wait_for(|| manual.scroll_position() > 0.0).await;
+  let reached = wait_for(|| manual.heading_visible("import")).await;
+  report.borrow_mut().check(
+    "manual: the longest page scrolls and its last heading is reachable",
+    scrolled && reached && manual.scroller_range() > 0.0,
+  );
+}
+
 pub async fn run(shell: &Shell, report: &Report) {
   let Some(manual) = check_open(shell, report) else {
     report
@@ -183,6 +197,7 @@ pub async fn run(shell: &Shell, report: &Report) {
   check_pages(&manual, report);
   check_search_and_links(&manual, report).await;
   check_anchor(&manual, report).await;
+  check_long_page(&manual, report).await;
   check_footer(&manual, report);
   check_reopen(shell, &manual, report).await;
   manual.window.close();

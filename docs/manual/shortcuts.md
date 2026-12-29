@@ -1,5 +1,10 @@
 # Keyboard shortcuts
 
+The same shortcuts are listed inside the application: Main Menu, Keyboard Shortcuts (`Ctrl+?`). The tables on this page are
+checked against the shortcuts the application registers, so they are always up to date. Hover over any button in the header bar
+to see its name and shortcut. The application shortcuts always carry `Ctrl` or `Alt`; plain keys work only while the 3D
+view has the focus, so typing into a field never moves the camera.
+
 ## Application shortcuts
 
 | Action | Shortcut |
@@ -68,6 +73,92 @@ These keys work while the 3D view has the focus.
 | Perspective / Orthographic | Numpad 5 |
 | Measure | M |
 
-## Sketch mode and lists
+## Mouse, touchpad and touch in the 3D view
 
-_To be written (T-63)._
+| Input | Action |
+|---|---|
+| Left or middle drag | Orbit (the turntable keeps Z up and cannot flip over the poles) |
+| `Shift` + left or middle drag, right drag | Pan |
+| `Ctrl` + left or middle drag | Zoom |
+| Mouse wheel | Zoom towards the pointer |
+| Touchpad two-finger scroll | Orbit; with `Shift` pan; with `Ctrl` zoom |
+| Pinch | Zoom towards the fingers |
+| Click on the view cube (face, edge or corner) | Turn to that view |
+| Click | Select the item under the pointer; on empty space: clear the selection |
+| `Ctrl` + click | Toggle the item in the selection |
+| `Shift` + click | Add the item to the selection |
+| Double click, `Ctrl+Shift` + click, `Alt` + click | Select the whole body (some desktops use `Alt` + click to move windows) |
+| `Esc` | Clear the selection |
+| `Ctrl+A` | Select all visible bodies |
+
+A click moves at most 4 pixels; more than that is a drag. The pick filter (View menu, section Select) decides what a click
+picks: Smart (a corner or an edge near the pointer, otherwise the face), Faces, Edges, Vertices, Bodies or Profiles.
+While a tool is active in a sketch the left button belongs to the sketch: the middle and the right button still move the
+camera.
+
+## Sketch mode
+
+These keys work in sketch mode while the 3D view has the focus and no number is being typed.
+
+| Key | Action |
+|---|---|
+| `L` | Line |
+| `R` | Rectangle |
+| `C` | Circle |
+| `A` | 3-Point Arc |
+| `E` | Ellipse |
+| `G` | Polygon |
+| `P` | Point |
+| `S` | Spline |
+| `X` | Switch construction geometry on or off |
+| `D` | Dimension |
+| `T` | Trim |
+| `W` | Extend |
+| `O` | Offset |
+| `I` | Mirror |
+| `F` | Fillet (sketch corner) |
+| `J` | Project |
+| `Shift+C` | Coincident |
+| `Shift+H` | Horizontal |
+| `Shift+V` | Vertical |
+| `Shift+P` | Parallel |
+| `Shift+N` | Perpendicular |
+| `Shift+T` | Tangent |
+| `Shift+E` | Equal |
+| `Shift+O` | Concentric |
+| `Shift+M` | Midpoint |
+| `Shift+S` | Symmetric |
+| `Shift+F` | Fix |
+| `Ctrl+Alt+K` | Show or hide the constraint symbols |
+| `Enter` | Accept what is being drawn or typed; with nothing in progress, finish the sketch |
+| `Esc` | Clear typed text, then go one step back, then leave the tool, then clear the selection, then (a second time) finish the sketch |
+| `Delete` | Delete the selection and what depends on it (one undo step) |
+| `Alt` held | Switch snapping off while the pointer moves |
+| `Tab` | Next field while typing a value |
+| `Backspace` | Edit the typed value |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | Undo and redo every finished piece |
+
+Inside a tool: `+` and `-` change the number of sides of a polygon, `I` switches between inscribed and circumscribed,
+`K` switches a spline between fit points and control points, `C` switches the constraints that Offset, Mirror and the sketch
+Fillet add. Digits, `.`, `-` and `(` start a typed value (length, angle, radius, width, height). A right click or a double
+click ends a line chain or a spline.
+
+## Dialogs, lists and windows
+
+| Where | Key | Action |
+|---|---|---|
+| Feature dialogs | `Enter` | OK (when every field is valid) |
+| Feature dialogs | `Esc` | Cancel |
+| Measure | `M` (3D view) or `Ctrl+M` | Measure on or off |
+| Measure | `Esc` | End measuring |
+| Measure | `Ctrl+C` | Copy the card |
+| Browser | `F2` or `Enter` | Rename the selected row |
+| Browser | `Delete` | Delete the selected row (asks first) |
+| Browser | `Enter` on a group header | Open or close the group |
+| Timeline | `Enter` | Edit the selected step |
+| Timeline | `F2` | Rename the step |
+| Timeline | `Delete` | Delete the step (asks first) |
+| Timeline | `Alt+Left`, `Alt+Right` | Move the step earlier or later |
+| Timeline | Menu key or `Shift+F10` | Open the step menu |
+| Manual | `Alt+Left`, `Alt+Right` | Back and forward |
+| Manual | `F1` | Open the manual |

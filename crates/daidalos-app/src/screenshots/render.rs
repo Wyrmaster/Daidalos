@@ -10,7 +10,7 @@ use gtk::graphene::Rect;
 /// Lets the frame clock draw what the last step changed (the 3D view is a GL area that draws on its own schedule).
 pub async fn settle() {
   crate::toasts::dismiss_all();
-  sleep(600).await;
+  sleep(1500).await;
 }
 
 /// Fixes the window size and the colour scheme (light) so the images do not depend on the user's desktop.
@@ -60,6 +60,7 @@ fn bounds(shell: &Shell, area: Area) -> Result<Rect, String> {
     Area::Workspace => Some(shell.properties.clone().upcast()),
     Area::Browser => Some(shell.browser_panel.widget.clone().upcast()),
     Area::Timeline => Some(shell.timeline.widget.clone().upcast()),
+    Area::Menu => None,
   };
   widget
     .and_then(|widget| widget.compute_bounds(&shell.window))
@@ -68,6 +69,9 @@ fn bounds(shell: &Shell, area: Area) -> Result<Rect, String> {
 
 /// Renders `area` of the window through its renderer, at `scale`.
 fn render(shell: &Shell, area: Area, scale: f64) -> Result<Vec<u8>, String> {
+  if area == Area::Menu {
+    return render_menu(shell, scale);
+  }
   let bounds = bounds(shell, area)?;
   let extent = window_extent(shell);
   let snapshot = gtk::Snapshot::new();
@@ -93,6 +97,51 @@ fn render(shell: &Shell, area: Area, scale: f64) -> Result<Vec<u8>, String> {
     bounds.height() * scale as f32,
   );
   super::png::from_texture(&renderer.render_texture(node, Some(&scaled)))
+}
+
+/// The popover of the Create menu button, if it is open.
+fn create_popover(shell: &Shell) -> Option<gtk::Popover> {
+  create_button(shell).and_then(|button| button.popover())
+}
+
+/// The Create button of the header bar (the first menu button with that tooltip below the window).
+pub fn create_button(shell: &Shell) -> Option<gtk::MenuButton> {
+  let mut found = None;
+  let mut stack = vec![shell.window.clone().upcast::<gtk::Widget>()];
+  while let Some(widget) = stack.pop() {
+    if let Some(button) = widget.downcast_ref::<gtk::MenuButton>()
+      && button.tooltip_text().as_deref() == Some("Create")
+    {
+      found = Some(button.clone());
+      break;
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+      child = next.next_sibling();
+      stack.push(next);
+    }
+  }
+  found
+}
+
+/// Renders the open popover of the Create menu from its own widget tree (a popover is a surface of its own, the window's
+/// paintable does not hold it).
+fn render_menu(shell: &Shell, scale: f64) -> Result<Vec<u8>, String> {
+  let popover = create_popover(shell).ok_or("the Create menu has no popover")?;
+  let (width, height) = (popover.width(), popover.height());
+  let snapshot = gtk::Snapshot::new();
+  snapshot.scale(scale as f32, scale as f32);
+  gtk::WidgetPaintable::new(Some(&popover)).snapshot(&snapshot, f64::from(width), f64::from(height));
+  let node = snapshot
+    .to_node()
+    .ok_or_else(|| format!("nothing to render (the menu is {width}x{height})"))?;
+  let renderer = shell
+    .window
+    .native()
+    .and_then(|native| native.renderer())
+    .ok_or("the window has no renderer")?;
+  let size = Rect::new(0.0, 0.0, width as f32 * scale as f32, height as f32 * scale as f32);
+  super::png::from_texture(&renderer.render_texture(node, Some(&size)))
 }
 
 /// Renders the area of `shot`; the window may not have a frame to show just after a dialog closed, so it tries again a few

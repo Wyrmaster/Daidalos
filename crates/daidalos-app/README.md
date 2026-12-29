@@ -41,7 +41,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
 | `manual/` | The user manual (FR-11, T-54 to T-57), see Manual below: `data.rs` (pages and images of `docs/manual/` embedded by `build.rs`), pure `blocks.rs` (Markdown to a block tree) and `inline.rs`, `links.rs`, `nav.rs` (history, contents, search, footer text), GTK `view.rs` (page widgets) and `window.rs` (`ManualWindow`), `mod.rs` (`Manual`, `app.help`), `tests.rs` (pages against the application) |
-| `screenshots/` | The generator `daidalos --screenshots <dir>` (T-58, T-59), see Screenshots below: the table `SHOTS`, `scenes.rs` (drivers), `render.rs`, `png.rs`, `guard.rs` (test) |
+| `screenshots/` | The generator `daidalos --screenshots <dir>` (T-58, T-59), see Screenshots below: the table `SHOTS`, `scenes.rs` and `tools.rs` (drivers), `render.rs`, `png.rs`, `guard.rs` (test) |
 | `smoke_manual.rs` | The manual part of the smoke run (T-56): F1, every page drawn with its images, search by name, links, back and forward, reopen at the last page, footer |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema, embeds `docs/manual/` (`manual_data.rs`) |
@@ -948,7 +948,7 @@ that both lists agree).
   only new crates, and builds offline from `cargo vendor`) turns a page into events; `blocks.rs` folds them into a block
   tree (`Block`, `Inline`: headings with GitHub style anchors, paragraphs, lists, tables, code blocks, quotes, bold,
   italic, inline code, links, images) that is tested without a display; `view.rs` draws it with labels (Pango markup),
-  boxes, a grid and pictures (images with alt text). No web engine. A link to a web address is handed to the system, any
+  boxes (a table is a column of boxes with equally wide cells: a `GtkGrid` of wrapping labels reported a minimum height far above its natural height, which GTK warns about) and pictures (images with alt text). No web engine. A link to a web address is handed to the system, any
   other link is followed inside the manual (`links.rs`).
 - **Window (T-56).** `app.help` (F1 and Help in the main menu) shows one `ManualWindow` (its own `adw::Window`, not
   modal): contents list (pages and their headings) with a search entry that filters by name (type the name, Enter opens
@@ -973,7 +973,10 @@ xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
 
 `daidalos --screenshots <dir>` opens the window at a fixed size (1280 x 800 content, whatever the window manager or a shadow does; it makes the window ask for that size; the images show a dialog only when it is the window's own visible dialog and the run fails when two images are byte-identical) in the light colour scheme,
 drives the application into each state of the table `SHOTS` (empty document, sketch with constraints, Extrude dialog,
-Fillet dialog, timeline, Parameters dialog, Export dialog, Import dialog, measure card, browser) with the drivers of
+Fillet dialog, timeline, Parameters dialog, Export dialog, Import dialog, measure card, browser, the plane buttons of
+New Sketch, the Create menu, the properties panel and the 14 dialogs of Revolve, Sweep, Loft, Combine, Chamfer, Shell,
+Hole, Draft, Mirror, Pattern, Move / Copy, Scale, Construction Plane and Construction Axis: 27 images, `tools.rs` has
+the tool dialogs, which are opened and filled but never committed) with the drivers of
 the smoke run (`smoke_constraints`, `smoke_features`, `smoke_modify`, `smoke_panels`, `smoke_transfer`), renders the
 window's widget tree to a PNG file with a deterministic name (`<name>.png`) and exits non-zero when a state cannot be
 reached, the window has not the fixed size or an image is over 150 KB. Run it under Xvfb with the software renderer
@@ -986,6 +989,11 @@ does for the project thumbnail). No screenshot portal, no X root capture (`magic
 `grim`, `spectacle`, `gnome-screenshot` or any other tool, and no screen recording: not in code, scripts, tests or CI.
 `screenshots/guard.rs` fails the tests when such a name appears in a source, script or CI file. Do not make a manual
 image by hand either; add a state to `SHOTS` and a driver to `scenes.rs`.
+
+The Create menu is a popover, a surface of its own that the window's paintable does not hold: `render_menu` renders the
+popover's own widget tree (`Area::Menu`). The software renderer is not byte-exact between runs for the 3D view (a few
+pixels differ by one colour level), so regenerate and commit the images in the CI image and do not compare them byte for
+byte. A shot that exceeds the budget on another renderer is made again at 85 % of its scale, up to four times.
 
 Image size: an image is rendered at 75 % (60 % for views with the origin planes and the grid) of its area in the window,
 is encoded by `png.rs` (8-bit RGB, adaptive row filters, best deflate level of `flate2`, which is already in `Cargo.lock`

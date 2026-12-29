@@ -32,7 +32,7 @@ pub(crate) async fn open(shell: &Shell, id: &str) -> Option<Dialog> {
   Some((shell.tools.form_panel()?, shell.tools.form()?))
 }
 
-fn profile(shell: &Shell, sketch: &str) -> RefValue {
+pub(crate) fn profile(shell: &Shell, sketch: &str) -> RefValue {
   let document = shell.session.document();
   let found = profiles_of(&document)
     .into_iter()
@@ -40,7 +40,7 @@ fn profile(shell: &Shell, sketch: &str) -> RefValue {
   RefValue::Profile(found.expect("a profile of the demo sketch").reference)
 }
 
-fn candidate(form: &FormSession, field: &str, kind: RefKind, name: &str) -> RefValue {
+pub(crate) fn candidate(form: &FormSession, field: &str, kind: RefKind, name: &str) -> RefValue {
   let found = form
     .candidates(field, kind)
     .into_iter()
@@ -106,7 +106,7 @@ pub(crate) async fn escape(shell: &Shell) {
   wait_for(|| shell.tools.active_tool().is_none()).await;
 }
 
-fn y_axis() -> RefValue {
+pub(crate) fn y_axis() -> RefValue {
   RefValue::Axis(AxisRef::Origin { axis: OriginAxis::Y })
 }
 
@@ -316,7 +316,7 @@ async fn edit_loft(shell: &Shell, report: &Report) {
   undo(shell).await;
 }
 
-async fn extrude_new(shell: &Shell, sketch: &str, distance: &str) -> bool {
+pub(crate) async fn extrude_new(shell: &Shell, sketch: &str, distance: &str) -> bool {
   let Some((panel, form)) = open(shell, "extrude").await else {
     return false;
   };

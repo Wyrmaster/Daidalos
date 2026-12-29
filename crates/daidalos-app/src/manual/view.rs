@@ -134,26 +134,30 @@ fn list(start: Option<u64>, items: &[Vec<Block>], context: &Context) -> gtk::Wid
   list.upcast()
 }
 
+fn table_cell(inlines: &[Inline], context: &Context) -> gtk::Label {
+  let label = text_label(inlines, context);
+  label.set_valign(gtk::Align::Start);
+  label
+}
+
+/// A table is a column of rows; the cells of a row are equally wide, so the columns line up. A grid of
+/// wrapping labels reports a minimum height far above its natural height to GTK, rows of boxes do not.
 fn table(head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], context: &Context) -> gtk::Widget {
-  let grid = gtk::Grid::builder()
-    .column_spacing(24)
-    .row_spacing(6)
-    .margin_top(8)
-    .margin_bottom(8)
-    .margin_start(12)
-    .margin_end(12)
-    .build();
-  for (column, cell) in head.iter().enumerate() {
-    let label = text_label(&[Inline::Strong(cell.clone())], context);
-    grid.attach(&label, column as i32, 0, 1, 1);
-  }
-  for (row, cells) in rows.iter().enumerate() {
-    for (column, cell) in cells.iter().enumerate() {
-      grid.attach(&text_label(cell, context), column as i32, row as i32 + 1, 1, 1);
+  let table = column(6);
+  table.set_margin_top(8);
+  table.set_margin_bottom(8);
+  table.set_margin_start(12);
+  table.set_margin_end(12);
+  let heads: Vec<Vec<Inline>> = head.iter().map(|cell| vec![Inline::Strong(cell.clone())]).collect();
+  for cells in std::iter::once(&heads).chain(rows.iter()) {
+    let row = gtk::Box::builder().spacing(24).homogeneous(true).build();
+    for cell in cells {
+      row.append(&table_cell(cell, context));
     }
+    table.append(&row);
   }
   let frame = gtk::Box::builder().css_classes(["card"]).build();
-  frame.append(&grid);
+  frame.append(&table);
   frame.upcast()
 }
 

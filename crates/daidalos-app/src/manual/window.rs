@@ -298,6 +298,18 @@ impl ManualWindow {
     adjustment.upper() - adjustment.page_size()
   }
 
+  /// Whether the heading with this anchor is inside the visible part of the page.
+  pub fn heading_visible(&self, anchor: &str) -> bool {
+    let adjustment = self.scroller.vadjustment();
+    let shown = self.shown.borrow();
+    let top = shown
+      .as_ref()
+      .and_then(|page| page.anchors.get(anchor))
+      .and_then(|heading| heading.compute_point(&self.holder, &gtk::graphene::Point::new(0.0, 0.0)))
+      .map(|point| f64::from(point.y()));
+    top.is_some_and(|y| y >= adjustment.value() - 1.0 && y < adjustment.value() + adjustment.page_size())
+  }
+
   /// The vertical scroll position of the page.
   pub fn scroll_position(&self) -> f64 {
     self.scroller.vadjustment().value()

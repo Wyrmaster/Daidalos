@@ -104,8 +104,8 @@ Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, 
 - [x] [AC-11.1](spec.md#ac-11-1) Help menu entry and F1 open the manual with a table of contents and working links
 - [ ] [AC-11.2](spec.md#ac-11-2) works offline and is installed in the Flatpak and the `.deb`
 - [x] [AC-11.3](spec.md#ac-11-3) the Markdown files under `docs/manual/` are the single source
-- [ ] [AC-11.4](spec.md#ac-11-4) the five pages exist and are linked from an index
-- [x] [AC-11.5](spec.md#ac-11-5) every tool has a manual entry; a test fails when a new tool has none (stub text for now, final text with T-61)
+- [x] [AC-11.4](spec.md#ac-11-4) the five pages exist and are linked from an index
+- [x] [AC-11.5](spec.md#ac-11-5) every tool has a manual entry; a test fails when a new tool has none (the entries are real text now)
 - [x] [AC-11.6](spec.md#ac-11-6) the shortcut table is generated from, or tested against, the real shortcuts
 - [ ] [AC-11.7](spec.md#ac-11-7) an automated run follows the tutorial and checks the STL it produces
 - [x] [AC-11.8](spec.md#ac-11-8) the viewer shows headings, lists, tables, bold/italic, code and links without a web engine (a small Rust Markdown parser feeds normal GTK widgets); images are shown too
@@ -114,7 +114,7 @@ Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, 
 - [x] [AC-11.11](spec.md#ac-11-11) the manual shows the version, author and licence
 - [x] [AC-11.12](spec.md#ac-11-12) `daidalos --screenshots <folder>` renders the app's own widgets offscreen to PNG files at a fixed size and theme
 - [x] [AC-11.13](spec.md#ac-11-13) the desktop or screen is never captured, only the app's own widgets
-- [ ] [AC-11.14](spec.md#ac-11-14) every tool page and every tutorial step has a screenshot with alt text
+- [x] [AC-11.14](spec.md#ac-11-14) every tool page and every tutorial step has a screenshot with alt text
 - [ ] [AC-11.15](spec.md#ac-11-15) images are in `docs/manual/images/`, at most 150 KB each and 4 MB in total, and are installed with the app
 - [x] [AC-11.16](spec.md#ac-11-16) a test fails when a screenshot is missing, unused or stale
 

@@ -38,7 +38,7 @@ async fn shots(shell: &Shell, report: &Report, what: &str) {
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 
-fn block_body(shell: &Shell) -> Option<BodyId> {
+pub(crate) fn block_body(shell: &Shell) -> Option<BodyId> {
   shell.session.document().bodies().first().map(|body| body.id)
 }
 
@@ -64,14 +64,14 @@ pub(crate) fn top_item(shell: &Shell) -> Option<SelectionItem> {
   })
 }
 
-fn top_face(shell: &Shell) -> Option<RefValue> {
+pub(crate) fn top_face(shell: &Shell) -> Option<RefValue> {
   match shell.viewport.reference_for(&top_item(shell)?) {
     Ok(crate::viewport::widget::ItemReference::Face(face)) => Some(RefValue::Face(face)),
     _ => None,
   }
 }
 
-fn side_faces(shell: &Shell) -> Vec<RefValue> {
+pub(crate) fn side_faces(shell: &Shell) -> Vec<RefValue> {
   let Some(body) = block_body(shell) else {
     return Vec::new();
   };

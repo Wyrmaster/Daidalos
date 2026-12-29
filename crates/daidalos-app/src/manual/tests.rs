@@ -182,6 +182,42 @@ fn every_tool_of_the_index_has_its_own_heading() {
   }
 }
 
+/// The `###` sections of the tool reference with a flag whether the section shows an image.
+fn tool_sections() -> Vec<(String, bool)> {
+  let mut sections: Vec<(String, bool)> = Vec::new();
+  let mut inside = false;
+  for block in parse(data::page("tool-reference.md").unwrap_or_default()) {
+    match block {
+      Block::Heading { level: 3, content, .. } => {
+        sections.push((super::inline::markup(&content), false));
+        inside = true;
+      }
+      Block::Heading { .. } => inside = false,
+      Block::Figure { .. } if inside => sections
+        .iter_mut()
+        .last()
+        .iter_mut()
+        .for_each(|section| section.1 = true),
+      _ => {}
+    }
+  }
+  sections
+}
+
+/// The `###` headings of the tool reference that have no image before the next heading (AC-11.14).
+fn tool_sections_without_image() -> Vec<String> {
+  tool_sections()
+    .into_iter()
+    .filter(|(_, shown)| !shown)
+    .map(|(name, _)| name)
+    .collect()
+}
+
+#[test]
+fn every_tool_section_of_the_reference_shows_a_screenshot() {
+  assert_eq!(tool_sections_without_image(), Vec::<String>::new());
+}
+
 // --- The shortcut tables against the registered accelerators (AC-11.6) -----------------------------------------------
 
 /// The title the shortcut tables give to an action that is not a tool.

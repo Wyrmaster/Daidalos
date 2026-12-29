@@ -13,6 +13,7 @@ mod guard;
 mod png;
 mod render;
 mod scenes;
+mod tools;
 
 use crate::smoke::{Report, SmokeReport, mark_failed};
 use crate::window::Shell;
@@ -56,6 +57,8 @@ pub enum Area {
   Workspace,
   /// The timeline at the bottom of the window.
   Timeline,
+  /// The open popover of the Create menu (a surface of its own, rendered from its widget tree).
+  Menu,
 }
 
 /// The states the application is driven into.
@@ -71,6 +74,23 @@ pub enum Scene {
   Import,
   Measure,
   Browser,
+  NewSketch,
+  CreateMenu,
+  Properties,
+  Revolve,
+  Sweep,
+  Loft,
+  Combine,
+  Chamfer,
+  Shell,
+  Hole,
+  Draft,
+  Mirror,
+  Pattern,
+  Move,
+  Scale,
+  Plane,
+  Axis,
 }
 
 /// One image: the state, the area and the file name (without `.png`).
@@ -83,7 +103,7 @@ pub struct Shot {
 }
 
 /// All images of the manual, in the order they are made. The names are the file names under `docs/manual/images/`.
-pub const SHOTS: [Shot; 10] = [
+pub const SHOTS: [Shot; 27] = [
   Shot {
     scene: Scene::EmptyDocument,
     area: Area::Window,
@@ -143,6 +163,108 @@ pub const SHOTS: [Shot; 10] = [
     area: Area::Browser,
     scale: NORMAL,
     name: "browser",
+  },
+  Shot {
+    scene: Scene::NewSketch,
+    area: Area::Window,
+    scale: SMALL,
+    name: "new-sketch",
+  },
+  Shot {
+    scene: Scene::CreateMenu,
+    area: Area::Menu,
+    scale: 1.0,
+    name: "create-menu",
+  },
+  Shot {
+    scene: Scene::Properties,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "properties-panel",
+  },
+  Shot {
+    scene: Scene::Revolve,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "revolve-dialog",
+  },
+  Shot {
+    scene: Scene::Sweep,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "sweep-dialog",
+  },
+  Shot {
+    scene: Scene::Loft,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "loft-dialog",
+  },
+  Shot {
+    scene: Scene::Combine,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "combine-dialog",
+  },
+  Shot {
+    scene: Scene::Chamfer,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "chamfer-dialog",
+  },
+  Shot {
+    scene: Scene::Shell,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "shell-dialog",
+  },
+  Shot {
+    scene: Scene::Hole,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "hole-dialog",
+  },
+  Shot {
+    scene: Scene::Draft,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "draft-dialog",
+  },
+  Shot {
+    scene: Scene::Mirror,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "mirror-dialog",
+  },
+  Shot {
+    scene: Scene::Pattern,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "pattern-dialog",
+  },
+  Shot {
+    scene: Scene::Move,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "move-dialog",
+  },
+  Shot {
+    scene: Scene::Scale,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "scale-dialog",
+  },
+  Shot {
+    scene: Scene::Plane,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "plane-dialog",
+  },
+  Shot {
+    scene: Scene::Axis,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "axis-dialog",
   },
 ];
 
@@ -302,6 +424,23 @@ mod tests {
       Import,
       Measure,
       Browser,
+      NewSketch,
+      CreateMenu,
+      Properties,
+      Revolve,
+      Sweep,
+      Loft,
+      Combine,
+      Chamfer,
+      Shell,
+      Hole,
+      Draft,
+      Mirror,
+      Pattern,
+      Move,
+      Scale,
+      Plane,
+      Axis,
     ] {
       assert!(SHOTS.iter().any(|shot| shot.scene == scene), "{scene:?}");
     }
