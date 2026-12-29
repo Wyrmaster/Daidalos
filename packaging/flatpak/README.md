@@ -4,8 +4,8 @@ Builds `dist/daidalos-<version>-x86_64.flatpak` for the app id `io.github.Wyrmas
 
 | File | Purpose |
 |---|---|
-| `io.github.Wyrmaster.Daidalos.yml` | Manifest: GNOME 51 runtime and SDK, `rust-stable` extension, module `opencascade` (7.9.3 from the source archive), module `daidalos` |
-| `build.sh` | Host script: stages the sources, vendors the crates, runs `flatpak-builder`, writes the bundle to `dist/` |
+| `io.github.Wyrmaster.Daidalos.yml` | Manifest: GNOME 51, `rust-stable`, modules `opencascade` and `daidalos` |
+| `build.sh` | Host script: stages sources, vendors crates, runs `flatpak-builder`, writes the bundle to `dist/` |
 | `install.sh` | Runs inside the build: release build, installation of binaries, schema, desktop file, metainfo, icons |
 | `../common/` | Shared data (desktop file, metainfo, icons), also used by the Debian package |
 
@@ -31,7 +31,9 @@ flatpak uninstall --user io.github.Wyrmaster.Daidalos       # add --delete-data 
 
 OpenCascade is built from source: the first build takes 15 to 40 minutes (flatpak-builder caches the module in
 `packaging/flatpak/build/state`, later builds only repeat what changed). Environment: `DAIDALOS_BUILD` (build number,
-default 0), `FLATPAK_BUILDER_ARGS`, `BRANCH` (default `stable`). On a file system where `rofiles-fuse` cannot be mounted (error `Failure spawning rofiles-fuse`) use `FLATPAK_BUILDER_ARGS=--disable-rofiles-fuse`.
+default 0), `FLATPAK_BUILDER_ARGS`, `BRANCH` (default `stable`). Where `rofiles-fuse` cannot be mounted (error
+`Failure spawning rofiles-fuse`) use `FLATPAK_BUILDER_ARGS=--disable-rofiles-fuse`. The bundle records the Flathub
+runtime repository (`--runtime-repo`), so `flatpak install` fetches the GNOME runtime by itself.
 
 ## Offline build and vendored crates
 
@@ -75,13 +77,15 @@ Only `--share=ipc`, `--socket=wayland`, `--socket=fallback-x11` and `--device=dr
 
 ```
 packaging/common/validate.sh                      # desktop file, metainfo, schema
-flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.Wyrmaster.Daidalos.yml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest \
+  packaging/flatpak/io.github.Wyrmaster.Daidalos.yml
 ```
 
 The second command needs `flatpak install flathub org.flatpak.Builder`.
 
 ## CI
 
-`.github/workflows/release.yml` (job `flatpak`) builds the bundle on a version tag in the container image
-`ghcr.io/flathub-infra/flatpak-github-actions:gnome-51` (`--privileged` for bubblewrap) and attaches it to the draft
-release together with the `.deb`.
+`.github/workflows/release.yml` (job `flatpak`) builds the bundle on a version tag on the `ubuntu-24.04` runner
+(`flatpak` and `flatpak-builder` from apt, an AppArmor sysctl for bubblewrap, `--disable-rofiles-fuse`) and attaches it
+to the draft release together with the `.deb`. The image `ghcr.io/flathub-infra/flatpak-github-actions:gnome-51` exists
+but is not used: it is built from the flatpak-builder-lint application and has no cargo or package manager to rely on.

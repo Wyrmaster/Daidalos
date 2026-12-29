@@ -72,16 +72,15 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
 
-  # T-45: the Flatpak bundle, built with flatpak-builder inside the image of the flatpak-github-actions project for
-  # the GNOME 51 runtime (the runtime of packaging/flatpak/io.github.Wyrmaster.Daidalos.yml). The image needs
-  # `--privileged` for the sandbox of flatpak-builder (bubblewrap); the job has read-only repository access and no
-  # secrets. The runtime, SDK and the rust-stable extension are installed from Flathub by flatpak-builder. The first
-  # run (OpenCascade from source) takes long, so the timeout is generous.
+  # T-45: the Flatpak bundle, built with flatpak-builder on the runner itself (Ubuntu 24.04 packages flatpak and
+  # flatpak-builder; cargo and git are on the runner). The image ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+  # exists, but it is built from the flatpak-builder-lint application, has no package manager to rely on and no
+  # cargo, so it is not used. Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor, which bubblewrap needs
+  # for the sandbox of flatpak-builder: the sysctl below lifts that on this throw-away runner. The runtime, SDK and the
+  # rust-stable extension are installed from Flathub by flatpak-builder. Read-only repository access, no secrets. The
+  # first run (OpenCascade from source) takes long, so the timeout is generous.
   flatpak:
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
-      options: --privileged
     permissions:
       contents: read
     timeout-minutes: 180
@@ -98,16 +97,17 @@ jobs:
         with:
           fetch-depth: 0 # the version comes from the git tag
 
-      - name: Tools for packaging/flatpak/build.sh (cargo vendors the crates, git and tar stage the sources)
+      - name: Install flatpak-builder and allow its sandbox
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          dnf install -y cargo git tar
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       - name: Build the Flatpak bundle
         env:
           DAIDALOS_BUILD: ${{ github.run_number }}
-          FLATPAK_BUILDER_ARGS: --install-deps-from=flathub
+          FLATPAK_BUILDER_ARGS: --install-deps-from=flathub --disable-rofiles-fuse
         run: |
           packaging/flatpak/build.sh
           ls -l dist

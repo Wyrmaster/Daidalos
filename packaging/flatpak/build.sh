@@ -76,5 +76,6 @@ mkdir -p "$work/state"
 flatpak-builder --user --force-clean --default-branch="$branch" --state-dir="$work/state" \
   --repo="$work/repo" ${FLATPAK_BUILDER_ARGS:-} "$work/build-dir" "$here/$app_id.yml"
 bundle="$dist/daidalos-$version-x86_64.flatpak"
-flatpak build-bundle "$work/repo" "$bundle" "$app_id" "$branch"
+flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+  "$work/repo" "$bundle" "$app_id" "$branch"
 echo "Built $bundle"

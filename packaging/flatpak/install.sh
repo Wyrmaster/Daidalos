@@ -49,6 +49,7 @@ install -Dm644 $common/icons/hicolor/symbolic/apps/$app_id-symbolic.svg \
 # the git tag and is never hard-coded).
 release_xml="<releases><release version=\"$DAIDALOS_VERSION\" date=\"$RELEASE_DATE\"/></releases>"
 install -d /app/share/metainfo
-sed "s|<!-- The releases list.*-->|$release_xml|" $common/$app_id.metainfo.xml > /app/share/metainfo/$app_id.metainfo.xml
+sed "s|<!-- The releases list.*-->|$release_xml|" $common/$app_id.metainfo.xml \
+  > /app/share/metainfo/$app_id.metainfo.xml
 grep -q "<releases><release version=\"$DAIDALOS_VERSION\"" /app/share/metainfo/$app_id.metainfo.xml \
   || { echo "the release entry was not written into the metainfo" >&2; exit 1; }
