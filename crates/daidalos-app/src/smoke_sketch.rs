@@ -87,7 +87,33 @@ async fn shots(shell: &Shell, report: &Report) {
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 
+/// The Create menu's New Sketch with nothing selected: the plane buttons appear, and a plane button starts the sketch.
+async fn start_from_menu(shell: &Shell, report: &Report) {
+  shell.viewport.selection().set([]);
+  ActionGroupExt::activate_action(&shell.window, "tool-sketch", None);
+  let waiting = wait_for(|| shell.tools.active_tool() == Some("sketch")).await;
+  sleep(100).await;
+  let planes = shell.tools.palette_buttons();
+  report.borrow_mut().check(
+    "sketch: New Sketch from the menu with nothing selected asks for a plane (XY, XZ, YZ buttons and a hint)",
+    waiting
+      && planes == Some(3)
+      && shell.tools.palette_size().is_some()
+      && shell.tools.hint_shown().is_some_and(|hint| hint.contains("plane")),
+  );
+  action(shell, "plane-xz");
+  wait_for(|| shell.tools.sketch_frame().is_some()).await;
+  report.borrow_mut().check(
+    "sketch: a plane button of the menu's New Sketch starts the sketch on that plane",
+    shell.tools.sketch_frame().is_some(),
+  );
+  action(shell, "finish");
+  wait_for(|| shell.tools.active_tool().is_none()).await;
+  wait_idle(shell).await;
+}
+
 async fn start(shell: &Shell, report: &Report) -> bool {
+  start_from_menu(shell, report).await;
   let first = shell.session.document().timeline()[0].id;
   shell.session.set_visible(&RowKey::Step(first), false);
   shell

@@ -394,6 +394,17 @@ impl ToolsUi {
       .map(|palette| palette.buttons().count())
   }
 
+  /// The size of the palette bar when it is on screen (for the smoke run).
+  pub fn palette_size(&self) -> Option<(i32, i32)> {
+    (self.bar.is_mapped() && self.bar.width() > 0).then(|| (self.bar.width(), self.bar.height()))
+  }
+
+  /// The text of the hint line when it is visible (for the smoke run).
+  pub fn hint_shown(&self) -> Option<String> {
+    let host = self.host.try_borrow().ok()?;
+    host.hint.is_visible().then(|| host.hint.text().to_string())
+  }
+
   /// The overlay items now on screen (for the smoke run).
   /// The popover of the `index`th popover button of the palette bar (the smoke run opens it for a screenshot).
   pub fn palette_popover(&self, index: usize) -> Option<gtk::Popover> {

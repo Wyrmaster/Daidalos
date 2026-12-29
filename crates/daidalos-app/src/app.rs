@@ -180,7 +180,18 @@ fn activate(app: &adw::Application, launch: &Launch) {
     bench::start(app, shell, options.clone());
   } else if launch.smoke {
     smoke::start(app, shell, launch.smoke_part.as_deref());
+  } else {
+    keep_alive(shell);
   }
+}
+
+/// Keeps the shell (and with it the tool UI, whose actions only hold weak references) alive until its window is
+/// destroyed; without this every `win.tool-*` action does nothing once `activate` has returned.
+fn keep_alive(shell: window::Shell) {
+  let window = shell.window.clone();
+  window.connect_destroy(move |_| {
+    let _alive = &shell;
+  });
 }
 
 /// Exit code of a smoke run that could not open a display; the integration test treats it as "skipped".
