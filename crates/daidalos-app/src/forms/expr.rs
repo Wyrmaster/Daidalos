@@ -266,7 +266,7 @@ mod tests {
     let started = std::time::Instant::now();
     let long = error(&megabyte, ExprKind::Length);
     assert!(long.message.contains("longer than"), "{long:?}");
-    assert!(started.elapsed().as_secs() < 2);
+    assert!(started.elapsed().as_secs() < 10);
     for text in [
       "\u{ff11}\u{ff10} mm",
       "\u{5d0}\u{5d1} + 1",

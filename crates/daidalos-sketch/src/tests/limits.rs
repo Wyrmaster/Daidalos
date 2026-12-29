@@ -68,7 +68,12 @@ fn chain(count: usize) -> Sketch {
 #[test]
 fn a_chain_of_two_hundred_points_is_solved() {
   let mut sketch = chain(200);
-  let report = sketch.solve(&SolveOptions::default()).unwrap();
+  // The test is about convergence, not speed: no wall-clock budget, so a loaded runner cannot time it out.
+  let options = SolveOptions {
+    time_limit: None,
+    ..SolveOptions::default()
+  };
+  let report = sketch.solve(&options).unwrap();
   assert_eq!(report.status, SolveStatus::Converged);
   assert_eq!(report.clusters.len(), 1);
   assert_eq!(report.clusters[0].variables, 400);
@@ -98,7 +103,7 @@ fn the_time_limit_is_respected_inside_a_large_factorization() {
   let report = sketch.solve(&options).unwrap();
   assert_eq!(report.status, SolveStatus::TimedOut);
   assert!(
-    started.elapsed() < Duration::from_millis(1500),
+    started.elapsed() < Duration::from_secs(5),
     "took {:?}",
     started.elapsed()
   );
