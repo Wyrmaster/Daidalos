@@ -115,3 +115,10 @@ jobs:
           dpkg-deb --info "$deb"
           dpkg-deb --contents "$deb" | grep -E '\./usr/bin/daidalos( |$)'
           dpkg-deb --contents "$deb" | grep -E '\./usr/lib/daidalos/daidalos-stepworker$'
+          # the manual: every page and image of docs/manual is in the package
+          contents="$(dpkg-deb --contents "$deb")"
+          for page in docs/manual/*.md; do
+            printf '%s\n' "$contents" | grep -qE "\./usr/share/doc/daidalos/manual/$(basename "$page")$"
+          done
+          test "$(printf '%s\n' "$contents" | grep -cE '\./usr/share/doc/daidalos/manual/images/.*\.png$')" \
+            -eq "$(ls docs/manual/images/*.png | wc -l)"

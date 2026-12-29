@@ -14,7 +14,7 @@ forbidden='(-dev$|occt|opencascade|qt6|qt5|cgns|draw|tcl|tk8|vtk|x11-apps)'
 whitelist=' systemd-dev '
 
 apt-get update -qq >/dev/null 2>&1 || { result apt-update "FAIL"; exit 1; }
-cp /pkg/daidalos_*.deb /tmp/daidalos.deb && chmod 644 /tmp/daidalos.deb
+cp /pkg/daidalos.deb /tmp/daidalos.deb && chmod 644 /tmp/daidalos.deb
 dpkg-query -W -f '${Package}\n' | sort > /tmp/before
 apt-get install -y --no-install-recommends /tmp/daidalos.deb > /tmp/install.log 2>&1
 code=$?
@@ -49,22 +49,40 @@ else
 fi
 [ -f /usr/share/applications/io.github.Wyrmaster.Daidalos.desktop ] && result desktop-file PASS || result desktop-file FAIL
 
+# The manual (T-64): every page of the package is installed, with its images, and the installed pages are the ones
+# the application embeds (docs/manual of the repository is mounted at /pkg-manual by test-install.sh).
+docdir=/usr/share/doc/daidalos/manual
+missing=""
+for file in /pkg-manual/*.md; do page=$(basename "$file"); [ -s "$docdir/$page" ] || missing="$missing $page"; done
+count=$(ls "$docdir"/images/*.png 2>/dev/null | wc -l)
+expected=$(ls /pkg-manual/images/*.png | wc -l)
+[ -z "$missing" ] && [ "$count" -eq "$expected" ] && [ "$count" -gt 0 ] \
+  && result manual-files "PASS ($count images)" || result manual-files "FAIL (missing:$missing; images $count of $expected)"
+diff -rq /pkg-manual "$docdir" >/dev/null \
+  && result manual-same-as-source PASS || result manual-same-as-source FAIL
+
 # Test harness packages (not dependencies of the package): virtual X server, software GL, session bus, schema tool.
 apt-get install -y -qq --no-install-recommends xvfb xauth libgl1-mesa-dri libegl1 libgles2 dbus-x11 adwaita-icon-theme \
   fonts-dejavu-core librsvg2-common shared-mime-info libglib2.0-bin >/dev/null 2>&1 || result harness-install FAIL
 gsettings list-schemas | grep -qx io.github.Wyrmaster.Daidalos && result schema-after-harness PASS || result schema-after-harness FAIL
 # The installed schema must be what the app finds: no GSETTINGS_SCHEMA_DIR, release build.
+parts="window viewport panels tools features sketch constraints edit manual"
+expected_parts=$(echo $parts | wc -w)
 out=$(LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
-  sh -c 'rc=0; for part in window viewport panels tools features sketch constraints edit; do timeout 300 daidalos --smoke-part $part || rc=1; done; echo exit code $rc' 2>&1)
+  sh -c "rc=0; for part in $parts; do timeout 300 daidalos --smoke-part \$part || rc=1; done; echo exit code \$rc" 2>&1)
 echo "$out" | tail -n 8
-[ "$(echo "$out" | grep -c 'smoke: PASSED')" = 8 ] && echo "$out" | grep -q 'exit code 0' && result smoke PASS || result smoke FAIL
+[ "$(echo "$out" | grep -c 'smoke: PASSED')" = "$expected_parts" ] && echo "$out" | grep -q 'exit code 0' && result smoke PASS || result smoke FAIL
+# The smoke part `manual` opens the manual window via the Help action (which has F1 as its accelerator; the part does
+# not press the key) and draws every page with its images. It tests the copy embedded in the binary; that the installed
+# files are the right ones is proven by the diff check above.
 
 apt-get remove --purge -y daidalos >/dev/null 2>&1 && apt-get autoremove -y --purge >/dev/null 2>&1 \
   && result remove PASS || result remove FAIL
 left=""
 for path in /usr/lib/daidalos /usr/bin/daidalos /usr/share/applications/io.github.Wyrmaster.Daidalos.desktop \
   /usr/share/glib-2.0/schemas/io.github.Wyrmaster.Daidalos.gschema.xml \
-  /usr/share/icons/hicolor/scalable/apps/io.github.Wyrmaster.Daidalos.svg /usr/share/doc/daidalos; do
+  /usr/share/icons/hicolor/scalable/apps/io.github.Wyrmaster.Daidalos.svg /usr/share/doc/daidalos \
+  /usr/share/doc/daidalos/manual; do
   [ -e "$path" ] || [ -L "$path" ] && left="$left $path"
 done
 [ -z "$left" ] && result files-removed PASS || result files-removed "FAIL:$left"

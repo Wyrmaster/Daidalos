@@ -36,13 +36,14 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `smoke_files.rs` | The files part of the smoke run (T-42): New, Save As to a temporary path, reopen |
 | `smoke_timeline.rs` | The timeline part of the smoke run (T-40, T-41): chips, Parameters dialog, rollback, error chip, menu, double click, reorder, screenshots |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
-| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer, manual): `--smoke-part <name>`, `--smoke` runs all |
+| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer, manual, tutorial): `--smoke-part <name>`, `--smoke` runs all |
 | `smoke_features.rs` | The feature dialogs part of the smoke run (T-38): Revolve, Sweep, Loft, Combine, Extrude to a plane and the New body to Join switch on the `solids` demo, screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
 | `manual/` | The user manual (FR-11, T-54 to T-57), see Manual below: `data.rs` (pages and images of `docs/manual/` embedded by `build.rs`), pure `blocks.rs` (Markdown to a block tree) and `inline.rs`, `links.rs`, `nav.rs` (history, contents, search, footer text), GTK `view.rs` (page widgets) and `window.rs` (`ManualWindow`), `mod.rs` (`Manual`, `app.help`), `tests.rs` (pages against the application) |
 | `screenshots/` | The generator `daidalos --screenshots <dir>` (T-58, T-59), see Screenshots below: the table `SHOTS`, `scenes.rs` and `tools.rs` (drivers), `render.rs`, `png.rs`, `guard.rs` (test) |
 | `smoke_manual.rs` | The manual part of the smoke run (T-56): F1, every page drawn with its images, search by name, links, back and forward, reopen at the last page, footer |
+| `smoke_tutorial.rs` | The tutorial part (T-66): the getting-started steps through the window, the exported STL read back (closed, 40 x 20 x 5 mm); its test twin without a window is `forms/tests_tutorial.rs` |
 | `viewport/` | The 3D viewport, see below (T-29, T-30) |
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema, embeds `docs/manual/` (`manual_data.rs`) |
 
@@ -894,7 +895,7 @@ cargo run -p daidalos-app            # normal start
 
 ```
 target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 65 s on the development machine)
-target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer, manual (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
+target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer, manual, tutorial (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
 DAIDALOS_SCREENSHOT_DIR=/some/dir target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```

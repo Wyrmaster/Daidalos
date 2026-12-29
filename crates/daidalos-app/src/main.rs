@@ -34,6 +34,7 @@ mod smoke_sketch;
 mod smoke_timeline;
 mod smoke_tools;
 mod smoke_transfer;
+mod smoke_tutorial;
 mod style;
 mod timeline;
 mod toasts;

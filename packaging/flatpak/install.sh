@@ -45,6 +45,13 @@ install -Dm644 $common/icons/hicolor/scalable/apps/$app_id.svg /app/share/icons/
 install -Dm644 $common/icons/hicolor/symbolic/apps/$app_id-symbolic.svg \
   /app/share/icons/hicolor/symbolic/apps/$app_id-symbolic.svg
 
+# The manual (T-64): the Markdown pages and the images, the same files the application embeds (the viewer reads its
+# embedded copy; these are for reading outside it).
+manual=/app/share/doc/$app_id/manual
+install -d $manual/images
+install -m644 docs/manual/*.md $manual/
+install -m644 docs/manual/images/*.png $manual/images/
+
 # The metainfo gets its release entry from the version (the file in the repository has none: the version comes from
 # the git tag and is never hard-coded).
 release_xml="<releases><release version=\"$DAIDALOS_VERSION\" date=\"$RELEASE_DATE\"/></releases>"

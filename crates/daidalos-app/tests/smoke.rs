@@ -12,7 +12,7 @@ const EXIT_NO_DISPLAY: i32 = 77;
 /// The most one part may take (the binary has its own watchdog of 120 s inside).
 const LIMIT: Duration = Duration::from_secs(150);
 /// The parts of the smoke run, in the order `--smoke` runs them (`smoke::Part::ALL`).
-const PARTS: [&str; 13] = [
+const PARTS: [&str; 14] = [
   "window",
   "viewport",
   "panels",
@@ -26,6 +26,7 @@ const PARTS: [&str; 13] = [
   "files",
   "transfer",
   "manual",
+  "tutorial",
 ];
 /// The most the launch audit may take: it drives about 180 functions through one window (about 60 s on a laptop, about
 /// 150 s on a 2-vCPU runner with software GL); the binary has its own watchdog of 360 s inside.

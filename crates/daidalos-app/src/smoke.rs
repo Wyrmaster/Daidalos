@@ -6,7 +6,7 @@
 
 use crate::{
   about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_gl, smoke_manual, smoke_modify,
-  smoke_panels, smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, style, window::Shell,
+  smoke_panels, smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, smoke_tutorial, style, window::Shell,
 };
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
@@ -45,10 +45,11 @@ pub enum Part {
   Files,
   Transfer,
   Manual,
+  Tutorial,
 }
 
 impl Part {
-  pub const ALL: [Self; 13] = [
+  pub const ALL: [Self; 14] = [
     Self::Window,
     Self::Viewport,
     Self::Panels,
@@ -62,10 +63,11 @@ impl Part {
     Self::Files,
     Self::Transfer,
     Self::Manual,
+    Self::Tutorial,
   ];
 
   /// The names in the order of `ALL` (and of the variants).
-  const NAMES: [&'static str; 13] = [
+  const NAMES: [&'static str; 14] = [
     "window",
     "viewport",
     "panels",
@@ -79,6 +81,7 @@ impl Part {
     "files",
     "transfer",
     "manual",
+    "tutorial",
   ];
 
   pub fn name(self) -> &'static str {
@@ -377,9 +380,17 @@ async fn run_sketch_part(shell: &Rc<Shell>, report: &Report, part: Part) {
     Part::Edit => smoke_edit::run(shell, report).await,
     Part::Modify => smoke_modify::run(shell, report).await,
     Part::Timeline => smoke_timeline::run(shell, report).await,
+    other => run_file_part(shell, report, other).await,
+  }
+}
+
+/// The parts about files, export and the manual.
+async fn run_file_part(shell: &Rc<Shell>, report: &Report, part: Part) {
+  match part {
     Part::Files => smoke_files::run(shell, report).await,
     Part::Transfer => smoke_transfer::run(shell, report).await,
     Part::Manual => smoke_manual::run(shell, report).await,
+    Part::Tutorial => smoke_tutorial::run(shell, report).await,
     _ => {}
   }
 }
@@ -488,7 +499,7 @@ mod tests {
     assert_eq!(Part::parse("nope"), None);
     assert_eq!(parse_parts("window, edit"), Ok(vec![Part::Window, Part::Edit]));
     assert_eq!(parse_parts("edit,nope"), Err("nope"));
-    assert_eq!(Part::ALL.len(), 13);
+    assert_eq!(Part::ALL.len(), 14);
   }
 
   #[test]

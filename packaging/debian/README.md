@@ -8,7 +8,7 @@ Builds and tests `daidalos_<version>_amd64.deb` for Debian 13 (trixie) and Ubunt
 | `build-deb.sh` | Host script: builds the image if missing, derives the version, runs `container-build.sh` in the image |
 | `container-build.sh` | Runs in the image: release build, package tree, `Depends` with `dpkg-shlibdeps`, `dpkg-deb`, lintian |
 | `test-install.sh` | Host script: runs `container-test.sh` in fresh `debian:trixie` and `ubuntu:24.04` containers |
-| `container-test.sh` | Runs in the test container: install, checks, smoke test, purge |
+| `container-test.sh` | Runs in the test container: install, checks, manual files (T-64), smoke test (its `manual` part opens the embedded manual via the Help action, which has F1 as its accelerator), purge |
 | `../common/` | Shared data (desktop file, metainfo, icons), also used by the Flatpak (T-45) |
 | `smoke-baseline.sh` | Smoke test of a development build on the baseline distributions (T-50) |
 
@@ -47,6 +47,8 @@ number only appears in the package version, AC-9.3).
 /usr/share/icons/hicolor/scalable/apps/io.github.Wyrmaster.Daidalos.svg            drafting compass (option 5)
 /usr/share/icons/hicolor/symbolic/apps/io.github.Wyrmaster.Daidalos-symbolic.svg
 /usr/share/doc/daidalos/{copyright,changelog.gz}
+/usr/share/doc/daidalos/manual/*.md        the manual pages (T-64), the same files as docs/manual/
+/usr/share/doc/daidalos/manual/images/*.png  their images
 ```
 
 OpenCascade is private: nothing in `/usr/lib` is replaced, and no OCCT, DRAW, Qt or CGNS package is needed.

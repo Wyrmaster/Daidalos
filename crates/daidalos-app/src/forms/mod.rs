@@ -48,3 +48,5 @@ mod tests_features;
 mod tests_modify;
 #[cfg(test)]
 mod tests_transform;
+#[cfg(test)]
+mod tests_tutorial;

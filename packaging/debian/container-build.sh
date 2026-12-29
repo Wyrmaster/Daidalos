@@ -95,6 +95,11 @@ chmod 0644 "$root/usr/share/doc/daidalos/copyright"
   echo " -- $MAINTAINER  $(date -R -u -d "@$SOURCE_DATE_EPOCH")"
 } | gzip -9n > "$root/usr/share/doc/daidalos/changelog.gz"
 chmod 0644 "$root/usr/share/doc/daidalos/changelog.gz"
+# The manual (T-64): the Markdown pages and the images, the same files the application embeds. The viewer inside the
+# application reads its own embedded copy, so these are for reading outside it (a file manager, a browser).
+mkdir -p "$root/usr/share/doc/daidalos/manual/images"
+cp docs/manual/*.md "$root/usr/share/doc/daidalos/manual/"
+cp docs/manual/images/*.png "$root/usr/share/doc/daidalos/manual/images/"
 
 # Depends: computed from the final binaries and the private library directory, then reviewed (see README).
 shl=/tmp/shlibs

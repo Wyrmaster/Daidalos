@@ -26,6 +26,7 @@ packaging/flatpak/build.sh                                  # writes dist/daidal
 flatpak install --user dist/daidalos-*.flatpak
 flatpak run io.github.Wyrmaster.Daidalos
 flatpak run io.github.Wyrmaster.Daidalos --smoke            # self test (needs a display)
+packaging/flatpak/check-install.sh                          # manual files installed, manual smoke part (needs a display)
 flatpak uninstall --user io.github.Wyrmaster.Daidalos       # add --delete-data to remove ~/.var/app/<id>
 ```
 
@@ -61,6 +62,14 @@ has none). Without any tag the version is `0.0.0`.
 /app/share/glib-2.0/schemas/         GSettings schema, compiled at build time
 /app/share/{applications,metainfo,icons}/...
 ```
+
+## The manual (T-64)
+
+The Markdown pages and images of `docs/manual/` are installed in `/app/share/doc/io.github.Wyrmaster.Daidalos/manual/`
+(`install.sh`). The application shows its own embedded copy (F1, or Help in the main menu); `check-install.sh` checks that the installed files
+equal the repository's and that the smoke part `manual` (it opens the embedded manual via the Help action, which has F1 as its accelerator, and
+draws every page with its images) passes in the installed application. The installed files themselves are proven by the
+comparison, the smoke part tests the embedded copy.
 
 ## Permissions
 

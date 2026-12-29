@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 59 / 67
+Status: In progress. Progress: 60 / 67
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -100,7 +100,7 @@ Status: In progress. Progress: 59 / 67
 - [ ] [T-49](tasks.md#t-49) Final check of everything
   - Note: from T-42, the file chooser, the close prompt and crash recovery after a real kill still need a manual check.
 
-## Step 10: User manual  (10 / 14)
+## Step 10: User manual  (11 / 14)
 
 - [x] [T-54](tasks.md#t-54) Set up the manual folder, add the Markdown parser crate (checked to build offline) and build the pages into the program
 - [x] [T-55](tasks.md#t-55) Show Markdown as GTK widgets (headings, lists, tables, code, links, images) without a web engine
@@ -113,7 +113,8 @@ Status: In progress. Progress: 59 / 67
 - [x] [T-62](tasks.md#t-62) Write Files and export
 - [x] [T-63](tasks.md#t-63) Write Keyboard shortcuts and Troubleshooting
 - [ ] [T-64](tasks.md#t-64) Install the manual in the .deb and the Flatpak and check F1 there
+  - Note: written (packaging scripts, install tests, CI check), not yet run on an installed build, so not ticked.
 - [ ] [T-65](tasks.md#t-65) CI checks for links and images
-- [ ] [T-66](tasks.md#t-66) Smoke run that follows the tutorial and checks the STL
+- [x] [T-66](tasks.md#t-66) Smoke run that follows the tutorial and checks the STL
 - [ ] [T-67](tasks.md#t-67) Review for accuracy against the code, tester pass, acceptance of the manual
   - Note: the pages are written from the real behaviour of the app and checked by the Reviewer against the code; screenshots are never taken from your desktop.
