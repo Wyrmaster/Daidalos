@@ -1,0 +1,72 @@
+# T-46: builds and checks every push and pull request (AC-9.4, AC-9.5). No secrets are used.
+#
+# The build needs OpenCascade 7.9, which no runner image has. The checks therefore run inside the project's build image
+# (packaging/debian/Containerfile.build: Ubuntu 24.04, private OpenCascade 7.9.3, GTK 4.14, libadwaita 1.5, Xvfb, Rust).
+# The OpenCascade layer takes 15 to 40 minutes once; the layer cache of the Actions cache brings it back in seconds.
+#
+# Security: pull request code runs in a container with a read-only token and no secrets (none exist), as a normal user.
+#
+# Action versions are major tags. TODO: pin them by full commit SHA once the SHAs can be looked up and verified.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_IMAGE: daidalos-ci:occt79
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version comes from the git tags
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/debian
+          file: packaging/debian/Containerfile.build
+          target: ci # the build image plus jq and rust-code-analysis-cli
+          load: true
+          tags: ${{ env.BUILD_IMAGE }}
+          cache-from: type=gha,scope=build-image
+          cache-to: type=gha,scope=build-image,mode=max
+
+      - name: Cache cargo (registry, git, tools; not the target directory)
+        uses: actions/cache@v4
+        with:
+          path: ~/ci-cache/cargo
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'packaging/debian/Containerfile.build') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Format, Clippy, tests, complexity, smoke test
+        run: |
+          mkdir -p ~/ci-cache/cargo ~/ci-cache/target
+          docker run --rm \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD":/src -w /src \
+            -v ~/ci-cache/cargo:/cargo-home -e CARGO_HOME=/cargo-home \
+            -v ~/ci-cache/target:/target -e CARGO_TARGET_DIR=/target \
+            -e DAIDALOS_BUILD_NUMBER="${{ github.run_number }}" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            "$BUILD_IMAGE" sh packaging/ci/check.sh
+
+      - name: Validate the packaging data
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends desktop-file-utils appstream libglib2.0-bin >/dev/null
+          packaging/common/validate.sh

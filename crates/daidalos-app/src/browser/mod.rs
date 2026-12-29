@@ -164,7 +164,7 @@ impl Browser {
   /// changed, a new list otherwise.
   fn session_changed(&self, session: &Session, change: Change) {
     match change {
-      Change::Rebuild => {}
+      Change::Rebuild | Change::Saved => {}
       Change::View => {
         let view = session.view();
         let same_rows = self.last_view.borrow().same_rows(&view);

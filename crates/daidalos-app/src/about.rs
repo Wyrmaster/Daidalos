@@ -1,7 +1,8 @@
 //! About dialog.
 
-/// Placeholder until the compass icon from `packaging/icon-options/` is installed (T-44).
-pub const ICON_NAME: &str = "applications-engineering";
+/// The application icon (drafting compass, option 5): installed in the icon theme by the packages and compiled into the
+/// binary (`data/icons/scalable/apps`), so it is also found with `cargo run`.
+pub const ICON_NAME: &str = "io.github.Wyrmaster.Daidalos";
 pub const APP_NAME: &str = "Daidalos";
 pub const AUTHOR: &str = "Stefan Pichler";
 pub const WEBSITE: &str = "https://github.com/Wyrmaster/Daidalos";

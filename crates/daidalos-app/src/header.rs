@@ -46,6 +46,9 @@ fn panel_toggle(app: &adw::Application, icon: &str, title: &str, action: &str) -
 fn main_menu() -> gio::Menu {
   let menu = gio::Menu::new();
   let general = gio::Menu::new();
+  general.append(Some("Save _As…"), Some("win.save-as"));
+  general.append(Some("_Import…"), Some("win.import"));
+  general.append(Some("_Export…"), Some("win.export"));
   general.append(Some("_Preferences"), Some("app.preferences"));
   general.append(Some("_Keyboard Shortcuts"), Some("app.shortcuts"));
   menu.append_section(None, &general);
@@ -65,6 +68,15 @@ fn view_menu_button() -> gtk::MenuButton {
   button
 }
 
+fn recent_button(recent: &gio::Menu) -> gtk::MenuButton {
+  let button = gtk::MenuButton::new();
+  button.set_icon_name("document-open-recent-symbolic");
+  button.set_tooltip_text(Some("Recent Projects"));
+  button.update_property(&[gtk::accessible::Property::Label("Recent Projects")]);
+  button.set_menu_model(Some(recent));
+  button
+}
+
 fn create_menu_button(menu: &gio::Menu) -> gtk::MenuButton {
   let button = gtk::MenuButton::new();
   button.set_icon_name("list-add-symbolic");
@@ -75,7 +87,7 @@ fn create_menu_button(menu: &gio::Menu) -> gtk::MenuButton {
 }
 
 /// Builds the header bar. Buttons only reference actions (`win.*`, `app.*`), the window defines them.
-pub fn build(app: &adw::Application, create: &gio::Menu) -> adw::HeaderBar {
+pub fn build(app: &adw::Application, create: &gio::Menu, recent: &gio::Menu) -> adw::HeaderBar {
   let header = adw::HeaderBar::new();
   header.set_title_widget(Some(&adw::WindowTitle::new(crate::about::APP_NAME, "")));
 
@@ -87,6 +99,7 @@ pub fn build(app: &adw::Application, create: &gio::Menu) -> adw::HeaderBar {
   ));
   header.pack_start(&icon_button(app, "document-new-symbolic", "New", "win.new"));
   header.pack_start(&icon_button(app, "document-open-symbolic", "Open", "win.open"));
+  header.pack_start(&recent_button(recent));
   header.pack_start(&icon_button(app, "document-save-symbolic", "Save", "win.save"));
   header.pack_start(&icon_button(app, "edit-undo-symbolic", "Undo", "win.undo"));
   header.pack_start(&icon_button(app, "edit-redo-symbolic", "Redo", "win.redo"));

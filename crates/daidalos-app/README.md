@@ -9,7 +9,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `main.rs` | Module list and `main`, nothing else |
 | `app.rs` | `adw::Application` (id `io.github.Wyrmaster.Daidalos`), command line (`parse_options`: `--smoke`, `--demo <name>`), `app.quit/about/preferences`, accelerators |
 | `window.rs` | Main window: `adw::ToolbarView`, two nested `adw::OverlaySplitView`, breakpoints, `win.*` actions (incl. undo/redo, `win.measure`), `LayoutKeeper` (debounced layout saving); builds the `Session` and wires browser, properties panel, measure tool and viewport to it |
-| `header.rs` | Header bar: panel toggles, New/Open/Save (disabled placeholders until T-42), Undo/Redo (the session's history), Measure toggle, View menu, main menu |
+| `header.rs` | Header bar: panel toggles, New/Open/Recent/Save (the actions of `files/`), Undo/Redo (the session's history), Measure toggle, View menu, main menu |
 | `panels.rs` | `PanelStyle` (palette CSS for the viewport area, the sidebars, the measure card, the timeline chips), the rebuild status (progress, Cancel, Retry) shown at the right end of the timeline |
 | `style.rs` | `Palette` and the pure function `palette(dark, accent)`; `current_palette` reads the `adw::StyleManager` |
 | `settings.rs` | `WindowLayout` (pure, clamped), `MeshPreset`, `LayoutStore` (GSettings with memory fallback) |
@@ -29,9 +29,14 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `smoke_modify.rs` | The modify part of the smoke run (T-39): the eleven dialogs of Modify, Transform and Construct on the `parts` demo, the select mode with a picked face, failure paths, Edit Feature, screenshots |
 | `timeline/` | The timeline (T-40), see below: pure `items.rs`, widgets `mod.rs`, `chip.rs`, `marker.rs`, `actions.rs` |
 | `parameters/` | The Parameters dialog (T-41), see below: pure `draft.rs`, widgets `dialog.rs` |
+| `files/` | File handling of the window (T-42), see Files below: `mod.rs` (`Files`), pure `decision.rs`, `project.rs`, `prompts.rs` |
+| `transfer/` | Export and import of 3D files (T-43), see Export and import below: `mod.rs` (`Transfer`, `win.export`, `win.import`), pure `export_draft.rs`, `import_draft.rs`, `text.rs`; dialogs `export_dialog.rs`, `import_dialog.rs`; `prompts.rs` (file choosers, questions) |
+| `workers.rs` | Clean shutdown (T-52): `blocking` (counted background work, used instead of `gio::spawn_blocking`), `retire`, `register`, `shutdown` (joins the rebuilds of every session and waits for the counted work; `app::run` calls it); `Session::stop_workers` and its `Drop` do the same for one session |
+| `smoke_transfer.rs` | The transfer part of the smoke run (T-43): export dialog rules, export to STL/3MF/STEP, import through the dialog, undo |
+| `smoke_files.rs` | The files part of the smoke run (T-42): New, Save As to a temporary path, reopen |
 | `smoke_timeline.rs` | The timeline part of the smoke run (T-40, T-41): chips, Parameters dialog, rollback, error chip, menu, double click, reorder, screenshots |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
-| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline): `--smoke-part <name>`, `--smoke` runs all |
+| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer): `--smoke-part <name>`, `--smoke` runs all |
 | `smoke_features.rs` | The feature dialogs part of the smoke run (T-38): Revolve, Sweep, Loft, Combine, Extrude to a plane and the New body to Join switch on the `solids` demo, screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
@@ -41,7 +46,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 Layout: the browser (left) and the properties panel (right) are `OverlaySplitView`s around the viewport; the timeline
 is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 700 sp both do
 (only the last matching `Breakpoint` is active, so the narrower one lists both splits). Keys: F9 browser, Shift+F9
-properties, Ctrl+Q quit, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+M measure (`M` in the viewport), F2 rename and Delete in the browser (all in the shortcuts dialog), Ctrl+N/O/S (placeholders until T-42).
+properties, Ctrl+Q quit, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+M measure (`M` in the viewport), F2 rename and Delete in the browser (all in the shortcuts dialog), Ctrl+N/O/S and Ctrl+Shift+S new, open, save, save as.
 
 ## Session, browser, properties and measure (T-32)
 
@@ -327,6 +332,56 @@ edited by the dialog. A pattern or mirror of a feature only repeats extrusions, 
 intersect. The chain of a tangent edge needs the real model on screen. The select toggle of a multiple field stays on until it is
 switched off (no preview meanwhile). Construction planes and axes have a fixed drawing size. Edges and faces that are selected in
 the viewport when a dialog opens are not taken (profiles are).
+
+## Files (T-42, `src/files/`)
+
+`Files` (`mod.rs`) is installed by `window.rs` and owns `win.new`, `win.open`, `win.open-recent`, `win.save` and
+`win.save-as`, the file name of the document (`None` until it is saved), the autosaver and the recent menu. `project.rs`
+turns the session into a `Project` (`build_project`: the document, the embedded files it uses, the STEP of the model
+only when `Session::current_model` says no rebuild runs or waits) and back; `decision.rs` holds what needs no widgets and
+is unit tested (the meaning of the answers, `proceeds`, the recovery text, the recent entries); `prompts.rs` the dialogs.
+
+- **Unsaved changes**: `confirm_discard` asks (Save, Discard, Cancel; Esc cancels) before New and before closing the window or Ctrl+Q; Open and recent files ask once, after the file was chosen and read (`app.quit` closes the windows). One question at a time (`asking`). Save without a
+  file name asks for one first; the action behind the question runs only when the save worked. A project is read in the
+  background (`opening` allows one read at a time); the question is asked again when the document was edited meanwhile.
+- **Save As** adds `.daidalos`; when that changed the picked name to one that exists, replacing is asked.
+- **Recent files**: the ten newest local `.daidalos` entries of the GTK recent list; the list is not checked on disk,
+  a file that cannot be opened is removed from it. Not used in smoke and bench runs (`real_run` false), like autosave
+  and recovery.
+- **Saving off the UI thread (F-2)**: `SaveSnapshot` (`project.rs`) captures the document, the shared assets, the current model and the thumbnail on the main thread; `write_to` zips and takes the kernel lock for the STEP part in `workers::blocking`. The document is marked saved only when `Session::serial` did not move meanwhile (`decision::save_state`); otherwise the file exists, the document stays unsaved and what waited for the save (New, close) does not run. A project saved during a rebuild has no STEP part. The thumbnail (T-53, `thumbnail.rs`) is the viewport rendered to at most 256 px.
+- **Autosave and recovery**: the autosaver of `daidalos-io` ticks every 10 s while the document is unsaved. At start the
+  newest copy of a crashed session is offered. Recover loads it as an unsaved document without a file name (its
+  original path is only a hint, shown in the toast), writes a copy of it at once and then deletes all older copies;
+  Discard deletes all copies; closing the dialog (Later) and a failed recovery delete nothing.
+- **Autosave on a worker**: a tick moves the autosaver to a worker thread and back; a failure or a missing recovery folder shows one toast per session. Recovery reads its copy on a worker.
+- **Tests**: `decision.rs`, `project.rs`, the session tests (`load_project`, `mark_saved`, `current_model`) and the smoke
+  part `files` (headless, no dialogs; the dialogs and the recovery offer are not driven by it).
+
+## Export and import (T-43, `src/transfer/`)
+
+`Transfer` (`mod.rs`) is installed by `window.rs` and owns `win.export` (Ctrl+E) and `win.import` (Ctrl+I); both are in
+the main menu and the shortcuts window. It is the only place that calls the export and import pipelines of
+`daidalos-io`; the dialogs hold plain drafts that are unit tested (`export_draft.rs`, `import_draft.rs`).
+
+- **Export** (FR-7): the dialog chooses binary STL, 3MF or STEP, the bodies (the ones the selection touches, or all
+  visible ones) and, for the mesh formats, the quality: Coarse, Normal, Fine (the deviation in mm and the angle are
+  shown) or Custom (typed, range-checked). The unit is always mm. Export is possible only while bodies are chosen and
+  the numbers are usable. Then the file chooser (a name without extension gets the format's), the preparation
+  (tessellation and watertight check) in the background from `Session::current_model` (so only after a finished
+  rebuild), a question that lists the findings (open or flipped meshes, skipped bodies) with Export Anyway or Cancel,
+  the atomic write in the background and a toast with the number of bodies, triangles and the size the slicer shows.
+- **Import** (FR-10): the file chooser (STEP, STL, 3MF; the format is detected by content), the file is read and checked
+  in the background (STEP in its own process; hostile files end in an error dialog). The dialog shows the format, the
+  unit (mm, cm, m, in; not for 3MF, which declares its unit), the detected size in mm, one line per body and the
+  warnings (for example "check that the unit is right"); changing the unit changes the size at once. Import is one
+  `Session::edit` ("Import <name>"): one undo step, the files are embedded in the project.
+- **Smoke part `transfer`**: builds and presents both dialogs and drives them through their accessors, exports the
+  `block` demo to STL, 3MF and STEP (`Transfer::prepare` + `write`, size 40 x 20 x 5 mm, watertight, file signatures),
+  imports the STL through the dialog, checks the rebuilt mesh and undoes the import. The file choosers and the
+  warning question are modal and not driven.
+- **One flow at a time**: a `Busy` claim (`busy.rs`) is held from the dialog to the end of the work; a dismissed dialog frees it. The selection is captured when the export dialog opens (`ExportRequest`). The import is prepared on a copy of the document in the background (`import_draft::prepare`) and committed with one `Session::edit` only when `Session::serial` is unchanged; otherwise it is dropped and the user told.
+- **Limit**: a `--demo` document has an engine without an asset store, so an import into a demo cannot be rebuilt
+  (New and Open projects are fine; the smoke part reloads the demo as a project).
 
 ## Timeline and parameters (T-40, T-41)
 
@@ -814,7 +869,7 @@ OpenCascade 7.9.3 build in `/opt/occt`, the GTK/libadwaita development packages,
 OpenCascade layer takes 15 to 40 minutes once and is cached.
 
 ```
-podman build -f packaging/debian/Containerfile.build -t daidalos-build-ubuntu2404:occt79 packaging/debian
+podman build --target build -f packaging/debian/Containerfile.build -t daidalos-build-ubuntu2404:occt79 packaging/debian
 packaging/debian/smoke-baseline.sh ubuntu:24.04     # builds in the image, runs `daidalos --smoke` under Xvfb
 packaging/debian/smoke-baseline.sh debian:trixie    # runs the same binary on Debian 13 (runtime packages only)
 ```
@@ -833,7 +888,7 @@ cargo run -p daidalos-app            # normal start
 
 ```
 target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 65 s on the development machine)
-target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
+target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline, files, transfer (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
 DAIDALOS_SCREENSHOT_DIR=/some/dir target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```
@@ -910,4 +965,4 @@ and adjust `header.rs`, `panels.rs` and the CSS there.
 - Measure: distance on curved faces is the tessellation's (marked with ≈); a pair above 20 million triangle pairs falls back to the bounding boxes; no radius for cones, spheres, tori.
 - Window size is saved on close and on panel/maximize changes, not on every resize.
 - Panel widths are stored and applied at start but cannot be resized by the user yet.
-- The app icon is a placeholder (`applications-engineering`) until T-44.
+- The app icon is the drafting compass (T-44): `packaging/common/icons/`, compiled into the binary through a symlink in `data/icons/scalable/apps/`; the window itself has no default icon name set, so under `cargo run` only the About dialog shows it.

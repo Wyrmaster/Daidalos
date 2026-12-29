@@ -72,18 +72,19 @@ Every sketch and feature is a timeline step that can be edited afterwards; the m
 - [ ] <a id="ac-5-7"></a>**AC-5.7** Undo and redo cover every edit (sketch, feature, parameter, timeline change)
 
 ### FR-6 Projects and files
-- [ ] <a id="ac-6-1"></a>**AC-6.1** New, open, save, save as and recent files, using the native GTK file chooser
-- [ ] <a id="ac-6-2"></a>**AC-6.2** The project file (`.daidalos`) is a zip holding a JSON description of timeline, sketches and parameters, the B-rep result as STEP, and a thumbnail
+- [x] <a id="ac-6-1"></a>**AC-6.1** New, open, save, save as and recent files, using the native GTK file chooser
+- [x] <a id="ac-6-2"></a>**AC-6.2** The project file (`.daidalos`) is a zip holding a JSON description of timeline, sketches and parameters, the B-rep result as STEP, and a thumbnail
 - [ ] <a id="ac-6-3"></a>**AC-6.3** Reopening a saved project reproduces the same model and keeps the timeline editable
 - [ ] <a id="ac-6-4"></a>**AC-6.4** The JSON part carries a format version; a file from a newer version is refused with a clear message and a file from an older version is migrated
-- [ ] <a id="ac-6-5"></a>**AC-6.5** Unsaved changes prompt before closing; an autosave/recovery copy is offered after a crash
+- [x] <a id="ac-6-5"></a>**AC-6.5** Unsaved changes prompt before closing; an autosave/recovery copy is offered after a crash
+  - Manual check pending until T-49: native file chooser, close prompt and crash recovery after a real kill.
 - [ ] <a id="ac-6-6"></a>**AC-6.6** A corrupt or hostile file (broken zip, bad JSON, oversized entries) is rejected with an error and never crashes the application
 
 ### FR-7 Export for 3D printing
-- [ ] <a id="ac-7-1"></a>**AC-7.1** Export selected bodies or all visible bodies as binary STL and as 3MF, in millimetres
-- [ ] <a id="ac-7-2"></a>**AC-7.2** The export dialog offers mesh quality (deviation and angle tolerance) with sensible presets
+- [x] <a id="ac-7-1"></a>**AC-7.1** Export selected bodies or all visible bodies as binary STL and as 3MF, in millimetres
+- [x] <a id="ac-7-2"></a>**AC-7.2** The export dialog offers mesh quality (deviation and angle tolerance) with sensible presets
 - [ ] <a id="ac-7-3"></a>**AC-7.3** Exported meshes of a valid solid are watertight and have outward-facing normals
-- [ ] <a id="ac-7-4"></a>**AC-7.4** Export of the model as STEP
+- [x] <a id="ac-7-4"></a>**AC-7.4** Export of the model as STEP
 - [ ] <a id="ac-7-5"></a>**AC-7.5** A part exported and opened in the slicer has the same size as measured in Daidalos (within the chosen tolerance)
 
 ### FR-8 Browser and measuring
@@ -108,7 +109,7 @@ Bring existing models in to modify them or to model around them.
 - [ ] <a id="ac-10-1"></a>**AC-10.1** Import a STEP file (AP203/AP214/AP242 solids) as one or more bodies, placed as an "Imported" step in the timeline
 - [ ] <a id="ac-10-2"></a>**AC-10.2** Imported STEP bodies can be used by all solid features (combine, fillet, shell, holes, sketch on face, projection) like native bodies
 - [ ] <a id="ac-10-3"></a>**AC-10.3** Import an STL or 3MF file as a mesh body, shown in the viewport and measurable; it can be used as reference and be combined and exported again
-- [ ] <a id="ac-10-4"></a>**AC-10.4** The import dialog offers units (mm, cm, m, in) and shows the detected size before accepting
+- [x] <a id="ac-10-4"></a>**AC-10.4** The import dialog offers units (mm, cm, m, in) and shows the detected size before accepting
 - [ ] <a id="ac-10-5"></a>**AC-10.5** Imported data is embedded in the project file, so a saved project does not depend on the original file
 - [ ] <a id="ac-10-6"></a>**AC-10.6** Broken or hostile import files (truncated, non-manifold, huge, malformed) are rejected or reported with an error and never crash the application
 
@@ -123,6 +124,9 @@ Bring existing models in to modify them or to model around them.
 - Cloud, collaboration, accounts, any online feature
 - Scripting and plugin API
 - Windows and macOS builds
+- Several Daidalos instances writing the same project file: the last save wins, there is no file lock or merge (T-42 review, F-4)
+- A project saved while a rebuild runs or waits has no STEP part (the model is not current); the file is rebuilt when it is opened (T-42 review, F-8)
+- Saving over a project file that is a symbolic link replaces the link with a regular file; the file the link pointed to stays unchanged (the save writes atomically by replacing the path; T-42 Tester, F-5)
 
 ## Decisions from the first review
 - Mesh bodies from STL/3MF are reference only (measure, combine, re-export); no fillet or shell on them.

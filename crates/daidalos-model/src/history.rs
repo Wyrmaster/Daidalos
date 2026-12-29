@@ -317,6 +317,13 @@ impl History {
     self.open_key = None;
   }
 
+  /// Forgets the saved state: the current document counts as changed (a recovered copy that was never saved to its
+  /// file).
+  pub fn mark_unsaved(&mut self) {
+    self.saved = None;
+    self.open_key = None;
+  }
+
   /// Whether the current state differs from the saved one. Undoing back to the saved state makes it clean again; a
   /// saved state that has fallen off the depth limit stays unreachable, so the document stays dirty.
   pub fn is_dirty(&self) -> bool {

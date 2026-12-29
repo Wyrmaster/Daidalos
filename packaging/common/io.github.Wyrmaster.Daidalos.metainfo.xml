@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Wyrmaster.Daidalos</id>
+  <name>Daidalos</name>
+  <summary>Parametric 3D modeling for 3D printing</summary>
+  <developer id="io.github.wyrmaster">
+    <name>Stefan Pichler</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Daidalos is a parametric 3D modeler for designing printable parts: constrained 2D sketches, a parametric
+      timeline, solid features such as extrude, revolve, sweep, loft, fillet and shell, and import and export of
+      STEP, STL and 3MF files.
+    </p>
+    <p>
+      Dimensions are driven by named parameters and expressions, so a part can be changed later by editing a value
+      and letting the timeline rebuild.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.Wyrmaster.Daidalos.desktop</launchable>
+  <icon type="stock">io.github.Wyrmaster.Daidalos</icon>
+  <url type="homepage">https://github.com/Wyrmaster/Daidalos</url>
+  <url type="bugtracker">https://github.com/Wyrmaster/Daidalos/issues</url>
+  <categories>
+    <category>Graphics</category>
+    <category>3DGraphics</category>
+    <category>Engineering</category>
+  </categories>
+  <keywords>
+    <keyword>CAD</keyword>
+    <keyword>3D</keyword>
+    <keyword>modeling</keyword>
+    <keyword>parametric</keyword>
+    <keyword>3D printing</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <!-- The releases list is generated from the git tag by the release workflow (never hard-coded). -->
+</component>

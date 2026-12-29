@@ -1,7 +1,8 @@
 //! Reading a project file.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Seek};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use daidalos_model::document::{Document, DocumentError, FORMAT_VERSION, from_json_with, peek_version};
@@ -24,6 +25,24 @@ pub struct ProjectReader {
   pub migrations: Migrations,
 }
 
+/// Opens `path` for reading and returns the file with its length. A file that is not a regular file (a named pipe, a
+/// device, a folder) is refused with an error; the file is opened without waiting for a writer (`O_NONBLOCK`), so a
+/// pipe cannot hang the caller.
+pub(crate) fn open_regular(path: &Path) -> std::io::Result<(File, u64)> {
+  let file = OpenOptions::new()
+    .read(true)
+    .custom_flags(libc::O_NONBLOCK)
+    .open(path)?;
+  let metadata = file.metadata()?;
+  if !metadata.is_file() {
+    return Err(std::io::Error::new(
+      std::io::ErrorKind::InvalidInput,
+      "it is not a regular file",
+    ));
+  }
+  Ok((file, metadata.len()))
+}
+
 /// Reads a project file with the default limits and migrations.
 pub fn read_project(path: &Path) -> Result<Project, ProjectError> {
   ProjectReader::default().read_path(path)
@@ -37,12 +56,8 @@ pub fn read_project_bytes(bytes: &[u8]) -> Result<Project, ProjectError> {
 impl ProjectReader {
   /// Reads the file at `path`. Never panics on a bad file; every problem is a [`ProjectError`].
   pub fn read_path(&self, path: &Path) -> Result<Project, ProjectError> {
-    let mut file =
-      File::open(path).map_err(|error| ProjectError::io(format!("cannot open {}", path.display()), error))?;
-    let length = file
-      .metadata()
-      .map_err(|error| ProjectError::io(format!("cannot read {}", path.display()), error))?
-      .len();
+    let (mut file, length) =
+      open_regular(path).map_err(|error| ProjectError::io(format!("cannot open {}", path.display()), error))?;
     self.read(&mut file, length)
   }
 

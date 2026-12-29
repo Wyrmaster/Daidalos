@@ -9,7 +9,7 @@ Builds and tests `daidalos_<version>_amd64.deb` for Debian 13 (trixie) and Ubunt
 | `container-build.sh` | Runs in the image: release build, package tree, `Depends` with `dpkg-shlibdeps`, `dpkg-deb`, lintian |
 | `test-install.sh` | Host script: runs `container-test.sh` in fresh `debian:trixie` and `ubuntu:24.04` containers |
 | `container-test.sh` | Runs in the test container: install, checks, smoke test, purge |
-| `data/` | Desktop file and the (placeholder) application icon |
+| `../common/` | Shared data (desktop file, metainfo, icons), also used by the Flatpak (T-45) |
 | `smoke-baseline.sh` | Smoke test of a development build on the baseline distributions (T-50) |
 
 ## Build and test
@@ -19,7 +19,7 @@ packaging/debian/build-deb.sh       # writes dist/daidalos_<version>_amd64.deb (
 packaging/debian/test-install.sh    # installs it in debian:trixie and ubuntu:24.04, runs every `--smoke-part`, purges
 ```
 
-`build-deb.sh` needs podman and network access (apt, crates.io). Environment: `DAIDALOS_BUILD` (build number, default 0),
+`build-deb.sh` needs podman (or docker: `CONTAINER_ENGINE=docker`, used by the release workflow) and network access (apt, crates.io). Environment: `DAIDALOS_BUILD` (build number, default 0),
 `MAINTAINER`, `HOMEPAGE`, `IMAGE`, `DAIDALOS_CONTAINER_CARGO` (cargo registry cache). The cargo target directory is
 `packaging/debian/build/target` (gitignored); the repository is mounted read-only.
 
@@ -40,7 +40,9 @@ number only appears in the package version, AC-9.3).
 /usr/lib/daidalos/lib/libTK*.so.7.9[.3]    exactly the OpenCascade libraries the binaries need (rpath $ORIGIN)
 /usr/share/glib-2.0/schemas/...gschema.xml GSettings schema, compiled by the glib trigger
 /usr/share/applications/io.github.Wyrmaster.Daidalos.desktop
-/usr/share/icons/hicolor/scalable/apps/io.github.Wyrmaster.Daidalos.svg   PLACEHOLDER icon
+/usr/share/metainfo/io.github.Wyrmaster.Daidalos.metainfo.xml   release entry generated from the package version
+/usr/share/icons/hicolor/scalable/apps/io.github.Wyrmaster.Daidalos.svg            drafting compass (option 5)
+/usr/share/icons/hicolor/symbolic/apps/io.github.Wyrmaster.Daidalos-symbolic.svg
 /usr/share/doc/daidalos/{copyright,changelog.gz}
 ```
 
@@ -77,11 +79,9 @@ The build runs lintian and fails on any `E:`. Accepted:
 
 ## Placeholder and open points
 
-- The icon `data/io.github.Wyrmaster.Daidalos.svg` is a copy of `packaging/icon-options/5-compass.svg` and a PLACEHOLDER:
-  the owner still has to choose the final icon in T-44.
 - The maintainer is `Stefan Pichler <maintainer@invalid.example>` and the homepage `https://example.invalid/daidalos`:
   set the real values with `MAINTAINER` and `HOMEPAGE` (or change the defaults in `build-deb.sh`).
 - The mounted work directory may not keep file modes (NTFS/exFAT), so the package tree is assembled on the container's
   own file system (`/tmp/pkg`).
-- Reuse for T-44 (desktop file, schema, icon: `data/`) and T-45 (the install layout, `$ORIGIN` rpath and OCCT library
+- Desktop file, metainfo and icons live in `packaging/common/` (T-44, validated by `packaging/common/validate.sh`). Reuse for T-45 (the install layout, `$ORIGIN` rpath and OCCT library
   selection logic in `container-build.sh`).

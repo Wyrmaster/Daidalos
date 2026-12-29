@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use adw::prelude::*;
 use daidalos_model::document::BodyId;
 use glam::Vec3;
-use gtk::{gio, glib};
+use gtk::glib;
 
 use super::extract::measure_selection;
 use super::report::{Line, Measurement};
@@ -277,7 +277,7 @@ impl MeasureTool {
     let model = self.session.model();
     let tool = Rc::clone(self);
     glib::spawn_future_local(async move {
-      let work = gio::spawn_blocking(move || {
+      let work = crate::workers::blocking(move || {
         let lookup = |id: BodyId| {
           geometries
             .iter()

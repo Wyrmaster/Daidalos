@@ -12,7 +12,6 @@ use daidalos_model::document::BodyId;
 use daidalos_model::mesh::MeshData;
 use daidalos_model::naming::BodyTopology;
 use daidalos_model::rebuild::Model;
-use gtk::gio;
 
 use super::geometry::BodyGeometry;
 use super::scene::SceneUpdate;
@@ -171,8 +170,9 @@ pub async fn run_job(
   });
   for id in ids {
     let (model, shared) = (Arc::clone(&model), shared.clone());
-    let work =
-      gio::spawn_blocking(move || body_geometry(&model, id, quality, &shared.cache, &shared.revisions, generation));
+    let work = crate::workers::blocking(move || {
+      body_geometry(&model, id, quality, &shared.cache, &shared.revisions, generation)
+    });
     let result = work
       .await
       .unwrap_or_else(|_| Err("tessellation stopped unexpectedly".to_string()));

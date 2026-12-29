@@ -62,18 +62,19 @@ Everything you did is a step you can go back to and change; the rest of the mode
 
 ### [FR-6](spec.md#fr-6-projects-and-files) Saving and opening
 Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline survives.
-- [ ] [AC-6.1](spec.md#ac-6-1) new, open, save, recent files
-- [ ] [AC-6.2](spec.md#ac-6-2) file layout: JSON, STEP, thumbnail
+- [x] [AC-6.1](spec.md#ac-6-1) new, open, save, recent files
+- [x] [AC-6.2](spec.md#ac-6-2) file layout: JSON, STEP, thumbnail
 - [ ] [AC-6.3](spec.md#ac-6-3) reopening gives the same, still editable model
 - [ ] [AC-6.4](spec.md#ac-6-4) format versions: old files migrate, newer ones are refused politely
-- [ ] [AC-6.5](spec.md#ac-6-5) unsaved-changes prompt and crash recovery
+- [x] [AC-6.5](spec.md#ac-6-5) unsaved-changes prompt and crash recovery
+  - Manual check pending until T-49: file chooser, close prompt and crash recovery after a real kill.
 - [ ] [AC-6.6](spec.md#ac-6-6) broken or hostile files never crash the app
 
 ### [FR-7](spec.md#fr-7-export-for-3d-printing) Export for your slicer
-- [ ] [AC-7.1](spec.md#ac-7-1) STL and 3MF in millimetres
-- [ ] [AC-7.2](spec.md#ac-7-2) mesh quality presets
+- [x] [AC-7.1](spec.md#ac-7-1) STL and 3MF in millimetres
+- [x] [AC-7.2](spec.md#ac-7-2) mesh quality presets
 - [ ] [AC-7.3](spec.md#ac-7-3) watertight, correct normals
-- [ ] [AC-7.4](spec.md#ac-7-4) STEP export
+- [x] [AC-7.4](spec.md#ac-7-4) STEP export
 - [ ] [AC-7.5](spec.md#ac-7-5) size in the slicer equals size in Daidalos
 
 ### [FR-8](spec.md#fr-8-browser-and-measuring) Browser and measuring
@@ -94,13 +95,18 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 - [ ] [AC-10.1](spec.md#ac-10-1) import STEP files as bodies
 - [ ] [AC-10.2](spec.md#ac-10-2) imported STEP bodies work with all features like your own
 - [ ] [AC-10.3](spec.md#ac-10-3) import STL/3MF as mesh bodies (reference, measure, combine, re-export)
-- [ ] [AC-10.4](spec.md#ac-10-4) choose units and see the size before accepting
+- [x] [AC-10.4](spec.md#ac-10-4) choose units and see the size before accepting
 - [ ] [AC-10.5](spec.md#ac-10-5) imported data is stored inside the project
 - [ ] [AC-10.6](spec.md#ac-10-6) broken files are rejected, never crash the app
 
 ## Not part of this version
 Assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
 slicer hand-off, anything online, scripting, Windows/macOS.
+
+Also not handled in v1 (found in testing, accepted):
+- If two Daidalos windows save the same project file, the last save wins; there is no lock or merge.
+- A project saved while the model is still rebuilding is stored without its STEP copy; it is rebuilt when opened.
+- If the project file is a shortcut (symbolic link), saving replaces the shortcut with a normal file and leaves the original untouched.
 
 ## Your answers, applied
 Sweep and loft stay, splines are in, licence is MIT, import is in (new FR-10), STL/3MF export is in.

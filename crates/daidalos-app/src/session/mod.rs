@@ -37,6 +37,8 @@ pub enum Change {
   View,
   /// A rebuild started, advanced or ended.
   Rebuild,
+  /// The document was saved (it is not dirty any more).
+  Saved,
 }
 
 /// Handle of an observer.
@@ -65,6 +67,11 @@ struct Inner {
   /// The user cancelled: the wanted rebuild waits for `retry` or the next edit.
   paused: bool,
   progress: Option<Progress>,
+  /// Rebuilds that were cancelled because the document was replaced; their threads may still run (`stop_workers`).
+  retired: Vec<RebuildHandle>,
+  /// Counts the edits that need no rebuild (visibility); they must not make a running rebuild stale, so they have a
+  /// counter of their own (`Session::serial` adds both).
+  quiet_edits: u64,
 }
 
 /// A copy of what the panels draw from.
@@ -105,7 +112,7 @@ impl Session {
   /// An empty session with an empty document.
   pub fn new() -> Rc<Self> {
     let assets = AssetStore::new();
-    Rc::new(Self {
+    let session = Rc::new(Self {
       inner: RefCell::new(Inner {
         history: History::new(Document::new()),
         engine: Engine::with_assets(Arc::new(assets.clone())),
@@ -117,10 +124,39 @@ impl Session {
         wanted: false,
         paused: false,
         progress: None,
+        retired: Vec::new(),
+        quiet_edits: 0,
       }),
       observers: RefCell::default(),
       next_observer: Cell::new(0),
-    })
+    });
+    crate::workers::register(&session);
+    session
+  }
+
+  /// Cancels the rebuild and waits until its thread (and those of rebuilds that were replaced) has ended, so nothing
+  /// runs inside the kernel when the process exits (T-52). Returns how many threads it waited for. The model stays
+  /// out of date; call it only when the session is going away.
+  pub fn stop_workers(&self) -> usize {
+    let handles: Vec<RebuildHandle> = {
+      let mut inner = self.inner.borrow_mut();
+      let active = inner.rebuild.take().map(|active| active.handle);
+      inner.wanted = false;
+      inner.retired.drain(..).chain(active).collect()
+    };
+    let count = handles.len();
+    for handle in handles {
+      handle.cancel();
+      handle.join();
+    }
+    count
+  }
+
+  /// Counts edits, undos, redos and loads (not the states a rebuild stores): a result computed from the document at
+  /// one number is out of date at another.
+  pub fn serial(&self) -> u64 {
+    let inner = self.inner.borrow();
+    inner.serial + inner.quiet_edits
   }
 
   // ----- observers -----
@@ -225,19 +261,44 @@ impl Session {
 
   // ----- loading -----
 
-  /// Replaces the document (no undo history, view state reset) and starts a rebuild. Opening a project (T-42) goes
-  /// through here; until then only the tests use it.
-  #[cfg(test)]
+  /// Replaces the document by `document` with an empty asset store (no undo history, view state reset, counts as
+  /// saved) and starts a rebuild: the New action.
   pub fn load_document(&self, document: Document) {
+    self.load_project(document, AssetStore::new(), false);
+  }
+
+  /// Replaces the document and the files it embeds (no undo history, view state reset) and starts a rebuild with a new
+  /// engine, so nothing of the old document stays cached. `dirty` marks it as not saved (a recovered copy); opening a
+  /// project passes false.
+  pub fn load_project(&self, document: Document, assets: AssetStore, dirty: bool) {
     {
       let mut inner = self.inner.borrow_mut();
       Self::reset(&mut inner, document);
+      if dirty {
+        inner.history.mark_unsaved();
+      }
+      inner.engine = Engine::with_assets(Arc::new(assets.clone()));
+      inner.assets = assets;
       inner.model = None;
       inner.wanted = true;
     }
     self.notify(Change::Document);
     self.notify(Change::Model);
     self.kick();
+  }
+
+  /// Remembers the current document as the saved one (the title stops showing unsaved changes).
+  pub fn mark_saved(&self) {
+    self.inner.borrow_mut().history.mark_saved();
+    self.notify(Change::Saved);
+  }
+
+  /// The model for the STEP part of a project file: the newest one when it belongs to the current document (no
+  /// rebuild running, waiting or cancelled).
+  pub fn current_model(&self) -> Option<Arc<Model>> {
+    let inner = self.inner.borrow();
+    let busy = inner.rebuild.is_some() || inner.wanted;
+    inner.model.clone().filter(|_| !busy)
   }
 
   /// Replaces the document by one that is already built (a demo): its engine keeps the step cache, so the first
@@ -247,6 +308,8 @@ impl Session {
       let mut inner = self.inner.borrow_mut();
       Self::reset(&mut inner, Document::clone(model.document()));
       inner.engine = engine;
+      // A demo has no files of its own; the store of the previous project must not leak into it.
+      inner.assets = AssetStore::new();
     }
     self.notify(Change::Document);
     self.adopt(model);
@@ -255,6 +318,8 @@ impl Session {
   fn reset(inner: &mut Inner, document: Document) {
     if let Some(active) = inner.rebuild.take() {
       active.handle.cancel();
+      inner.retired.retain(|old| !old.is_finished());
+      inner.retired.push(active.handle);
     }
     inner.view = ViewState::default();
     inner.history = History::new(document);
@@ -426,7 +491,12 @@ impl Session {
     label: impl Into<String>,
     change: impl FnOnce(&mut Document) -> EditResult<R>,
   ) -> EditResult<R> {
-    let result = self.inner.borrow_mut().history.edit(label, change)?;
+    let result = {
+      let mut inner = self.inner.borrow_mut();
+      let result = inner.history.edit(label, change)?;
+      inner.quiet_edits += 1;
+      result
+    };
     self.notify(Change::Document);
     Ok(result)
   }
@@ -605,3 +675,9 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
+
+impl Drop for Session {
+  fn drop(&mut self) {
+    self.stop_workers();
+  }
+}

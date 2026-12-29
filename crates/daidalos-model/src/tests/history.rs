@@ -205,6 +205,15 @@ fn dirty_follows_the_saved_state() {
 }
 
 #[test]
+fn a_history_can_start_dirty_and_a_save_cleans_it() {
+  let mut h = history();
+  h.mark_unsaved();
+  assert!(h.is_dirty());
+  h.mark_saved();
+  assert!(!h.is_dirty());
+}
+
+#[test]
 fn a_different_edit_after_undo_to_the_saved_state_is_dirty() {
   let mut h = history();
   set_width(&mut h, "1 mm");

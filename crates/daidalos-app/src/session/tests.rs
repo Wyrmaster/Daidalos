@@ -395,3 +395,137 @@ fn editing_the_parameters_is_one_undo_step() {
   session.redo();
   assert_eq!(session.document().parameters().len(), before.len() + 1);
 }
+
+/// A document that imports the STEP file stored as `asset`, and the store holding `bytes` under that name.
+fn import_of(asset: &str, bytes: Vec<u8>) -> (Document, AssetStore) {
+  let mut document = Document::new();
+  document.import_step_body("Imported", asset.to_string()).unwrap();
+  let assets = AssetStore::new();
+  assets.insert(asset, bytes);
+  (document, assets)
+}
+
+#[test]
+fn loading_a_project_replaces_the_engine_and_the_assets_and_resets_the_history() {
+  let step = b"not read by this test".to_vec();
+  let (document, assets) = import_of("part.step", step.clone());
+  let session = block_session();
+  session.rename(&BODY, "Plate").unwrap();
+  assert!(session.is_dirty() && session.can_undo());
+  session.load_project(document.clone(), assets, false);
+  assert!(
+    !session.is_dirty() && !session.can_undo(),
+    "a loaded project is clean and has no history"
+  );
+  assert_eq!(session.assets().get("part.step"), Some(step));
+  assert!(session.wait_idle(LIMIT), "the rebuild runs with the new engine");
+  session.load_project(Document::new(), AssetStore::new(), false);
+  assert!(session.assets().get("part.step").is_none(), "the old assets are gone");
+}
+
+#[test]
+fn a_recovered_project_is_loaded_as_unsaved() {
+  let session = block_session();
+  session.load_project(Document::new(), AssetStore::new(), true);
+  assert!(session.is_dirty());
+  assert!(!session.can_undo(), "there is nothing to undo in a loaded copy");
+  session.mark_saved();
+  assert!(!session.is_dirty());
+}
+
+#[test]
+fn saving_marks_the_document_clean_and_tells_the_observers() {
+  let session = block_session();
+  session.rename(&BODY, "Plate").unwrap();
+  assert!(session.is_dirty());
+  let changes = recorded(&session);
+  session.mark_saved();
+  assert!(!session.is_dirty());
+  assert!(session.can_undo(), "saving keeps the history");
+  assert!(changes.borrow().contains(&Change::Saved));
+}
+
+#[test]
+fn only_a_finished_rebuild_of_the_current_document_gives_a_model_to_save() {
+  let session = block_session();
+  assert!(session.current_model().is_some(), "a built document");
+  session.rename(&BODY, "One").unwrap();
+  session.rename(&BODY, "Two").unwrap();
+  assert!(session.current_model().is_none(), "a rebuild runs or waits");
+  session.cancel_rebuild();
+  while session.is_rebuilding() {
+    session.poll();
+    std::thread::sleep(Duration::from_millis(5));
+  }
+  assert!(session.is_cancelled());
+  assert!(
+    session.current_model().is_none(),
+    "a cancelled rebuild leaves the old model out of date"
+  );
+  session.retry();
+  assert!(session.wait_idle(LIMIT));
+  assert!(session.current_model().is_some());
+  session.load_document(Document::new());
+  assert!(
+    session.current_model().is_none(),
+    "the model of the previous document is gone"
+  );
+}
+
+#[test]
+fn stopping_the_workers_ends_the_running_rebuild_and_the_replaced_ones() {
+  let session = block_session();
+  // An edit starts a rebuild; replacing the document at once retires it (its thread may still be running).
+  session.rename(&BODY, "Plate").unwrap();
+  let (model, _engine) = build_demo_with_engine("block").unwrap();
+  session.load_project(
+    daidalos_model::document::Document::clone(model.document()),
+    daidalos_io::import::AssetStore::new(),
+    false,
+  );
+  assert!(session.is_rebuilding());
+  let waited = session.stop_workers();
+  assert!(waited >= 1, "the rebuild of the loaded project was waited for");
+  assert!(!session.is_rebuilding(), "nothing is running or waiting afterwards");
+  assert_eq!(session.stop_workers(), 0, "a second call finds nothing to wait for");
+}
+
+#[test]
+fn the_serial_moves_with_edits_but_not_with_stored_states() {
+  let session = block_session();
+  let before = session.serial();
+  session.rename(&BODY, "Plate").unwrap();
+  assert_eq!(session.serial(), before + 1);
+  assert!(session.wait_idle(LIMIT));
+  assert_eq!(
+    session.serial(),
+    before + 1,
+    "a finished rebuild does not count as an edit"
+  );
+}
+
+#[test]
+fn a_demo_does_not_inherit_the_files_of_the_previous_project() {
+  let session = block_session();
+  session.assets().insert("old.stl", vec![1, 2, 3]);
+  let (model, engine) = build_demo_with_engine("block").unwrap();
+  session.load_built(engine, model);
+  assert!(session.assets().is_empty());
+}
+
+#[test]
+fn hiding_a_body_while_an_import_is_prepared_is_not_silently_reverted() {
+  let session = block_session();
+  let started = session.serial();
+  session.set_visible(&BODY, false);
+  assert_ne!(
+    session.serial(),
+    started,
+    "a visibility edit counts as a change of the document"
+  );
+  assert!(session.wait_idle(LIMIT));
+  assert!(
+    session.model().is_some_and(|model| model.is_complete()),
+    "the model is still adopted"
+  );
+}

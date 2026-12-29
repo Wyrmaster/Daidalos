@@ -1,0 +1,102 @@
+# T-47: builds the release when a version tag is pushed (AC-9.3, AC-9.4). Only the automatic GITHUB_TOKEN is used.
+#
+# Versions: the tag is v<major>.<minor>.<patch>; the build version is the tag plus the run number of this workflow,
+# <major>.<minor>.<patch>.<run number> (v1.1.0 in run 5 gives the package 1.1.0.5). The application shows
+# <major>.<minor>.<patch> and reads it from the tag at build time (crates/daidalos-app/build.rs); nothing is hard-coded.
+#
+# The release is created as a DRAFT: the owner publishes it. Action versions are major tags.
+# TODO: pin them by full commit SHA once the SHAs can be looked up and verified.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+# Security: the workflow runs only for tags (never for pull requests) and has no secrets besides the automatic token.
+# The release is a DRAFT and does not wait for the CI workflow: the owner publishes it after looking at the checks.
+permissions:
+  contents: read
+
+env:
+  BUILD_IMAGE: daidalos-build-ubuntu2404:occt79
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 120
+    steps:
+      - name: Check the tag
+        run: |
+          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "The tag '$GITHUB_REF_NAME' is not of the form vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+          echo "BUILD_VERSION=${GITHUB_REF_NAME#v}.${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version comes from the git tag
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (cached, shared with CI)
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/debian
+          file: packaging/debian/Containerfile.build
+          load: true
+          target: build # the .deb needs no CI tools
+          tags: ${{ env.BUILD_IMAGE }}
+          cache-from: type=gha,scope=build-image
+          cache-to: type=gha,scope=build-image,mode=max
+
+      - name: Build the .deb
+        env:
+          CONTAINER_ENGINE: docker
+          IMAGE: ${{ env.BUILD_IMAGE }}
+          DAIDALOS_BUILD: ${{ github.run_number }}
+          DAIDALOS_CONTAINER_CARGO: ${{ runner.temp }}/cargo-registry
+          MAINTAINER: Stefan Pichler <maintainer@invalid.example>
+          HOMEPAGE: https://github.com/${{ github.repository }}
+        run: |
+          packaging/debian/build-deb.sh
+          ls -l dist
+          test -f "dist/daidalos_${BUILD_VERSION}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daidalos-deb-${{ env.BUILD_VERSION }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  # TODO (T-45, needs the owner's machine and the Flatpak manifest): build the Flatpak bundle here and attach it to the
+  # release as well. Planned shape: a `flatpak` job with
+  # `flatpak-builder --repo=repo build-dir packaging/flatpak/...yml`
+  # followed by `flatpak build-bundle repo daidalos-${BUILD_VERSION}.flatpak io.github.Wyrmaster.Daidalos`, uploaded as
+  # an artifact and listed in `needs` of the `release` job below. Shared data: packaging/common/.
+
+  release:
+    needs: [deb]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # creates the draft release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l artifacts
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "Daidalos ${GITHUB_REF_NAME#v}" \
+            --generate-notes

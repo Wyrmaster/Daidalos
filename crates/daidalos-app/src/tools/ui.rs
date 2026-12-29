@@ -310,7 +310,7 @@ impl ToolsUi {
           ui.refresh_layer();
         }
         Change::View => ui.refresh_layer(),
-        Change::Rebuild => {}
+        Change::Rebuild | Change::Saved => {}
       }
     });
   }

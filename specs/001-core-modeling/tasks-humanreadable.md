@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 42 / 51
+Status: In progress. Progress: 47 / 53
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -74,18 +74,27 @@ Status: In progress. Progress: 42 / 51
 - [x] [T-41](tasks.md#t-41) Named parameters in the UI
   - Note: the calculator button in the header (or Ctrl+Alt+R) opens the Parameters table: name, expression, value, unit, comment, checked while you type; Apply is one undo step. Every number field already accepts expressions and parameter names; Undo and Redo cover parameters and timeline changes.
 
-## Step 8: Files in the UI  (0 / 2)
+## Step 8: Files in the UI  (4 / 4)
 
-- [ ] [T-42](tasks.md#t-42) File handling in the app
-- [ ] [T-43](tasks.md#t-43) Export and import dialogs
+- [x] [T-42](tasks.md#t-42) File handling in the app
+- [x] [T-43](tasks.md#t-43) Export and import dialogs
+  - Note: Ctrl+E exports (STL, 3MF or STEP; the selected bodies or all visible ones; quality Coarse, Normal, Fine or your own numbers; you see warnings such as open meshes before the file is written). Ctrl+I imports a STEP, STL or 3MF file: you pick the unit (mm, cm, m, in) and see the detected size before you accept; the import is one undo step.
+- [x] [T-52](tasks.md#t-52) Clean shutdown
+  - Note: closing the app now stops and waits for background rebuilds and exports first, so it no longer crashes on exit when a rebuild was still running.
+- [x] [T-53](tasks.md#t-53) Project thumbnail
+  - Note: saved projects now carry a small picture of the viewport. Saving no longer freezes the window for large projects, and Open or Import of a special file such as a pipe is refused instead of hanging.
 
-## Step 9: Packaging, CI and repository  (2 / 8)
+## Step 9: Packaging, CI and repository  (3 / 8)
 
-- [ ] [T-44](tasks.md#t-44) Install files and the app icon
+- [x] [T-44](tasks.md#t-44) Install files and the app icon
+  - Note: desktop file, metainfo and compass icon are in `packaging/common/` and checked with `packaging/common/validate.sh`; the Debian package uses them (package rebuilt and install-tested in trixie and 24.04).
 - [ ] [T-45](tasks.md#t-45) Flatpak package
 - [ ] [T-46](tasks.md#t-46) Automatic checks on every push
+  - Note: workflow written (`.github/workflows/ci.yml`), first run on GitHub pending, so not ticked.
 - [ ] [T-47](tasks.md#t-47) Automatic releases from tags
+  - Note: workflow written (`.github/workflows/release.yml`, draft release with the .deb), first run on GitHub pending; the Flatpak bundle waits for T-45.
 - [x] [T-50](tasks.md#t-50) Make the app run on the older GTK of Debian 13 and Ubuntu 24.04
 - [x] [T-51](tasks.md#t-51) Debian package that installs everything it needs
 - [ ] [T-48](tasks.md#t-48) Put it on GitHub, private
 - [ ] [T-49](tasks.md#t-49) Final check of everything
+  - Note: from T-42, the file chooser, the close prompt and crash recovery after a real kill still need a manual check.

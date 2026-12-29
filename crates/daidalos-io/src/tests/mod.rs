@@ -12,4 +12,5 @@ mod recovery_hostile;
 mod round_trip;
 mod stl;
 mod support;
+mod tester_probes;
 mod threemf;

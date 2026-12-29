@@ -17,7 +17,8 @@ cargo build --release --locked -p daidalos-app -p daidalos-stepworker
 
 rm -rf "$root"
 mkdir -p "$root$priv/lib" "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/glib-2.0/schemas" \
-  "$root/usr/share/applications" "$root/usr/share/icons/hicolor/scalable/apps" "$root/usr/share/doc/daidalos"
+  "$root/usr/share/applications" "$root/usr/share/metainfo" "$root/usr/share/icons/hicolor/scalable/apps" \
+  "$root/usr/share/icons/hicolor/symbolic/apps" "$root/usr/share/doc/daidalos"
 
 # Binaries beside each other: the worker is found next to current_exe(), which resolves the /usr/bin symlink.
 for bin in daidalos daidalos-stepworker; do
@@ -47,10 +48,22 @@ for bin in daidalos daidalos-stepworker; do patchelf --set-rpath '$ORIGIN/lib' "
 
 ln -s ../lib/daidalos/daidalos "$root/usr/bin/daidalos"
 
-# Data files.
-install -m 0644 crates/daidalos-app/data/io.github.Wyrmaster.Daidalos.gschema.xml "$root/usr/share/glib-2.0/schemas/"
-install -m 0644 packaging/debian/data/io.github.Wyrmaster.Daidalos.desktop "$root/usr/share/applications/"
-install -m 0644 packaging/debian/data/io.github.Wyrmaster.Daidalos.svg "$root/usr/share/icons/hicolor/scalable/apps/"
+# Data files: the shared packaging/common folder (also used by the Flatpak) and the schema of the application.
+app_id=io.github.Wyrmaster.Daidalos
+common=packaging/common
+install -m 0644 crates/daidalos-app/data/$app_id.gschema.xml "$root/usr/share/glib-2.0/schemas/"
+install -m 0644 $common/$app_id.desktop "$root/usr/share/applications/"
+install -m 0644 $common/icons/hicolor/scalable/apps/$app_id.svg "$root/usr/share/icons/hicolor/scalable/apps/"
+install -m 0644 $common/icons/hicolor/symbolic/apps/$app_id-symbolic.svg "$root/usr/share/icons/hicolor/symbolic/apps/"
+# The metainfo gets its release entry from the package version (the file in the repository has none: the version
+# comes from the git tag and is never hard-coded).
+release_version=$(printf '%s' "$DEB_VERSION" | sed 's/+.*//' | cut -d. -f1-3)
+release_date=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%d)
+release_xml="<releases><release version=\"$release_version\" date=\"$release_date\"/></releases>"
+sed "s|<!-- The releases list.*-->|$release_xml|" \
+  $common/$app_id.metainfo.xml > "$root/usr/share/metainfo/$app_id.metainfo.xml"
+grep -q "<releases><release version=\"$release_version\"" "$root/usr/share/metainfo/$app_id.metainfo.xml" \
+  || { echo "the release entry was not written into the metainfo" >&2; exit 1; }
 cat > "$root/usr/share/doc/daidalos/copyright" <<COPY
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Daidalos

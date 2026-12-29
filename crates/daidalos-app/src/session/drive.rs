@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gtk::{gio, glib};
+use gtk::glib;
 
 use super::{Change, Session};
 use crate::viewport::demo;
@@ -37,7 +37,7 @@ pub fn follow_rebuilds(session: &Rc<Session>) {
 pub fn load_demo(session: &Rc<Session>, name: &str) {
   let (session, name) = (Rc::clone(session), name.to_string());
   glib::spawn_future_local(async move {
-    match gio::spawn_blocking(move || demo::build_demo_with_engine(&name)).await {
+    match crate::workers::blocking(move || demo::build_demo_with_engine(&name)).await {
       Ok(Ok((model, engine))) => session.load_built(engine, model),
       Ok(Err(error)) => eprintln!("daidalos: {error}"),
       Err(_) => eprintln!("daidalos: the demo could not be built"),
@@ -56,6 +56,6 @@ pub fn feed_viewport(session: &Rc<Session>, viewport: &Rc<Viewport>) {
       }
     }
     Change::View | Change::Document => viewport.set_hidden_bodies(session.hidden_bodies()),
-    Change::States | Change::Rebuild => {}
+    Change::States | Change::Rebuild | Change::Saved => {}
   });
 }

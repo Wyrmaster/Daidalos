@@ -242,8 +242,15 @@ impl PreviewJob for EngineJob {
 
   fn cancel(&mut self) {
     if let Some(handle) = self.handle.take() {
-      handle.cancel();
+      // The thread runs on until its current step ends; shutdown waits for it.
+      crate::workers::retire(handle);
     }
+  }
+}
+
+impl Drop for EngineJob {
+  fn drop(&mut self) {
+    self.cancel();
   }
 }
 

@@ -1,10 +1,11 @@
 # Build image for the Debian package (T-50, T-51): Ubuntu 24.04 (oldest glibc/libstdc++ of the targets Ubuntu 24.04
 # and Debian 13) with a private OpenCascade 7.9 build, the GTK 4.14 / libadwaita 1.5 development packages and Rust.
 #
-#   podman build -f packaging/debian/Containerfile.build -t daidalos-build-ubuntu2404:occt79 packaging/debian
+#   podman build --target build -f packaging/debian/Containerfile.build \
+#     -t daidalos-build-ubuntu2404:occt79 packaging/debian
 #
 # The OCCT layer takes 15 to 40 minutes and is cached as an image layer: later builds only repeat what changed.
-FROM docker.io/library/ubuntu:24.04
+FROM docker.io/library/ubuntu:24.04 AS build
 
 ARG OCCT_VERSION=7.9.3
 ARG OCCT_TAG=V7_9_3
@@ -66,3 +67,12 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-to
   && rustup component add clippy rustfmt
 
 WORKDIR /src
+
+# CI stage (T-46): the build image plus the tools of the checks, so the CI job installs nothing and runs as a normal
+# user. The .deb build uses `--target build` and never sees this stage.
+FROM build AS ci
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends jq \
+  && rm -rf /var/lib/apt/lists/* \
+  && cargo install --locked --root /usr/local rust-code-analysis-cli \
+  && rm -rf /opt/cargo/registry /opt/cargo/git

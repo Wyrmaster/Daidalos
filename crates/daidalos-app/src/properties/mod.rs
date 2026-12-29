@@ -14,7 +14,7 @@ use adw::prelude::*;
 use daidalos_kernel::Kernel;
 use daidalos_model::document::BodyId;
 use daidalos_model::rebuild::Model;
-use gtk::{gio, glib};
+use gtk::glib;
 
 use self::data::{BodyFact, Properties, Section, Sources, Subject, bodies_needed, describe, subject_of};
 use crate::measure::report::Line;
@@ -317,7 +317,7 @@ impl PropertiesPanel {
     }
     let panel = Rc::clone(self);
     glib::spawn_future_local(async move {
-      let result = gio::spawn_blocking(move || calculate(&model, id)).await;
+      let result = crate::workers::blocking(move || calculate(&model, id)).await;
       let fact = result.unwrap_or_else(|_| BodyFact::Failed("The calculation stopped unexpectedly.".to_string()));
       panel.finished(id, key, fact);
     });

@@ -1,6 +1,7 @@
 //! Main window: toolbar view, header bar, two overlay split views, timeline, actions and layout memory.
 
 use crate::browser::Browser;
+use crate::files::Files;
 use crate::measure::tool::MeasureTool;
 use crate::parameters::dialog::ParametersDialog;
 use crate::properties::PropertiesPanel;
@@ -9,6 +10,7 @@ use crate::settings::{LayoutStore, MeshPreset, WindowLayout};
 use crate::timeline::Timeline;
 use crate::tools::builtin;
 use crate::tools::ui::{Parts, ToolsUi, create_menu};
+use crate::transfer::Transfer;
 use crate::viewport::actions;
 use crate::viewport::widget::Viewport;
 use crate::{header, panels, style};
@@ -103,6 +105,10 @@ pub struct Shell {
   /// Keeps the panel colour provider alive (the style manager callbacks only hold it weakly).
   pub _panel_style: Rc<panels::PanelStyle>,
   pub keeper: Rc<LayoutKeeper>,
+  /// New, Open, Save, recent files, autosave and recovery (`None` only when the header has no title widget).
+  pub files: Option<Rc<Files>>,
+  /// Export and import of 3D files.
+  pub transfer: Rc<Transfer>,
 }
 
 /// How a panel toggle reads and writes its flag in the layout.
@@ -170,13 +176,8 @@ fn add_panel_action(
   shell_window.add_action(&action);
 }
 
-/// New, Open and Save wait for T-42; Undo and Redo work on the session's history.
-fn add_file_actions(window: &adw::ApplicationWindow, session: &Rc<Session>) {
-  for name in ["new", "open", "save"] {
-    let action = gio::SimpleAction::new(name, None);
-    action.set_enabled(false);
-    window.add_action(&action);
-  }
+/// Undo and Redo work on the session's history.
+fn add_history_actions(window: &adw::ApplicationWindow, session: &Rc<Session>) {
   for name in ["undo", "redo"] {
     let action = gio::SimpleAction::new(name, None);
     let session = Rc::clone(session);
@@ -207,14 +208,6 @@ fn follow_history(window: &adw::ApplicationWindow, session: &Rc<Session>) {
   );
   refresh(session);
   session.connect(move |session, _| refresh(session));
-}
-
-/// The subtitle of the window says when the document holds changes that are not saved.
-fn show_unsaved_changes(header: &adw::HeaderBar, session: &Rc<Session>) {
-  let Some(title) = header.title_widget().and_downcast::<adw::WindowTitle>() else {
-    return;
-  };
-  session.connect(move |session, _| title.set_subtitle(if session.is_dirty() { "Unsaved changes" } else { "" }));
 }
 
 /// `win.parameters`: the Parameters dialog.
@@ -288,7 +281,8 @@ fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>)
 }
 
 /// Builds the main window (not yet presented).
-pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
+/// `real_run` is false for smoke and bench runs: they neither autosave, nor offer recovery, nor touch the recent list.
+pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> Shell {
   let keeper = LayoutKeeper::new(store);
   let layout = keeper.current();
 
@@ -328,8 +322,8 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   browser.set_content(Some(&properties));
 
   let registry = builtin::registry();
-  let header = header::build(app, &create_menu(&registry));
-  show_unsaved_changes(&header, &session);
+  let recent = gio::Menu::new();
+  let header = header::build(app, &create_menu(&registry), &recent);
   let toolbar = adw::ToolbarView::new();
   toolbar.add_top_bar(&header);
   let toasts = adw::ToastOverlay::new();
@@ -348,7 +342,14 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     .build();
   collapse_below(&window, COLLAPSE_PROPERTIES_BELOW, &[&properties]);
   collapse_below(&window, COLLAPSE_BROWSER_BELOW, &[&browser, &properties]);
-  add_file_actions(&window, &session);
+  add_history_actions(&window, &session);
+  let files = header.title_widget().and_downcast::<adw::WindowTitle>().map(|title| {
+    let viewport_widget = viewport.widget.clone();
+    let thumbnail: Box<dyn Fn() -> Option<Vec<u8>>> =
+      Box::new(move || crate::files::thumbnail::render(&viewport_widget));
+    Files::install(&window, &session, &toasts, &title, &recent, Some(thumbnail), real_run)
+  });
+  let transfer = Transfer::install(&window, &session, files.clone(), &viewport.selection(), &toasts);
   add_parameters_action(&window, &session);
   add_measure_action(&window, &measure);
   let tools = ToolsUi::install(
@@ -375,7 +376,12 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   window.connect_close_request(glib::clone!(
     #[strong]
     keeper,
+    #[strong]
+    files,
     move |window| {
+      if files.as_ref().is_some_and(|files| !files.may_close()) {
+        return glib::Propagation::Stop;
+      }
       save_window_state(window, &keeper);
       glib::Propagation::Proceed
     }
@@ -393,5 +399,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     tools,
     _panel_style: panel_style,
     keeper,
+    files,
+    transfer,
   }
 }

@@ -3,6 +3,7 @@
 use crate::bench::{self, BenchOptions};
 use crate::settings::LayoutStore;
 use crate::viewport::actions;
+use crate::workers;
 use crate::{about, shortcuts, smoke, window};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -85,13 +86,16 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   options
 }
 
-const ACCELERATORS: [(&str, &[&str]); 12] = [
+const ACCELERATORS: [(&str, &[&str]); 15] = [
   ("app.quit", &["<Primary>q"]),
-  ("win.toggle-browser", &["F9"]),
-  ("win.toggle-properties", &["<Shift>F9"]),
   ("win.new", &["<Primary>n"]),
   ("win.open", &["<Primary>o"]),
   ("win.save", &["<Primary>s"]),
+  ("win.save-as", &["<Primary><Shift>s"]),
+  ("win.import", &["<Primary>i"]),
+  ("win.export", &["<Primary>e"]),
+  ("win.toggle-browser", &["F9"]),
+  ("win.toggle-properties", &["<Shift>F9"]),
   ("win.undo", &["<Primary>z"]),
   ("win.redo", &["<Primary><Shift>z"]),
   ("win.parameters", &["<Primary><Alt>r"]),
@@ -120,7 +124,8 @@ fn add_app_actions(app: &adw::Application) {
   quit.connect_activate(glib::clone!(
     #[weak]
     app,
-    move |_, _| app.quit()
+    // Closing the windows (not `quit`) lets each one ask about unsaved changes.
+    move |_, _| app.windows().iter().for_each(|window| window.close())
   ));
   let about = gio::SimpleAction::new("about", None);
   about.connect_activate(glib::clone!(
@@ -163,8 +168,9 @@ fn activate(app: &adw::Application, launch: &Launch) {
     window.present();
     return;
   }
-  let store = Rc::new(LayoutStore::open(launch.smoke || launch.bench.is_some()));
-  let shell = window::build(app, store);
+  let scripted = launch.smoke || launch.bench.is_some();
+  let store = Rc::new(LayoutStore::open(scripted));
+  let shell = window::build(app, store, !scripted);
   shell.window.present();
   let demo = launch.demo.as_deref().or(launch.bench.as_ref().map(|_| "heavy"));
   if let Some(name) = demo {
@@ -212,6 +218,8 @@ pub fn run() -> ExitCode {
   };
   app.connect_activate(move |app| activate(app, &launch));
   let code = app.run_with_args(&options.rest);
+  // No worker may still be inside the kernel when the process ends (T-52).
+  workers::shutdown();
   if scripted {
     smoke::exit_code(code)
   } else {

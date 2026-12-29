@@ -390,28 +390,15 @@ pub fn analyze_import_file(path: &std::path::Path, options: &ImportOptions) -> R
     path: path.display().to_string(),
     message: error.to_string(),
   };
-  let file = std::fs::File::open(path).map_err(io_error)?;
-  let metadata = file.metadata().map_err(io_error)?;
-  if !metadata.is_file() {
-    return Err(ImportError::Io {
-      path: path.display().to_string(),
-      message: "it is not a regular file".into(),
-    });
-  }
+  let (file, length) = crate::project::reader::open_regular(path).map_err(io_error)?;
   let limit = options.limits.max_file_bytes;
-  if metadata.len() > limit {
-    return Err(ImportError::TooLarge {
-      size: metadata.len(),
-      limit,
-    });
+  if length > limit {
+    return Err(ImportError::TooLarge { size: length, limit });
   }
   let mut bytes = Vec::new();
   bytes
-    .try_reserve_exact(usize::try_from(metadata.len()).unwrap_or(usize::MAX))
-    .map_err(|_| ImportError::TooLarge {
-      size: metadata.len(),
-      limit,
-    })?;
+    .try_reserve_exact(usize::try_from(length).unwrap_or(usize::MAX))
+    .map_err(|_| ImportError::TooLarge { size: length, limit })?;
   file.take(limit + 1).read_to_end(&mut bytes).map_err(io_error)?;
   let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
   analyze_import_owned(bytes, name.as_deref(), options)

@@ -5,8 +5,8 @@
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
 use crate::{
-  about, smoke_constraints, smoke_edit, smoke_features, smoke_gl, smoke_modify, smoke_panels, smoke_sketch,
-  smoke_timeline, smoke_tools, style, window::Shell,
+  about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_gl, smoke_modify, smoke_panels,
+  smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, style, window::Shell,
 };
 use adw::prelude::*;
 use gtk::gio::prelude::ActionGroupExt;
@@ -42,10 +42,12 @@ pub enum Part {
   Edit,
   Modify,
   Timeline,
+  Files,
+  Transfer,
 }
 
 impl Part {
-  pub const ALL: [Self; 10] = [
+  pub const ALL: [Self; 12] = [
     Self::Window,
     Self::Viewport,
     Self::Panels,
@@ -56,21 +58,28 @@ impl Part {
     Self::Edit,
     Self::Modify,
     Self::Timeline,
+    Self::Files,
+    Self::Transfer,
+  ];
+
+  /// The names in the order of `ALL` (and of the variants).
+  const NAMES: [&'static str; 12] = [
+    "window",
+    "viewport",
+    "panels",
+    "tools",
+    "features",
+    "sketch",
+    "constraints",
+    "edit",
+    "modify",
+    "timeline",
+    "files",
+    "transfer",
   ];
 
   pub fn name(self) -> &'static str {
-    match self {
-      Self::Window => "window",
-      Self::Viewport => "viewport",
-      Self::Panels => "panels",
-      Self::Tools => "tools",
-      Self::Features => "features",
-      Self::Sketch => "sketch",
-      Self::Constraints => "constraints",
-      Self::Edit => "edit",
-      Self::Modify => "modify",
-      Self::Timeline => "timeline",
-    }
+    Self::NAMES[self as usize]
   }
 
   pub fn parse(name: &str) -> Option<Self> {
@@ -365,6 +374,8 @@ async fn run_sketch_part(shell: &Rc<Shell>, report: &Report, part: Part) {
     Part::Edit => smoke_edit::run(shell, report).await,
     Part::Modify => smoke_modify::run(shell, report).await,
     Part::Timeline => smoke_timeline::run(shell, report).await,
+    Part::Files => smoke_files::run(shell, report).await,
+    Part::Transfer => smoke_transfer::run(shell, report).await,
     _ => {}
   }
 }
@@ -473,7 +484,7 @@ mod tests {
     assert_eq!(Part::parse("nope"), None);
     assert_eq!(parse_parts("window, edit"), Ok(vec![Part::Window, Part::Edit]));
     assert_eq!(parse_parts("edit,nope"), Err("nope"));
-    assert_eq!(Part::ALL.len(), 10);
+    assert_eq!(Part::ALL.len(), 12);
   }
 
   #[test]
