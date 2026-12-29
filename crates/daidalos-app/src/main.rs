@@ -5,6 +5,7 @@ mod app;
 mod bench;
 mod bench_report;
 mod browser;
+mod dialog_slot;
 mod files;
 mod forms;
 mod header;

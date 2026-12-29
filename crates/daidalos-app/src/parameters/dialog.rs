@@ -88,9 +88,10 @@ impl ParametersDialog {
     });
     dialog.build();
     OPEN.with_borrow_mut(|open| *open = Some(Rc::clone(&dialog)));
-    dialog
-      .dialog
-      .connect_closed(|_| OPEN.with_borrow_mut(|open| *open = None));
+    dialog.dialog.connect_closed({
+      let closing = dialog.me.clone();
+      move |_| OPEN.with_borrow_mut(|open| crate::dialog_slot::forget(open, &closing))
+    });
     dialog.dialog.present(Some(parent));
     dialog
   }
@@ -99,7 +100,7 @@ impl ParametersDialog {
   /// before its opening animation has run, so the handle must not wait for that signal.
   pub fn dismiss(&self) {
     self.dialog.close();
-    OPEN.with_borrow_mut(|open| *open = None);
+    OPEN.with_borrow_mut(|open| crate::dialog_slot::forget(open, &self.me));
   }
 
   /// The dialog that is open, if any.

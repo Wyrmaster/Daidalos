@@ -78,9 +78,10 @@ impl ImportDialog {
       return;
     }
     OPEN.with_borrow_mut(|open| *open = Some(Rc::clone(self)));
-    self
-      .dialog
-      .connect_closed(|_| OPEN.with_borrow_mut(|open| *open = None));
+    self.dialog.connect_closed({
+      let closing = self.me.clone();
+      move |_| OPEN.with_borrow_mut(|open| crate::dialog_slot::forget(open, &closing))
+    });
     self.dialog.present(Some(parent));
   }
 
@@ -88,7 +89,7 @@ impl ImportDialog {
   /// before its opening animation has run, so the handle must not wait for that signal.
   pub fn dismiss(&self) {
     self.dialog.close();
-    OPEN.with_borrow_mut(|open| *open = None);
+    OPEN.with_borrow_mut(|open| crate::dialog_slot::forget(open, &self.me));
   }
 
   /// The dialog that is open, if any.
