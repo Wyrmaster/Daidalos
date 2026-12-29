@@ -157,7 +157,8 @@ The pictures in this manual are not captured from the desktop. They are rendered
 its own widgets at a fixed window size in the light theme, so they stay current and never show anything private. Never take
 a manual image by hand, and never use a screen capture tool.
 
-To refresh them after a change of the interface:
+To refresh them after a change of the interface (run the command exactly like this, under `xvfb-run`: the pictures are
+reproducible only there, because a real compositor changes window sizes and the display scale):
 
 ```
 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \

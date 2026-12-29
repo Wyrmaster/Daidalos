@@ -33,14 +33,15 @@ see [Units](files-and-export.md#units).
 ![The Create menu with its sections Sketch, Solid, Modify, Transform and Construct](images/create-menu.png)
 
 1. Open the Create menu (plus sign in the header bar) and choose New Sketch in the section Sketch. The shortcut is
-   `Ctrl+Alt+S`.
-2. A column of buttons appears at the left edge of the 3D view Click XY. The sketch is made on the XY plane, the camera
+   `Ctrl+Alt+S`. The menu in the picture writes the modifiers in the application's own order (`Shift+Ctrl+X`); this
+   manual writes `Ctrl+Shift+X`, the same keys.
+2. A column of buttons appears at the left edge of the 3D view. Click XY. The sketch is made on the XY plane, the camera
    turns to look straight at it, the rest of the model is dimmed and a grid is drawn.
 3. The column now holds the sketch tools (hover over a button for its name and key). Click the Rectangle button, or
    press `R`.
 4. Click once near the middle of the grid for the first corner. Move the pointer up and to the right of the first
-   corner. Without clicking again, type `40`, press `Tab`, type `20` and press `Enter`. Instead of typing you can click the
-   opposite corner.
+   corner. Without clicking again, type `40`, press `Tab`, type `20` and press `Enter`. Instead of typing you can
+   click the opposite corner.
 
 ![New Sketch asks for the plane with the buttons XY, XZ and YZ at the left edge of the 3D view](images/new-sketch.png)
 
@@ -62,16 +63,17 @@ constrained", and Daidalos shows it in green. Pin the rectangle in place:
 
 The status line at the top of the 3D view now reads "Fully constrained" and the lines turn green.
 
-![A sketch with constraints](images/sketch-constraints.png)
+![A sketch with constraints (an example sketch, not the plate)](images/sketch-constraints.png)
 
-The picture shows a sketch with constraint symbols (H, V, lock), dimensions (the labels with mm) and the status line.
+The picture shows a different example sketch, so its sizes and its freedom count differ from yours. It shows constraint
+symbols (H, V, lock), dimensions (the labels with mm) and the status line.
 To change a size later, double-click its dimension label and type a new value, or use the Dimension tool: press `D`,
 click a line, click an empty spot (the length is taken), click where the label should stand, type the value and press
 `Enter`. A value can be an expression such as `width / 2`, see the Parameters tool in the
 [Tool reference](tool-reference.md#parameters).
 
-Finish the sketch with the blue Finish Sketch button at the bottom right of the 3D view, or press `Enter` with nothing in
-progress. A step called "Sketch" appears in the timeline and in the Browser under Sketches.
+Finish the sketch with the blue Finish Sketch button at the bottom right of the 3D view, or press `Enter` with nothing
+in progress. A step called "Sketch" appears in the timeline and in the Browser under Sketches.
 
 ## Extrude the profile
 
@@ -83,7 +85,9 @@ progress. A step called "Sketch" appears in the timeline and in the Browser unde
    is shown in the 3D view while you type.
 4. Click OK (or press `Enter`). Esc or Cancel throws the dialog away.
 
-![The Extrude dialog](images/extrude-dialog.png)
+![The Extrude dialog (an example part with a distance of 12 mm)](images/extrude-dialog.png)
+
+The picture shows a different example part (a distance of 12 mm); yours has 5 mm.
 
 A body appears in the Browser under Bodies and an "Extrude" step is added to the timeline. Drag with the left mouse
 button to orbit the view, hold `Shift` while dragging to pan, and use the mouse wheel to zoom. Click a face of the view
@@ -92,8 +96,8 @@ cube to look at the part from that side.
 ## Round the edges with a fillet
 
 1. Open the Create menu and choose Fillet in the section Modify (`Ctrl+Shift+F`).
-2. In the Edges field click Select to switch picking on, then click the top face of the plate in the 3D view. A face adds
-   all its edges, so the four edges of the top face are picked. Click an edge again to take it off.
+2. In the Edges field click Select to switch picking on, then click the top face of the plate in the 3D view. A face
+   adds all its edges, so the four edges of the top face are picked. Click an edge again to take it off.
 3. Leave Tangent chain off and type `2 mm` in the Radius field. The preview shows the rounded edges.
 4. Click OK.
 
@@ -105,7 +109,9 @@ the last good state. Double-click the chip to edit the step and enter a smaller 
 
 The timeline at the bottom now shows three chips: Sketch, Extrude and Fillet.
 
-![The timeline](images/timeline.png)
+![The timeline of an example part with two steps](images/timeline.png)
+
+The picture shows a different example part with two steps; yours has the three chips named above.
 
 You can click a chip to select the step, double-click it to edit it (the same dialog opens again), and drag the bar at
 the end of the timeline back to see the model as it was before a step. Everything after that bar is dimmed. Drag the bar
@@ -121,7 +127,9 @@ The plate should measure 40 x 20 x 5 mm. Check it before you print:
    header bar). Click the left end face of the plate and `Ctrl`-click the right end face. A card at the top left of the
    3D view shows the distance, 40 mm.
 
-![The measure card](images/measure-card.png)
+![The measure card on an example part](images/measure-card.png)
+
+The picture shows a different example part, measured between two faces 14 mm apart; yours reads 40 mm.
 
 Press `Esc` to close the measure card.
 
@@ -136,10 +144,10 @@ Press `Esc` to close the measure card.
 ![The export dialog](images/export-dialog.png)
 
 A message at the bottom reads "Exported 1 body, N triangles, 40 × 20 × 5 mm, to plate.stl" (N is the number of
-triangles). The size in
-the message is what your slicer should show when it opens the file; the unit of the STL numbers is mm, set the same in
-the slicer if it asks. Before it writes, Daidalos checks that the mesh is closed. If it finds problems it lists them in
-a question "Export with warnings?"; a closed solid like this plate normally exports without one.
+triangles). The size in the message is what your slicer should show when it opens the file; the unit of the STL
+numbers is mm, set the same in the slicer if it asks. Before it writes, Daidalos checks that the mesh is closed. If it
+finds problems it lists them in a question "Export with warnings?"; a closed solid like this plate normally exports
+without one.
 
 If you see "The model is being rebuilt. Wait until it is finished, then export.", wait a moment until the progress
 indicator at the bottom disappears, then export again.

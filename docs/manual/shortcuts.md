@@ -2,8 +2,10 @@
 
 The same shortcuts are listed inside the application: Main Menu, Keyboard Shortcuts (`Ctrl+?`). The tables on this page are
 checked against the shortcuts the application registers, so they are always up to date. Hover over any button in the header bar
-to see its name and shortcut. The application shortcuts always carry `Ctrl` or `Alt`; plain keys work only while the 3D
-view has the focus, so typing into a field never moves the camera.
+to see its name and shortcut. The application shortcuts carry `Ctrl` or `Alt`, except the function keys (`F1`, `F9`, `Shift+F9`); plain letter keys
+work only while the 3D view has the focus, so typing into a field never moves the camera. The application writes the
+modifiers in menus and tooltips in its own order (for example `Shift+Ctrl+X`); this manual writes `Ctrl+Shift+X`, the
+same keys.
 
 ## Application shortcuts
 

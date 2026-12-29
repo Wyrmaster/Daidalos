@@ -981,8 +981,9 @@ Hole, Draft, Mirror, Pattern, Move / Copy, Scale, Construction Plane and Constru
 the tool dialogs, which are opened and filled but never committed) with the drivers of
 the smoke run (`smoke_constraints`, `smoke_features`, `smoke_modify`, `smoke_panels`, `smoke_transfer`), renders the
 window's widget tree to a PNG file with a deterministic name (`<name>.png`) and exits non-zero when a state cannot be
-reached, the window has not the fixed size or an image is over 150 KB. Run it under Xvfb with the software renderer
-(`LIBGL_ALWAYS_SOFTWARE=1`, as the smoke run does), so that the images do not depend on the machine; then commit the
+reached, the window has not the fixed size or an image is over 150 KB. Run it under Xvfb (`xvfb-run`) with the software renderer
+(`LIBGL_ALWAYS_SOFTWARE=1`, as the smoke run does), so that the images do not depend on the machine; the output is
+reproducible only under `xvfb-run`, because a real compositor changes window sizes and the display scale; then commit the
 changed files. Images are never made by CI.
 
 **HARD RULE: the desktop and the screen are never captured.** The desktop can show private content. The generator renders

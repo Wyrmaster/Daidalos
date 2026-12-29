@@ -56,7 +56,8 @@ comes after this feature in the timeline and cannot be used by it.").
 **Numbers.** Every number field is a text field that accepts a number, a unit (`mm cm m in ft deg rad`), arithmetic
 (`+ - * / ^` and brackets), the functions `sin cos tan asin acos atan sqrt abs min max`, the constant `pi` and the names
 of your parameters, for example `height / 2` or `2 * 3 mm`. A plain number is read in the unit of the field (mm for a
-length, degrees for an angle). A value outside the allowed range is marked under its field ("The value is outside the allowed range (...)"). Use [Parameters](#parameters) to name values you want to change in one place.
+length, degrees for an angle). A value outside the allowed range is marked under its field ("The value is outside the
+allowed range (...)"). Use [Parameters](#parameters) to name values you want to change in one place.
 
 **Failures.** The model is rebuilt after every edit. A step that cannot be built gets a red frame in the
 [Timeline](#timeline) with the message of the kernel (for example "the fillet failed: the radius may be too large for the
@@ -68,7 +69,7 @@ selected edges"); the model keeps the bodies of the last good step. See [Trouble
 
 ![New Sketch asks for the plane with the buttons XY, XZ and YZ at the left edge of the 3D view](images/new-sketch.png)
 
-![A sketch with constraints](images/sketch-constraints.png)
+![An example sketch with constraints](images/sketch-constraints.png)
 
 **Purpose.** A sketch is a flat drawing of lines, arcs and circles on a plane. Closed shapes in it become profiles that
 Extrude, Revolve, Sweep and Loft turn into solids. Sketches are driven by constraints and dimensions, so a part can be
@@ -108,7 +109,7 @@ edit it."
 
 ### Drawing tools
 
-![The sketch tools in the column at the left edge of the 3D view, with a sketch drawn by them](images/sketch-constraints.png)
+![The sketch tool column at the left edge of the 3D view, with an example sketch](images/sketch-constraints.png)
 
 The tools are in the column at the left edge of the sketch. Hover over a button to see its name and key. A key works when
 no number is being typed.
@@ -130,8 +131,9 @@ no number is being typed.
 Three more buttons sit below the tools. Construction (`X`) makes what you draw next construction geometry: drawn dashed,
 used for constraints and snapping, but never part of a profile. Grid snaps the pointer to the grid. Project (`J`) lets you
 click a face or an edge of a body to bring its outline into the sketch as violet dash-dot curves that follow the body
-(they snap and form profiles, but cannot be moved or constrained; `Delete` removes one). Next come the Dimension button, a button that shows or hides the constraint symbols (View menu: Sketch Constraints,
-`Ctrl+Alt+K`) and, last, Look At, which turns the camera back to the sketch plane.
+(they snap and form profiles, but cannot be moved or constrained; `Delete` removes one). Next come the Dimension
+button, a button that shows or hides the constraint symbols (View menu: Sketch Constraints, `Ctrl+Alt+K`) and, last,
+Look At, which turns the camera back to the sketch plane.
 
 The snap popover switches each snap source: Endpoints, Midpoints, Centres, Quadrants, Intersections, On curve,
 Perpendicular, Tangent, Alignment guides, Projected geometry and Body edges and corners. A ring with the name of the source
@@ -140,7 +142,7 @@ Midpoint constraint.
 
 ### Constraints
 
-![A sketch with constraint symbols on its lines](images/sketch-constraints.png)
+![An example sketch with constraint symbols on its lines](images/sketch-constraints.png)
 
 A constraint fixes a relation between entities. Two ways to use one: select the entities first and press the tool (it is
 applied at once if the selection fits), or press the tool and click the entities in order (the hint says what is next;
@@ -169,7 +171,7 @@ constrained, red in conflict, orange redundant. Click a constraint symbol and pr
 
 ### Dimensions
 
-![A sketch with its dimensions shown on the lines](images/sketch-constraints.png)
+![An example sketch with its dimensions shown on the lines](images/sketch-constraints.png)
 
 A dimension fixes a size. The Dimension tool (`D`) decides by what you click: a line gives its length, a circle its diameter,
 an arc its radius, two points or a point and a line a distance, two lines an angle (or the distance when they are
@@ -181,7 +183,7 @@ sketch is refused like a constraint. Dimensions are in mm and degrees.
 
 ### Edit tools
 
-![The sketch tools in the column at the left edge of the 3D view, including the edit tools](images/sketch-constraints.png)
+![The sketch tool column at the left edge of the 3D view of an example sketch (the Modify popover is not open)](images/sketch-constraints.png)
 
 The Modify popover of the sketch column holds these tools. Each one is one undo step.
 
@@ -203,7 +205,7 @@ constraints: Length 20 mm (Line 3).").
 
 ### Extrude
 
-![The Extrude dialog](images/extrude-dialog.png)
+![The Extrude dialog on an example part](images/extrude-dialog.png)
 
 **Purpose.** Pushes a closed sketch region straight out into a solid. The most common way to start a 3D printed part.
 
@@ -293,7 +295,7 @@ or Intersect); Keep tools (off by default: the tool bodies are used up and disap
 
 **Fields.** Edges (switch Select on and click edges of one body; clicking a face adds all its edges; click an edge again to
 take it off); Tangent chain (a picked edge brings the edges that continue it without a corner); Radius (default 1 mm,
-from 0.000001 mm to 1 000 000 000 mm).
+from 0.001 mm to 1 000 000 000 mm).
 
 **Messages.** "Pick the edges of one body." If the radius is too large the step fails with "the fillet failed: the radius
 may be too large for the selected edges".
@@ -309,7 +311,7 @@ would overhang.
 
 **Start it.** Create menu, Modify, Chamfer (`Ctrl+Shift+H`). It needs a solid body.
 
-**Fields.** Edges and Tangent chain as for Fillet; Distance (default 1 mm, how far the bevel reaches along both faces).
+**Fields.** Edges and Tangent chain as for Fillet; Distance (default 1 mm, from 0.001 mm to 1 000 000 000 mm, how far the bevel reaches along both faces).
 
 **Messages.** If the distance is too large: "the chamfer failed: the distance may be too large for the selected edges".
 
@@ -474,7 +476,7 @@ them, and undo brings it back. "Cannot apply the parameters" is shown when the f
 
 ### Measure
 
-![The measure card](images/measure-card.png)
+![The measure card on an example part](images/measure-card.png)
 
 **Purpose.** Shows distances, angles, sizes and radii of what you select.
 
@@ -510,14 +512,17 @@ left out; a header collapses its group. With nothing in the document the Browser
 **What you can do.** Click a row to select it: a body row selects the body in the 3D view, and the Properties panel on the
 right describes it (kind, volume, surface area, size and corners in mm, the step that made it); selecting faces, edges or
 points in the 3D view describes them (area, length, radius, position). The eye shows or hides a body, a sketch or a
-construction plane or axis (hiding a body hides it from "All visible bodies" in the export too). Rename with a double click (on a sketch row a double click opens the sketch instead), `F2` or `Enter`; the entry checks the name as you type (empty, padded, too long or duplicate names are refused with the
-reason). Right click for Edit Sketch (or Edit Feature), Rename, Show Only, Show All, Suppress, Unsuppress and Delete. Delete (or the key `Delete`) asks first and
-names the steps that depend on the item and will be flagged. Suppress turns a step off without deleting it. A row can carry a
-badge: an error (with the message), stale, suppressed, or "not built". Double-click a sketch row, or choose Edit Sketch, to edit the sketch.
+construction plane or axis (hiding a body hides it from "All visible bodies" in the export too). Rename with a double
+click (on a sketch row a double click opens the sketch instead), `F2` or `Enter`; the entry checks the name as you
+type (empty, padded, too long or duplicate names are refused with the reason). Right click for Edit Sketch (or Edit
+Feature), Rename, Show Only, Show All, Suppress, Unsuppress and Delete. Delete (or the key `Delete`) asks first and
+names the steps that depend on the item and will be flagged. Suppress turns a step off without deleting it. A row can
+carry a badge: an error (with the message), stale, suppressed, or "not built". Double-click a sketch row, or choose
+Edit Sketch, to edit the sketch.
 
 ### Timeline
 
-![The timeline](images/timeline.png)
+![The timeline of an example part](images/timeline.png)
 
 **Purpose.** The list of every step of the model in order, along the bottom: sketches, features, constructions. It is the
 history of the part and the way to change it.
