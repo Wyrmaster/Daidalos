@@ -971,7 +971,7 @@ xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
   target/debug/daidalos --screenshots docs/manual/images
 ```
 
-`daidalos --screenshots <dir>` opens the window at a fixed size (1280 x 800 content, whatever the window manager or a shadow does; it makes the window ask for that size and not resizable) in the light colour scheme,
+`daidalos --screenshots <dir>` opens the window at a fixed size (1280 x 800 content, whatever the window manager or a shadow does; it makes the window ask for that size; the images show a dialog only when it is the window's own visible dialog and the run fails when two images are byte-identical) in the light colour scheme,
 drives the application into each state of the table `SHOTS` (empty document, sketch with constraints, Extrude dialog,
 Fillet dialog, timeline, Parameters dialog, Export dialog, Import dialog, measure card, browser) with the drivers of
 the smoke run (`smoke_constraints`, `smoke_features`, `smoke_modify`, `smoke_panels`, `smoke_transfer`), renders the

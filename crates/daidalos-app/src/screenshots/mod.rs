@@ -25,12 +25,14 @@ use std::time::Duration;
 /// The fixed size of the window in pixels (scale 1) and the colour scheme of every image.
 pub const WINDOW_SIZE: (i32, i32) = (1280, 800);
 
-/// Gives the window its fixed content size before it is shown: the content asks for [`WINDOW_SIZE`] and the window cannot
-/// be resized, so every window manager (and none) gives it exactly that size, with or without a shadow around it.
+/// Gives the window its fixed content size before it is shown: the content asks for [`WINDOW_SIZE`] and the default size is
+/// tiny, so every window manager (and none) gives it exactly that size (the window stays resizable: libadwaita shows
+/// dialogs of a non-resizable window as separate windows, which the images could not show), with or without a shadow around it.
 pub fn fix_size(window: &adw::ApplicationWindow) {
-  window.set_size_request(WINDOW_SIZE.0, WINDOW_SIZE.1);
-  window.set_default_size(1, 1);
-  window.set_resizable(false);
+  if let Some(content) = window.content() {
+    content.set_size_request(WINDOW_SIZE.0, WINDOW_SIZE.1);
+  }
+  window.set_default_size(WINDOW_SIZE.0, WINDOW_SIZE.1);
 }
 
 /// The usual size of an image as a fraction of the window: the manual shows its images at about this width anyway, and
@@ -165,12 +167,37 @@ fn write(dir: &Path, name: &str, png: &[u8]) -> Result<(), String> {
 }
 
 /// Makes one image: drives the state, renders the area, writes the file.
-async fn make(shell: &Shell, dir: &Path, shot: &Shot) -> Result<usize, String> {
+/// The first earlier image with the same bytes (a state that was not reached gives the plain window again).
+fn identical(seen: &[(&'static str, Vec<u8>)], png: &[u8]) -> Option<&'static str> {
+  seen.iter().find(|(_, other)| other == png).map(|(name, _)| *name)
+}
+
+/// The scenes that show an `adw::Dialog` over the window.
+const fn needs_dialog(scene: Scene) -> bool {
+  matches!(scene, Scene::Parameters | Scene::Export | Scene::Import)
+}
+
+async fn make(
+  shell: &Shell,
+  dir: &Path,
+  shot: &Shot,
+  seen: &mut Vec<(&'static str, Vec<u8>)>,
+) -> Result<usize, String> {
   scenes::enter(shell, shot.scene).await?;
   render::settle().await;
+  let dialog_missing = needs_dialog(shot.scene) && shell.window.visible_dialog().is_none();
   let png = render::capture(shell, shot).await;
   scenes::leave(shell, shot.scene).await;
+  if dialog_missing {
+    return Err("the dialog is not shown over the window".to_string());
+  }
   let png = png?;
+  if let Some(first) = identical(seen, &png) {
+    return Err(format!(
+      "the image is byte-identical to {first}: a state was not reached"
+    ));
+  }
+  seen.push((shot.name, png.clone()));
   write(dir, shot.name, &png)?;
   if png.len() > MAX_IMAGE_BYTES {
     return Err(format!(
@@ -183,14 +210,27 @@ async fn make(shell: &Shell, dir: &Path, shot: &Shot) -> Result<usize, String> {
   Ok(png.len())
 }
 
+#[cfg(test)]
+mod identical_tests {
+  use super::identical;
+
+  #[test]
+  fn an_image_equal_to_an_earlier_one_is_found() {
+    let seen = vec![("a", vec![1, 2]), ("b", vec![3])];
+    assert_eq!(identical(&seen, &[3]), Some("b"));
+    assert_eq!(identical(&seen, &[4]), None);
+  }
+}
+
 async fn run(shell: Rc<Shell>, dir: PathBuf, report: Report) {
   if let Err(problem) = render::prepare(&shell).await {
     report.borrow_mut().check(&format!("screenshots: {problem}"), false);
     return;
   }
   let mut total = 0;
+  let mut seen = Vec::new();
   for shot in &SHOTS {
-    let result = make(&shell, &dir, shot).await;
+    let result = make(&shell, &dir, shot, &mut seen).await;
     let line = match &result {
       Ok(bytes) => format!("{} written ({} KB)", file_name(shot.name), bytes.div_ceil(1024)),
       Err(problem) => format!("{} could not be made: {problem}", file_name(shot.name)),

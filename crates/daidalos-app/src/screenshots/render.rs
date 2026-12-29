@@ -20,7 +20,7 @@ pub async fn prepare(shell: &Shell) -> Result<(), String> {
   if !sized {
     let (width, height) = content_size(shell);
     return Err(format!(
-      "the window content is {width}x{height}, not {}x{} (the window was made to ask for it and cannot be resized)",
+      "the window content is {width}x{height}, not {}x{} (the window was made to ask for it)",
       WINDOW_SIZE.0, WINDOW_SIZE.1
     ));
   }
@@ -36,6 +36,21 @@ fn content_size(shell: &Shell) -> (i32, i32) {
     .window
     .content()
     .map_or((0, 0), |content| (content.width(), content.height()))
+}
+
+/// The size of the whole window: the content with the same margin (a shadow, if there is one) on every side; the window's
+/// own size is not read because it is not reliable before a window manager has configured the window.
+fn window_extent(shell: &Shell) -> (i32, i32) {
+  let (width, height) = content_size(shell);
+  let margin = shell
+    .window
+    .content()
+    .and_then(|content| content.compute_bounds(&shell.window))
+    .map_or((0.0, 0.0), |bounds| (bounds.x(), bounds.y()));
+  (
+    width + (margin.0 * 2.0).round() as i32,
+    height + (margin.1 * 2.0).round() as i32,
+  )
 }
 
 /// The part of the window to render, in window coordinates.
@@ -54,18 +69,15 @@ fn bounds(shell: &Shell, area: Area) -> Result<Rect, String> {
 /// Renders `area` of the window through its renderer, at `scale`.
 fn render(shell: &Shell, area: Area, scale: f64) -> Result<Vec<u8>, String> {
   let bounds = bounds(shell, area)?;
+  let extent = window_extent(shell);
   let snapshot = gtk::Snapshot::new();
   snapshot.scale(scale as f32, scale as f32);
-  gtk::WidgetPaintable::new(Some(&shell.window)).snapshot(
-    &snapshot,
-    f64::from(shell.window.width()),
-    f64::from(shell.window.height()),
-  );
+  gtk::WidgetPaintable::new(Some(&shell.window)).snapshot(&snapshot, f64::from(extent.0), f64::from(extent.1));
   let node = snapshot.to_node().ok_or_else(|| {
     format!(
       "nothing to render (the window is {}x{}, mapped: {})",
-      shell.window.width(),
-      shell.window.height(),
+      extent.0,
+      extent.1,
       shell.window.is_mapped()
     )
   })?;

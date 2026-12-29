@@ -18,6 +18,7 @@ use crate::transfer::{read_import, write};
 use crate::viewport::pose::StandardView;
 use crate::viewport::selection::SelectionItem;
 use crate::window::Shell;
+use adw::prelude::*;
 use daidalos_io::export::ExportFormat;
 use daidalos_model::document::Document;
 use daidalos_model::expr::Unit;
@@ -129,43 +130,84 @@ async fn timeline(shell: &Shell) -> Result<(), String> {
 
 async fn parameters_dialog(shell: &Shell) -> Result<(), String> {
   reached(load_bracket(shell).await, "the bracket demo")?;
+  no_dialog(shell).await?;
   ParametersDialog::present(&shell.session, &shell.window);
   reached(
     wait_for(|| ParametersDialog::open().is_some()).await,
     "the Parameters dialog",
+  )?;
+  shown(shell, "the Parameters dialog").await
+}
+
+/// Waits until no dialog is on the window any more (one that is still closing would swallow the next one).
+async fn no_dialog(shell: &Shell) -> Result<(), String> {
+  reached(
+    wait_for(|| shell.window.visible_dialog().is_none()).await,
+    "the window without a dialog",
   )
+}
+
+/// Waits until the dialog is the window's visible dialog and mapped, then until its opening animation is over
+/// (libadwaita 1.5 has no signal for it).
+async fn shown(shell: &Shell, what: &str) -> Result<(), String> {
+  let ready = wait_for(|| {
+    shell
+      .window
+      .visible_dialog()
+      .is_some_and(|dialog| dialog.child().is_some_and(|child| child.is_mapped()))
+  })
+  .await;
+  reached(ready, what)?;
+  sleep(1200).await;
+  Ok(())
 }
 
 async fn export_dialog(shell: &Shell) -> Result<(), String> {
   reached(load_bracket(shell).await, "the bracket demo")?;
+  no_dialog(shell).await?;
   let dialog = ExportDialog::new(shell.transfer.export_inputs(), |_| {});
   dialog.present(&shell.window);
-  reached(wait_for(|| ExportDialog::open().is_some()).await, "the Export dialog")
+  reached(wait_for(|| ExportDialog::open().is_some()).await, "the Export dialog")?;
+  shown(shell, "the Export dialog").await
 }
 
-/// A temporary STL of the document for the import dialog.
-fn temp_stl() -> std::path::PathBuf {
-  std::env::temp_dir().join(format!("daidalos-screenshots-{}.stl", std::process::id()))
+/// A temporary STL of the document for the import dialog: a fixed file name in a folder of this run, so that no process
+/// id shows in the image.
+fn temp_stl() -> Result<std::path::PathBuf, String> {
+  let folder = std::env::temp_dir().join(format!("daidalos-screenshots-{}", std::process::id()));
+  std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+  Ok(folder.join("bracket.stl"))
 }
 
-async fn import_dialog(shell: &Shell) -> Result<(), String> {
-  reached(load_bracket(shell).await, "the bracket demo")?;
+/// Exports the document to a temporary STL and reads it back as the import preview; the file is removed again.
+async fn stl_preview(shell: &Shell) -> Result<daidalos_io::import::ImportPreview, String> {
   let mut draft = ExportDraft::new(false);
   draft.format = ExportFormat::StlBinary;
   let request = ExportRequest {
     draft,
     selected: Vec::new(),
   };
-  let path = temp_stl();
+  let path = temp_stl()?;
   let prepared = shell.transfer.prepare(&request).await?;
   write(prepared, &path).await?;
   let preview = read_import(&path, Unit::Mm).await;
   if let Err(error) = std::fs::remove_file(&path) {
     eprintln!("daidalos: temporary file not removed: {error}");
   }
+  if let Some(folder) = path.parent() {
+    let _ = std::fs::remove_dir(folder);
+  }
+  preview
+}
+
+async fn import_dialog(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let preview = stl_preview(shell).await;
+  no_dialog(shell).await?;
   let dialog = ImportDialog::new(preview?, |_| {});
   dialog.present(&shell.window);
-  reached(wait_for(|| ImportDialog::open().is_some()).await, "the Import dialog")
+  reached(wait_for(|| ImportDialog::open().is_some()).await, "the Import dialog")?;
+  shown(shell, "the Import dialog").await
 }
 
 async fn measure_card(shell: &Shell) -> Result<(), String> {
