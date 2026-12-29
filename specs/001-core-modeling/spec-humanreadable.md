@@ -95,7 +95,7 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 
 ### [FR-10](spec.md#fr-10-import-existing-models) Importing models
 - [x] [AC-10.1](spec.md#ac-10-1) import STEP files as bodies
-- [ ] [AC-10.2](spec.md#ac-10-2) imported STEP bodies work with all features like your own
+- [x] [AC-10.2](spec.md#ac-10-2) imported STEP bodies work with all features like your own
 - [x] [AC-10.3](spec.md#ac-10-3) import STL/3MF as mesh bodies (reference, measure, move, scale, export together with solids; no Boolean combine with a mesh)
 - [x] [AC-10.4](spec.md#ac-10-4) choose units and see the size before accepting
 - [x] [AC-10.5](spec.md#ac-10-5) imported data is stored inside the project

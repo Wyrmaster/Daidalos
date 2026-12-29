@@ -1,7 +1,7 @@
 //! AC-10.2: an imported STEP body is used by the solid features like a native body. A 40 x 20 x 10 mm box is imported
-//! from a STEP file; on that body a fillet, a shell, a hole, a join and a cut with a native body, a sketch on one of its
-//! faces with an extrude from it, and a projection of its face edges are applied. Every case checks the analytic volume
-//! (or area) after the rebuild and again after the project was saved and loaded.
+//! from a STEP file; on that body a fillet, a shell, a hole, a join and a cut with a native body, a sketch on one of
+//! its faces with an extrude from it, and a projection of its face edges are applied. Every case checks the analytic
+//! volume (or area) after the rebuild and again after the project was saved and loaded.
 
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -242,7 +242,8 @@ fn a_hole_in_a_face_of_an_imported_body_takes_a_cylinder_away() {
       StepKind::Hole(HoleStep {
         body: part.body,
         face,
-        centers: vec![[expr("10 mm"), expr("10 mm")]],
+        // Centres are in the frame of the face, whose origin is the centre of the face (10 mm in y is on its edge).
+        centers: vec![[expr("5 mm"), expr("5 mm")]],
         diameter: expr("6 mm"),
         head: HoleKind::Simple,
         depth: HoleDepth::Through,

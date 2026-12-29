@@ -107,7 +107,7 @@ Every sketch and feature is a timeline step that can be edited afterwards; the m
 Bring existing models in to modify them or to model around them.
 
 - [x] <a id="ac-10-1"></a>**AC-10.1** Import a STEP file (AP203/AP214/AP242 solids) as one or more bodies, placed as an "Imported" step in the timeline
-- [ ] <a id="ac-10-2"></a>**AC-10.2** Imported STEP bodies can be used by all solid features (combine, fillet, shell, holes, sketch on face, projection) like native bodies
+- [x] <a id="ac-10-2"></a>**AC-10.2** Imported STEP bodies can be used by all solid features (combine, fillet, shell, holes, sketch on face, projection) like native bodies
 - [x] <a id="ac-10-3"></a>**AC-10.3** Import an STL or 3MF file as a mesh body, shown in the viewport and measurable; it can be used as reference (measured, moved, scaled), be grouped with solid bodies and exported again together with them; a Boolean combine with a mesh is out of scope (see below)
 - [x] <a id="ac-10-4"></a>**AC-10.4** The import dialog offers units (mm, cm, m, in) and shows the detected size before accepting
 - [x] <a id="ac-10-5"></a>**AC-10.5** Imported data is embedded in the project file, so a saved project does not depend on the original file
