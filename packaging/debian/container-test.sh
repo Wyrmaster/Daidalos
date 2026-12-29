@@ -13,6 +13,10 @@ forbidden='(-dev$|occt|opencascade|qt6|qt5|cgns|draw|tcl|tk8|vtk|x11-apps)'
 #   only systemd's pkg-config/udev data files, no compiler or headers of ours.
 whitelist=' systemd-dev '
 
+# Minimal container images exclude /usr/share/doc from dpkg (path-exclude), real desktops do not: allow it, so that the
+# manual files of the package are installed as they are on a desktop.
+if [ -f /etc/dpkg/dpkg.cfg.d/excludes ]; then sed -i '\#path-exclude=/usr/share/doc/\*#d' /etc/dpkg/dpkg.cfg.d/excludes; fi
+
 apt-get update -qq >/dev/null 2>&1 || { result apt-update "FAIL"; exit 1; }
 cp /pkg/daidalos.deb /tmp/daidalos.deb && chmod 644 /tmp/daidalos.deb
 dpkg-query -W -f '${Package}\n' | sort > /tmp/before

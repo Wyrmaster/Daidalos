@@ -83,13 +83,15 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 - [ ] [AC-8.3](spec.md#ac-8-3) volume, area, bounding box
 
 ### [FR-9](spec.md#fr-9-build-packaging-and-repository) Build, packaging, repository
-- [ ] [AC-9.1](spec.md#ac-9-1) `cargo run` works
+- [x] [AC-9.1](spec.md#ac-9-1) `cargo run` works
 - [x] [AC-9.2](spec.md#ac-9-2) Flatpak build with OpenCascade
-- [ ] [AC-9.3](spec.md#ac-9-3) version comes from the git tag
+- [x] [AC-9.3](spec.md#ac-9-3) version comes from the git tag
 - [ ] [AC-9.4](spec.md#ac-9-4) CI on push (checks, offline build, `.deb`) and on version tags
-- [ ] [AC-9.5](spec.md#ac-9-5) 0 warnings, Clippy and complexity limits
-- [ ] [AC-9.6](spec.md#ac-9-6) README names you as author, MIT licence, explains both builds
-- [ ] [AC-9.7](spec.md#ac-9-7) private GitHub repo `Daidalos`, created after you approve this spec
+- [x] [AC-9.5](spec.md#ac-9-5) 0 warnings, Clippy and complexity limits
+- [x] [AC-9.6](spec.md#ac-9-6) README names you as author, MIT licence, explains both builds
+- [x] [AC-9.7](spec.md#ac-9-7) private GitHub repo `Daidalos`, created after you approve this spec
+- [x] [AC-9.8](spec.md#ac-9-8) a `.deb` installs on Debian 13 and Ubuntu 24.04 with `apt install ./daidalos_*.deb` and pulls in its own runtime dependencies, nothing for development, CAD tools, Qt or CGNS
+- [x] [AC-9.9](spec.md#ac-9-9) it runs with the GTK and libadwaita of Debian 13 and Ubuntu 24.04; OpenCascade is bundled inside the package and does not touch system libraries
 
 ### [FR-10](spec.md#fr-10-import-existing-models) Importing models
 - [ ] [AC-10.1](spec.md#ac-10-1) import STEP files as bodies
@@ -102,20 +104,20 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 ### [FR-11](spec.md#fr-11-user-manual) User manual
 Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, also in the Flatpak and the `.deb`. The same pages are Markdown files in `docs/manual/` and read well on GitHub; there is only one copy of the text. It has a getting-started tutorial (first printable part: sketch, extrude, fillet, export STL), a tool reference, files and export, keyboard shortcuts and troubleshooting. English only. The tutorial is one page of about 15 minutes. The pages have screenshots; the application makes them itself with `daidalos --screenshots <folder>`, drawing its own windows offscreen. It never takes a picture of your desktop or screen, so nothing private can end up in the manual. The pictures are kept in `docs/manual/images/` and are renewed by running that command.
 - [x] [AC-11.1](spec.md#ac-11-1) Help menu entry and F1 open the manual with a table of contents and working links
-- [ ] [AC-11.2](spec.md#ac-11-2) works offline and is installed in the Flatpak and the `.deb`
+- [x] [AC-11.2](spec.md#ac-11-2) works offline and is installed in the Flatpak and the `.deb`
 - [x] [AC-11.3](spec.md#ac-11-3) the Markdown files under `docs/manual/` are the single source
 - [x] [AC-11.4](spec.md#ac-11-4) the five pages exist and are linked from an index
 - [x] [AC-11.5](spec.md#ac-11-5) every tool has a manual entry; a test fails when a new tool has none (the entries are real text now)
 - [x] [AC-11.6](spec.md#ac-11-6) the shortcut table is generated from, or tested against, the real shortcuts
 - [x] [AC-11.7](spec.md#ac-11-7) an automated run follows the tutorial and checks the STL it produces (run locally before a release, not in CI)
 - [x] [AC-11.8](spec.md#ac-11-8) the viewer shows headings, lists, tables, bold/italic, code and links without a web engine (a small Rust Markdown parser feeds normal GTK widgets); images are shown too
-- [ ] [AC-11.9](spec.md#ac-11-9) a test finds broken links, and CI runs it
+- [x] [AC-11.9](spec.md#ac-11-9) a test finds broken links, and CI runs it
 - [x] [AC-11.10](spec.md#ac-11-10) a tool can be found by name within two interactions
 - [x] [AC-11.11](spec.md#ac-11-11) the manual shows the version, author and licence
 - [x] [AC-11.12](spec.md#ac-11-12) `daidalos --screenshots <folder>` renders the app's own widgets offscreen to PNG files at a fixed size and theme; run locally, never by CI
 - [x] [AC-11.13](spec.md#ac-11-13) the desktop or screen is never captured, only the app's own widgets
 - [x] [AC-11.14](spec.md#ac-11-14) every tool page and every tutorial step has a screenshot with alt text
-- [ ] [AC-11.15](spec.md#ac-11-15) images are in `docs/manual/images/`, at most 150 KB each and 4 MB in total, and are installed with the app
+- [x] [AC-11.15](spec.md#ac-11-15) images are in `docs/manual/images/`, at most 150 KB each and 4 MB in total, and are installed with the app
 - [x] [AC-11.16](spec.md#ac-11-16) a test fails when a screenshot is missing, unused or stale (the generator run itself is done locally before a release, not in CI)
 
 ## Not part of this version

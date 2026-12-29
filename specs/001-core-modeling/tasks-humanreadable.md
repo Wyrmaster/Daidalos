@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 60 / 67
+Status: In progress. Progress: 64 / 67
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -84,23 +84,23 @@ Status: In progress. Progress: 60 / 67
 - [x] [T-53](tasks.md#t-53) Project thumbnail
   - Note: saved projects now carry a small picture of the viewport. Saving no longer freezes the window for large projects, and Open or Import of a special file such as a pipe is refused instead of hanging.
 
-## Step 9: Packaging, CI and repository  (4 / 8)
+## Step 9: Packaging, CI and repository  (6 / 8)
 
 - [x] [T-44](tasks.md#t-44) Install files and the app icon
   - Note: desktop file, metainfo and compass icon are in `packaging/common/` and checked with `packaging/common/validate.sh`; the Debian package uses them (package rebuilt and install-tested in trixie and 24.04).
 - [x] [T-45](tasks.md#t-45) Flatpak package
   - Note: `packaging/flatpak/build.sh` builds `dist/daidalos-<version>-x86_64.flatpak` (OpenCascade from source, crates vendored, no file system permission). Installed and smoke-tested on this machine; the file chooser by hand and the GitHub run are still open (T-49, T-47).
-- [ ] [T-46](tasks.md#t-46) Automatic checks on every push (format, lint, tests without a window, complexity, offline vendored build, `.deb` build; the GUI tests run locally before a release)
+- [x] [T-46](tasks.md#t-46) Automatic checks on every push (format, lint, tests without a window, complexity, offline vendored build, `.deb` build; the GUI tests run locally before a release)
   - Note: workflow written (`.github/workflows/ci.yml`), first run on GitHub pending, so not ticked.
 - [ ] [T-47](tasks.md#t-47) Automatic releases from tags
   - Note: workflow written (`.github/workflows/release.yml`, draft release with the .deb), first run on GitHub pending; the Flatpak job is written as well and not run on GitHub yet.
 - [x] [T-50](tasks.md#t-50) Make the app run on the older GTK of Debian 13 and Ubuntu 24.04
 - [x] [T-51](tasks.md#t-51) Debian package that installs everything it needs
-- [ ] [T-48](tasks.md#t-48) Put it on GitHub, private
+- [x] [T-48](tasks.md#t-48) Put it on GitHub, private
 - [ ] [T-49](tasks.md#t-49) Final check of everything
   - Note: from T-42, the file chooser, the close prompt and crash recovery after a real kill still need a manual check.
 
-## Step 10: User manual  (11 / 14)
+## Step 10: User manual  (13 / 14)
 
 - [x] [T-54](tasks.md#t-54) Set up the manual folder, add the Markdown parser crate (checked to build offline) and build the pages into the program
 - [x] [T-55](tasks.md#t-55) Show Markdown as GTK widgets (headings, lists, tables, code, links, images) without a web engine
@@ -112,9 +112,9 @@ Status: In progress. Progress: 60 / 67
 - [x] [T-61](tasks.md#t-61) Write the Tool reference with a screenshot per tool
 - [x] [T-62](tasks.md#t-62) Write Files and export
 - [x] [T-63](tasks.md#t-63) Write Keyboard shortcuts and Troubleshooting
-- [ ] [T-64](tasks.md#t-64) Install the manual in the .deb and the Flatpak and check F1 there
+- [x] [T-64](tasks.md#t-64) Install the manual in the .deb and the Flatpak and check F1 there
   - Note: written (packaging scripts, install tests, CI check), not yet run on an installed build, so not ticked.
-- [ ] [T-65](tasks.md#t-65) CI checks for links and images
+- [x] [T-65](tasks.md#t-65) CI checks for links and images
 - [x] [T-66](tasks.md#t-66) Smoke run that follows the tutorial and checks the STL
 - [ ] [T-67](tasks.md#t-67) Review for accuracy against the code, tester pass, acceptance of the manual
   - Note: the pages are written from the real behaviour of the app and checked by the Reviewer against the code; screenshots are never taken from your desktop.

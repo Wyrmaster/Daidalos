@@ -444,3 +444,80 @@ fn collect_figures(blocks: &[Block], found: &mut Vec<String>) {
     }
   }
 }
+
+/// T-67 tester pass: hostile and odd input to the pure parts of the viewer must neither panic nor hang.
+mod hostile {
+  use super::super::blocks::parse;
+  use super::super::inline::{markup, plain_text};
+  use super::super::links::{Target, resolve};
+  use super::super::nav::{contents, search};
+
+  fn blocks_of(text: &str) -> usize {
+    parse(text).len()
+  }
+
+  #[test]
+  fn odd_documents_parse_without_a_panic() {
+    assert_eq!(blocks_of(""), 0);
+    assert_eq!(blocks_of("\n\n\n"), 0);
+    blocks_of(&"a".repeat(2_000_000));
+    blocks_of(&"word ".repeat(400_000));
+    blocks_of("<script>alert(1)</script>\n\n<b>x</b> and <img src=x onerror=y>");
+    blocks_of("# \u{1F600}\u{202E}\u{0}\u{1}\u{7f} \u{4e2d}\u{6587}\n\n\u{1F600} **\u{0301}**");
+    blocks_of("![](missing.png) ![alt](../../etc/passwd) [x](#nope) [y](nothing.md#also) []() [](#)");
+    blocks_of("|a|b|\n|-|-|\n|1|\n|1|2|3|4|5|\n");
+    blocks_of("|a|\n|-|\n");
+    blocks_of("```\nunterminated");
+    blocks_of("[a]: b\n\n[a]\n\n[[[[[[[[[[[[[[[");
+  }
+
+  #[test]
+  fn huge_and_deep_structures_parse() {
+    let columns = 2000;
+    let head = format!("|{}\n|{}\n", "h|".repeat(columns), "-|".repeat(columns));
+    let row = format!("|{}\n", "c|".repeat(columns));
+    blocks_of(&format!("{head}{}", row.repeat(500)));
+    blocks_of(&">".repeat(5000));
+    blocks_of(&format!("{} x", "> ".repeat(2000)));
+    let nested: String = (0..300).map(|depth| format!("{}- x\n", " ".repeat(depth * 2))).collect();
+    blocks_of(&nested);
+    blocks_of(&format!("{}x{}", "*".repeat(3000), "*".repeat(3000)));
+    blocks_of(&format!("{}x{}", "[".repeat(5000), "](a)".repeat(100)));
+    let many_headings: String = (0..20_000).map(|n| format!("## Same {}\n", n % 3)).collect();
+    let entries = contents([("big.md", many_headings.as_str())]);
+    assert_eq!(entries.len(), 20_000);
+  }
+
+  #[test]
+  fn markup_and_plain_text_survive_odd_inlines() {
+    for text in ["**a *b ~~c~~ `d` [e](f&g\"h)**", "<>&\"'", "`<b>`", "\u{0}\u{1}"] {
+      let blocks = parse(text);
+      let _ = blocks.len();
+    }
+    let blocks = parse("[a&b](x\"y)");
+    if let Some(super::Block::Paragraph(content)) = blocks.first() {
+      let text = markup(content);
+      assert!(!text.contains("x\"y"), "{text}");
+      assert_eq!(plain_text(content), "a&b");
+    }
+  }
+
+  #[test]
+  fn search_takes_any_text() {
+    let entries = contents([("a.md", "# Tool\n\n## Extrude (mm)\n\n## [x]*\n")]);
+    for query in ["", "   ", ".*", "(", "[", "\\", "*", "\u{1F600}", "\u{130}", "ß", "EXTRUDE", &"x".repeat(1_000_000)] {
+      let _ = search(&entries, query);
+    }
+    assert_eq!(search(&entries, ".*").len(), 0);
+    assert_eq!(search(&entries, "[x]*").len(), 1);
+    assert_eq!(search(&entries, "(MM)").len(), 1);
+  }
+
+  #[test]
+  fn links_of_every_shape_resolve() {
+    for dest in ["", "#", "##", "a#b#c", "?x", "..", "../..", "a/./b/../../..", "C:\\x", "file:///etc/passwd", "javascript:1", "HTTP://x"] {
+      let _ = resolve(dest);
+    }
+    assert_eq!(resolve("a#b#c"), Target::Page { name: "a".into(), anchor: Some("b#c".into()) });
+  }
+}
