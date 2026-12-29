@@ -6,6 +6,7 @@ mod export_support;
 mod fuzzlite;
 mod hostile;
 mod import;
+mod import_features;
 mod migrate;
 mod recovery;
 mod recovery_hostile;

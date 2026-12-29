@@ -31,7 +31,7 @@ Interactive view of bodies, sketches and construction planes.
 - [x] <a id="ac-2-4"></a>**AC-2.4** Bodies render shaded with visible edges; wireframe and shaded-with-edges modes can be toggled
 - [x] <a id="ac-2-5"></a>**AC-2.5** Faces, edges, vertices, bodies and sketch elements can be hovered and selected; multi-select with Ctrl
 - [x] <a id="ac-2-6"></a>**AC-2.6** The origin, the three origin planes and a ground grid are shown and can be hidden
-- [ ] <a id="ac-2-7"></a>**AC-2.7** A body of 50 000 triangles stays interactive (at least 30 fps) on the owner's machine
+- [x] <a id="ac-2-7"></a>**AC-2.7** A body of 50 000 triangles stays interactive (at least 30 fps) on the owner's machine
 
 ### FR-3 Sketching
 Create a sketch on an origin plane or on a planar face, draw profiles, and fully constrain them.

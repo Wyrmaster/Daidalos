@@ -24,7 +24,7 @@ A normal GNOME-style window: header bar, side panels, 3D view, timeline at the b
 - [x] [AC-2.4](spec.md#ac-2-4) shaded, edges, wireframe
 - [x] [AC-2.5](spec.md#ac-2-5) hover and select faces, edges, bodies
 - [x] [AC-2.6](spec.md#ac-2-6) origin, planes and grid, can be hidden
-- [ ] [AC-2.7](spec.md#ac-2-7) stays smooth with a 50 000-triangle body
+- [x] [AC-2.7](spec.md#ac-2-7) stays smooth with a 50 000-triangle body
 
 ### [FR-3](spec.md#fr-3-sketching) Sketching
 Draw on a plane or a flat face, then pin the shape down with constraints and dimensions.

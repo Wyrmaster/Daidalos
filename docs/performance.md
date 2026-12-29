@@ -122,3 +122,10 @@ the 33 ms budget.
 - The CPU picker (fallback without GL) costs 0.5 ms here, 1.6 ms at 211 000 triangles, and linear in the triangle count.
 - Measured on the NVIDIA GPU only (the GPU line of the report is the one GTK made its context on; the Radeon 780M iGPU
   of this machine was not measured).
+
+## Result on the owner's machine (AC-2.7)
+
+Run on 2026-12-29 with the release build (`target/release/daidalos --bench`, v1.0.0, NVIDIA GeForce RTX 5070 Ti, viewport
+1400 x 801, MSAA 4x, 50 296 triangles, 300 frames per phase). The frame clock delivered 97.1 fps (shaded with edges,
+grid, planes and axes, selection and hover), 99.9 fps (wireframe) and 99.7 fps (model only), against the required 30 fps.
+The frame cost averaged 0.31, 0.27 and 0.22 ms. AC-2.7 holds.

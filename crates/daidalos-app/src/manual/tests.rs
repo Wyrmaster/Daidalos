@@ -479,7 +479,9 @@ mod hostile {
     blocks_of(&format!("{head}{}", row.repeat(500)));
     blocks_of(&">".repeat(5000));
     blocks_of(&format!("{} x", "> ".repeat(2000)));
-    let nested: String = (0..300).map(|depth| format!("{}- x\n", " ".repeat(depth * 2))).collect();
+    let nested: String = (0..300)
+      .map(|depth| format!("{}- x\n", " ".repeat(depth * 2)))
+      .collect();
     blocks_of(&nested);
     blocks_of(&format!("{}x{}", "*".repeat(3000), "*".repeat(3000)));
     blocks_of(&format!("{}x{}", "[".repeat(5000), "](a)".repeat(100)));
@@ -505,7 +507,20 @@ mod hostile {
   #[test]
   fn search_takes_any_text() {
     let entries = contents([("a.md", "# Tool\n\n## Extrude (mm)\n\n## [x]*\n")]);
-    for query in ["", "   ", ".*", "(", "[", "\\", "*", "\u{1F600}", "\u{130}", "ß", "EXTRUDE", &"x".repeat(1_000_000)] {
+    for query in [
+      "",
+      "   ",
+      ".*",
+      "(",
+      "[",
+      "\\",
+      "*",
+      "\u{1F600}",
+      "\u{130}",
+      "ß",
+      "EXTRUDE",
+      &"x".repeat(1_000_000),
+    ] {
       let _ = search(&entries, query);
     }
     assert_eq!(search(&entries, ".*").len(), 0);
@@ -515,9 +530,28 @@ mod hostile {
 
   #[test]
   fn links_of_every_shape_resolve() {
-    for dest in ["", "#", "##", "a#b#c", "?x", "..", "../..", "a/./b/../../..", "C:\\x", "file:///etc/passwd", "javascript:1", "HTTP://x"] {
+    for dest in [
+      "",
+      "#",
+      "##",
+      "a#b#c",
+      "?x",
+      "..",
+      "../..",
+      "a/./b/../../..",
+      "C:\\x",
+      "file:///etc/passwd",
+      "javascript:1",
+      "HTTP://x",
+    ] {
       let _ = resolve(dest);
     }
-    assert_eq!(resolve("a#b#c"), Target::Page { name: "a".into(), anchor: Some("b#c".into()) });
+    assert_eq!(
+      resolve("a#b#c"),
+      Target::Page {
+        name: "a".into(),
+        anchor: Some("b#c".into())
+      }
+    );
   }
 }
