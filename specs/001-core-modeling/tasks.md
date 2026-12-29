@@ -50,7 +50,7 @@ Status: In progress
 ## Step 6: Application shell and viewport
 
 - [x] <a id="t-27"></a>**T-27** Application, window, header bar, split views, light/dark, about dialog, GSettings layout memory ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.1](spec.md#ac-1-1), [AC-1.3](spec.md#ac-1-3), [AC-1.4](spec.md#ac-1-4))
-- [ ] <a id="t-28"></a>**T-28** Compare with Stencil side by side and adjust spacing, icons and styling ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.2](spec.md#ac-1-2))
+- [x] <a id="t-28"></a>**T-28** Compare with Stencil side by side and adjust spacing, icons and styling ([FR-1](spec.md#fr-1-application-shell-and-look), [AC-1.2](spec.md#ac-1-2))
 - [x] <a id="t-29"></a>**T-29** GL viewport: renderer, shaded mesh, edges, grid, origin planes, shading modes ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.4](spec.md#ac-2-4), [AC-2.6](spec.md#ac-2-6))
 - [x] <a id="t-30"></a>**T-30** Camera: orbit/pan/zoom with mouse and touchpad, fit, perspective/ortho, view cube, standard views ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.1](spec.md#ac-2-1), [AC-2.2](spec.md#ac-2-2), [AC-2.3](spec.md#ac-2-3))
 - [x] <a id="t-31"></a>**T-31** ID-pass picking, hover and selection of faces/edges/vertices/bodies, multi-select ([FR-2](spec.md#fr-2-3d-viewport), [AC-2.5](spec.md#ac-2-5))
@@ -111,7 +111,7 @@ Status: In progress
 - [ ] <a id="t-48"></a>**T-48** Create private GitHub repository Daidalos and push (after the owner approves the plan) ([FR-9](spec.md#fr-9-build-packaging-and-repository), [AC-9.7](spec.md#ac-9-7))
 - [ ] <a id="t-49"></a>**T-49** Final acceptance run: every AC checked, tester pass, status Done ([FR-1](spec.md#fr-1-application-shell-and-look), [FR-2](spec.md#fr-2-3d-viewport), [FR-3](spec.md#fr-3-sketching), [FR-4](spec.md#fr-4-solid-features), [FR-5](spec.md#fr-5-parametric-timeline-and-parameters), [FR-6](spec.md#fr-6-projects-and-files), [FR-7](spec.md#fr-7-export-for-3d-printing), [FR-8](spec.md#fr-8-browser-and-measuring), [FR-9](spec.md#fr-9-build-packaging-and-repository), [FR-10](spec.md#fr-10-import-existing-models))
   - Note (from T-42): manual check pending until T-49: the native file chooser, the close prompt and crash recovery after a real kill (the logic is covered by tests and the smoke part).
-  - Note (from T-28): manual check pending until T-49 (AC-1.2 and T-28 stay open): run `flatpak run me.fouquet.Stencil` and `cargo run -p daidalos-app -- --demo bracket` side by side (light and dark) and compare header bar, sidebars, dialogs and spacing. No screenshot could be taken in the agent environment (the screenshot portal is denied; only a whole-desktop X capture was possible and was discarded). Compared instead: Stencil's public Flathub screenshots and its installed binary strings (libadwaita widgets, `*-symbolic` icons, `boxed-list`, `navigation-sidebar`, `dim-label`, `suggested-action`/`destructive-action`, 12 px margins) against `header.rs`, `panels.rs`, `style.rs`, `browser/`, `properties/`, `forms/widgets.rs`, and the export/import dialogs. They use the same widget set, class names and 12 px margins, so no code change was made.
+  - Note (from T-28): the owner compared the application with Stencil by hand and accepted it (2026-12-29); AC-1.2 and T-28 are ticked. Earlier code-level comparison: same widget set, class names and 12 px margins as Stencil, no code change was needed.
 
 ## Step 10: User manual (FR-11)
 

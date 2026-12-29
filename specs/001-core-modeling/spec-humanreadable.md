@@ -13,7 +13,7 @@ like Stencil (GTK4 / libadwaita). Written in Rust with OpenCascade as the geomet
 ### [FR-1](spec.md#fr-1-application-shell-and-look) The window
 A normal GNOME-style window: header bar, side panels, 3D view, timeline at the bottom. It follows light/dark mode.
 - [ ] [AC-1.1](spec.md#ac-1-1) libadwaita widgets, follows light/dark live
-- [ ] [AC-1.2](spec.md#ac-1-2) looks consistent with Stencil
+- [x] [AC-1.2](spec.md#ac-1-2) looks consistent with Stencil
 - [ ] [AC-1.3](spec.md#ac-1-3) panels can be hidden, layout is remembered
 - [ ] [AC-1.4](spec.md#ac-1-4) about dialog shows version, author and MIT licence
 

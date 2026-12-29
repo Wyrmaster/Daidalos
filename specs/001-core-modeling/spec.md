@@ -18,7 +18,7 @@ middle, a properties panel on the right, and the timeline along the bottom. Foll
 accent colour. Layout adapts to narrow windows (panels collapse into sidebars/overlays) but the primary target is desktop.
 
 - [ ] <a id="ac-1-1"></a>**AC-1.1** Window uses libadwaita widgets and follows the system light/dark setting live
-- [ ] <a id="ac-1-2"></a>**AC-1.2** Header bar, panels and dialogs look consistent with Stencil (same widget set, spacing, icon style)
+- [x] <a id="ac-1-2"></a>**AC-1.2** Header bar, panels and dialogs look consistent with Stencil (same widget set, spacing, icon style)
 - [ ] <a id="ac-1-3"></a>**AC-1.3** Panels can be shown and hidden, and the layout is kept across restarts
 - [ ] <a id="ac-1-4"></a>**AC-1.4** The about dialog shows the version without build number, the author Stefan Pichler and the MIT licence
 
