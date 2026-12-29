@@ -185,6 +185,21 @@ impl Document {
     Ok(())
   }
 
+  /// Replaces all parameters at once, in the given order. Refused (the document stays as it was) for a bad name, a repeated
+  /// name, an expression that is too long, too many parameters or a cycle; the final list is checked as a whole, so the
+  /// order of the entries does not matter (a parameter may use one that comes later in the list).
+  pub fn set_parameters(&mut self, parameters: Vec<Parameter>) -> DocumentResult<()> {
+    if parameters.len() > MAX_PARAMETERS {
+      return Err(DocumentError::TooMany {
+        what: "parameters",
+        limit: MAX_PARAMETERS,
+      });
+    }
+    validate::check_parameters(&parameters)?;
+    self.parameters = parameters;
+    Ok(())
+  }
+
   /// Removes a parameter. Expressions that use it fail when they are evaluated.
   pub fn remove_parameter(&mut self, name: &str) -> DocumentResult<Parameter> {
     let index = self

@@ -304,3 +304,94 @@ fn observers_may_read_the_session() {
   session.set_visible(&BODY, false);
   assert_eq!(seen.get(), 1);
 }
+
+fn solids_session() -> Rc<Session> {
+  let (model, engine) = build_demo_with_engine("solids").unwrap();
+  let session = Session::new();
+  session.load_built(engine, model);
+  session
+}
+
+fn names(session: &Session) -> Vec<String> {
+  session
+    .document()
+    .timeline()
+    .iter()
+    .map(|step| step.name.clone())
+    .collect()
+}
+
+#[test]
+fn the_rollback_marker_is_an_undoable_edit_that_rebuilds_up_to_it() {
+  let session = block_session();
+  let sketch = step_id(&session, "Block sketch");
+  assert_eq!(session.rollback(), None);
+  session.set_rollback(None).unwrap();
+  assert!(!session.can_undo(), "the marker is already at the end");
+  session.set_rollback(Some(sketch)).unwrap();
+  assert_eq!(session.rollback(), Some(sketch));
+  assert_eq!(session.undo_label().as_deref(), Some("Roll back to 'Block sketch'"));
+  assert!(session.wait_idle(LIMIT));
+  assert!(session.model().is_some_and(|model| model.bodies().is_empty()));
+  session.set_rollback(None).unwrap();
+  assert_eq!(session.undo_label().as_deref(), Some("Roll forward to the end"));
+  assert!(session.wait_idle(LIMIT));
+  assert_eq!(session.model().map(|model| model.bodies().len()), Some(1));
+  session.undo();
+  assert_eq!(session.rollback(), Some(sketch));
+  assert!(session.set_rollback(Some(StepId(999))).is_err());
+  session.set_rollback(None).unwrap();
+  let extrude = step_id(&session, "Block extrude");
+  let entries = session.undo_label();
+  session.set_rollback(Some(extrude)).unwrap();
+  assert_eq!(session.rollback(), None, "the marker on the last step is the end");
+  assert_eq!(session.undo_label(), entries, "and makes no undo entry");
+}
+
+#[test]
+fn a_step_is_moved_where_its_dependencies_allow() {
+  let session = solids_session();
+  let before = names(&session);
+  let (base, plane, top) = (
+    step_id(&session, "Base sketch"),
+    step_id(&session, "Top plane"),
+    step_id(&session, "Top sketch"),
+  );
+  let error = session.check_move(top, 4).unwrap_err();
+  assert!(error.contains("Top plane"), "{error}");
+  assert!(session.move_step(top, 4).is_err());
+  assert_eq!(names(&session), before);
+  assert!(!session.can_undo());
+  session.move_step(plane, 4).unwrap();
+  assert!(!session.can_undo(), "moving a step where it is changes nothing");
+  assert!(session.check_move(base, 3).is_ok());
+  session.move_step(base, 3).unwrap();
+  assert_eq!(names(&session)[3], "Base sketch");
+  assert_eq!(session.undo_label().as_deref(), Some("Move 'Base sketch'"));
+  session.undo();
+  assert_eq!(names(&session), before);
+  assert!(session.move_step(StepId(999), 0).is_err());
+}
+
+#[test]
+fn editing_the_parameters_is_one_undo_step() {
+  use crate::parameters::draft;
+  let session = block_session();
+  let before = session.document().parameters().to_vec();
+  let mut drafts = draft::drafts_of(&session.document());
+  drafts.push(draft::Draft::blank());
+  drafts[0].expression = "7 mm".into();
+  let last = drafts.len() - 1;
+  drafts[last].name = "extra".into();
+  drafts[last].expression = "2 * 3 mm".into();
+  session
+    .edit("Edit parameters", |document| draft::apply(document, &drafts))
+    .unwrap();
+  assert_eq!(session.document().parameters().len(), before.len() + 1);
+  assert_eq!(session.undo_label().as_deref(), Some("Edit parameters"));
+  session.undo();
+  assert_eq!(session.document().parameters(), before);
+  assert!(!session.can_undo());
+  session.redo();
+  assert_eq!(session.document().parameters().len(), before.len() + 1);
+}

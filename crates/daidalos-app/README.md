@@ -10,7 +10,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `app.rs` | `adw::Application` (id `io.github.Wyrmaster.Daidalos`), command line (`parse_options`: `--smoke`, `--demo <name>`), `app.quit/about/preferences`, accelerators |
 | `window.rs` | Main window: `adw::ToolbarView`, two nested `adw::OverlaySplitView`, breakpoints, `win.*` actions (incl. undo/redo, `win.measure`), `LayoutKeeper` (debounced layout saving); builds the `Session` and wires browser, properties panel, measure tool and viewport to it |
 | `header.rs` | Header bar: panel toggles, New/Open/Save (disabled placeholders until T-42), Undo/Redo (the session's history), Measure toggle, View menu, main menu |
-| `panels.rs` | `PanelStyle` (palette CSS for the viewport area, the sidebars and the measure card), the timeline bar with the rebuild progress and its Cancel button |
+| `panels.rs` | `PanelStyle` (palette CSS for the viewport area, the sidebars, the measure card, the timeline chips), the rebuild status (progress, Cancel, Retry) shown at the right end of the timeline |
 | `style.rs` | `Palette` and the pure function `palette(dark, accent)`; `current_palette` reads the `adw::StyleManager` |
 | `settings.rs` | `WindowLayout` (pure, clamped), `MeshPreset`, `LayoutStore` (GSettings with memory fallback) |
 | `about.rs` | `adw::AboutDialog`, shows the build-time `DAIDALOS_VERSION` (major.minor.patch) |
@@ -27,8 +27,11 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `tools/` | The tool framework (T-34): `Tool`, `ToolHost`, `ToolController` (`tool.rs`), events, overlay primitives, `Command`, registry and the built-in tools, `FeatureTool`; GTK side `ui.rs`, `host.rs`, `paint.rs` |
 | `forms/` | Feature dialogs (T-34, T-38): expression check, field descriptors, `StepEditor`, `FormSession` (checks, preview schedule, command), preview backend, profile list, selection capture, `widgets.rs` (libadwaita rows, ordered lists), `candidates.rs` (lists for the pickers), `overlays.rs`, `operation.rs` (new body / join / cut / intersect shared by four dialogs), the dialogs `extrude.rs`, `revolve.rs`, `sweep.rs`, `loft.rs`, `combine.rs`; T-39: `dressup.rs` (fillet, chamfer), `shell.rs`, `hole.rs`, `draft.rs`, `mirror.rs`, `pattern.rs`, `transform.rs` (move, scale), `construct.rs` (plane, axis), `helpers.rs`, `pickset.rs`, `chain.rs` |
 | `smoke_modify.rs` | The modify part of the smoke run (T-39): the eleven dialogs of Modify, Transform and Construct on the `parts` demo, the select mode with a picked face, failure paths, Edit Feature, screenshots |
+| `timeline/` | The timeline (T-40), see below: pure `items.rs`, widgets `mod.rs`, `chip.rs`, `marker.rs`, `actions.rs` |
+| `parameters/` | The Parameters dialog (T-41), see below: pure `draft.rs`, widgets `dialog.rs` |
+| `smoke_timeline.rs` | The timeline part of the smoke run (T-40, T-41): chips, Parameters dialog, rollback, error chip, menu, double click, reorder, screenshots |
 | `smoke_tools.rs` | The tools part of the smoke run (T-34): the Extrude dialog end to end with screenshots |
-| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify): `--smoke-part <name>`, `--smoke` runs all |
+| `smoke.rs` parts | `Part` (window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline): `--smoke-part <name>`, `--smoke` runs all |
 | `smoke_features.rs` | The feature dialogs part of the smoke run (T-38): Revolve, Sweep, Loft, Combine, Extrude to a plane and the New body to Join switch on the `solids` demo, screenshots |
 | `smoke_constraints.rs` | The constraints part of the smoke run (T-36): tools by events, status, glyphs, refusal, drag, conflict, parameter change |
 | `smoke_edit.rs` | The edit tools part of the smoke run (T-37): trim, offset, mirror, pattern panel, fillet, extend, profile picking into the Extrude dialog, projection of a face, screenshots |
@@ -36,7 +39,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema |
 
 Layout: the browser (left) and the properties panel (right) are `OverlaySplitView`s around the viewport; the timeline
-bar is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 700 sp both do
+is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 700 sp both do
 (only the last matching `Breakpoint` is active, so the narrower one lists both splits). Keys: F9 browser, Shift+F9
 properties, Ctrl+Q quit, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+M measure (`M` in the viewport), F2 rename and Delete in the browser (all in the shortcuts dialog), Ctrl+N/O/S (placeholders until T-42).
 
@@ -324,6 +327,63 @@ edited by the dialog. A pattern or mirror of a feature only repeats extrusions, 
 intersect. The chain of a tangent edge needs the real model on screen. The select toggle of a multiple field stays on until it is
 switched off (no preview meanwhile). Construction planes and axes have a fixed drawing size. Edges and faces that are selected in
 the viewport when a dialog opens are not taken (profiles are).
+
+## Timeline and parameters (T-40, T-41)
+
+**Timeline (`src/timeline/`).** The bottom bar lists every step of the document as a chip (icon, name; the icon is the
+one of the tool that makes the step, a pencil for sketches, from `items.rs::icon_name`) in timeline order, scrolls
+sideways, and holds the rebuild status at its right end. `items.rs` is pure: `items(&Document)` (one `Item` per step with
+its `Mark` normal / suppressed / failed(message) and `rolled_back`), `marker_gap`, `rollback_for`, `gap_at` (the gap
+under the pointer from the centres of the chips) and `menu_sections` (what the context menu offers); they are unit
+tested. `Timeline` (`mod.rs`) observes the session (`Change::{Document, States, Model}`) and replaces the chips only
+when the items or the marker changed. Everything it does is a session edit (one undo step each), so Undo and Redo cover
+it (`session/steps.rs`: `set_rollback`, `move_step`, `check_move`).
+
+- **Rollback marker** (`marker.rs`): a bar between two chips. Dragging it (a `GestureDrag` on the strip that starts only
+  on the marker) moves it between the chips; on release the model is rolled back to the step before it ("Roll back to
+  'X'"); at the end it rolls forward again. Steps after the marker are dimmed. New steps are inserted after the marker
+  (the document does that). Keyboard users: "Roll Back to Here" and "Roll Forward to End" in the context menu.
+- **Reorder** (`chip.rs`): a chip is a drag source (the step id) and a drop target: dropping a step on another gives it
+  that place. While a step is over a chip, a frame says whether that is allowed (accent colour) or blocked (error colour,
+  no drop), from `Document::move_step`'s dependency check; a refused drop says why in a toast. Keyboard: Alt+Left and
+  Alt+Right, "Move Earlier" / "Move Later" in the menu.
+- **Context menu** (right click, Menu key, Shift+F10; `actions.rs`, actions `timeline.*`): Edit (when a dialog edits
+  the step), Rename (a dialog that checks the name as it is typed), Suppress / Unsuppress, Roll Back to Here / Roll
+  Forward to End, Move Earlier / Later, Delete (the confirmation of the browser, `browser::actions::confirm_delete`,
+  which names the steps that will be flagged). Double click or Enter edits the step (`win.edit-step`; a step without
+  a dialog opens the rename dialog), F2 renames, Delete deletes.
+- **Errors** (AC-4.10): a failed step (or one flagged because a step it depended on was deleted) gets a red frame, a
+  warning icon and its message under the name (cut at 28 characters, the tooltip has all of it, "Failed: ..."). The
+  model keeps the bodies of the last good step (T-14), so the viewport shows the last valid state.
+- Suppressed steps are struck through, selected chips (click) are tinted. The chip styles are in `panels.rs` (`TIMELINE_CSS`).
+
+Smoke hooks (`Timeline::{shown, chip_view, marker_position, drag_marker, drop_step, drop_problem, menu_of, run,
+activate}`) go through the same functions as the gestures; the gestures themselves (pointer drag, drag and drop) are not
+driven by synthetic pointer events.
+
+**Parameters (`src/parameters/`).** `win.parameters` (header button with the calculator icon, Ctrl+Alt+R) opens a
+dialog with one row per user parameter: name, expression, value (in the unit of the row), unit, comment and a remove
+button, plus "Add Parameter". `draft.rs` is pure: `Draft` rows, `check` (names valid, unique, renamable; expressions
+evaluated together as one `ParameterTable`, so a row that uses another row's new value, an unknown name, a wrong
+dimension and a cycle between rows show at once), `is_changed`, `apply` (remove, rename, set; one document edit). The
+dialog re-checks all rows on every keystroke; Apply is enabled only when no row has a problem and something changed (it is `Document::set_parameters`, the final list checked as a whole, so row order and swaps do not matter),
+and it is the undo step "Edit parameters". A parameter that a step or another parameter uses cannot be renamed (the
+message names the user); removing a used parameter is allowed (the expressions that use it fail and the rebuild flags
+the steps; undo brings it back). A parameter change rebuilds the model like any edit (AC-5.6).
+
+**Expression entry (AC-5.4, AC-5.5).** Every numeric field in the application is a text field checked by
+`forms/expr.rs` (feature dialogs), `sketching/numeric.rs` and the dimension tool (sketch), so a number, a unit
+(`mm cm m in ft deg rad`), arithmetic, parentheses, functions and parameter names work everywhere; a unit test
+(`parameters/mod.rs`) keeps a spin button or scale from slipping in. Undo and redo are the header buttons and
+Ctrl+Z / Ctrl+Shift+Z.
+
+**Smoke.** `smoke_timeline.rs` (part `timeline`, about 12 s) runs on the `parts` demo: chips and selection, the dialog
+through the window action (cycle and syntax error, Apply, binding an extrusion to `depth`, changing it to 8 mm and
+watching the volume follow, refusing a rename of a used parameter, Cancel), a fillet through its dialog, the rollback
+marker (drag to the extrude and back, undo, redo, the volume at each stage), a fillet of 50 mm with the error on its
+chip and the block kept, the menu (suppress, unsuppress, rename dialog), double click opening the Edit dialog, and on the
+`solids` demo a blocked drop, a drop, Move Earlier, undo and the delete question. It writes
+`timeline-{parameters,rollback,error}-{light,dark}.png`.
 
 ## Sketch mode (T-35, `src/sketching/`)
 
@@ -773,7 +833,7 @@ cargo run -p daidalos-app            # normal start
 
 ```
 target/debug/daidalos --smoke                      # all parts in order, watchdog 300 s (about 65 s on the development machine)
-target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
+target/debug/daidalos --smoke-part tools           # one part: window, viewport, panels, tools, features, sketch, constraints, edit, modify, timeline (watchdog 120 s; 3 to 18 s each); several: --smoke-part window,constraints
 DAIDALOS_SCREENSHOT_DIR=/some/dir target/debug/daidalos --smoke   # also writes shell-*.png, viewport-*.png and panels-*.png
 cargo run -p daidalos-app -- --demo bracket          # the demo model in the viewport
 ```

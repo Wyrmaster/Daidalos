@@ -9,6 +9,7 @@
 
 pub mod drive;
 pub mod edit;
+mod steps;
 pub mod view;
 
 use std::cell::{Cell, RefCell};

@@ -23,8 +23,9 @@ Status: In progress. Details in [plan.md](plan.md).
    written and read by us. Every reader checks sizes and paths so broken files cannot hurt.
 5. **App and viewport** ([T-27 to T-33](tasks.md#t-27)): window layout, light/dark, orbit/pan/zoom, view cube, selection
    by drawing IDs and reading the pixel under the cursor.
-6. **Tools** ([T-34 to T-41](tasks.md#t-34)): sketch tools, feature dialogs with live preview, timeline widget,
-   parameters dialog.
+6. **Tools** ([T-34 to T-41](tasks.md#t-34)): sketch tools, feature dialogs with live preview, timeline (a row of step chips with a
+   draggable rollback marker, drag and drop reordering, a context menu and errors shown on the chip), parameters dialog
+   (a table with live checks, applied in one go).
 7. **Packaging** ([T-44 to T-49](tasks.md#t-44)): version from the git tag, Flatpak with OpenCascade inside, automatic
    checks and releases, then the private GitHub repo (only after you approve this plan).
 

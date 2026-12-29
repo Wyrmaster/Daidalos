@@ -85,7 +85,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   options
 }
 
-const ACCELERATORS: [(&str, &[&str]); 11] = [
+const ACCELERATORS: [(&str, &[&str]); 12] = [
   ("app.quit", &["<Primary>q"]),
   ("win.toggle-browser", &["F9"]),
   ("win.toggle-properties", &["<Shift>F9"]),
@@ -94,6 +94,7 @@ const ACCELERATORS: [(&str, &[&str]); 11] = [
   ("win.save", &["<Primary>s"]),
   ("win.undo", &["<Primary>z"]),
   ("win.redo", &["<Primary><Shift>z"]),
+  ("win.parameters", &["<Primary><Alt>r"]),
   ("win.measure", &["<Primary>m"]),
   ("app.preferences", &["<Primary>comma"]),
   ("app.shortcuts", &["<Primary>question"]),

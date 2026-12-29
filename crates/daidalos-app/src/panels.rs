@@ -1,4 +1,4 @@
-//! Panel colours and the timeline bar (the browser and properties panels have their own modules).
+//! Panel colours and the rebuild status (the browser, properties panels and timeline have their own modules).
 
 use crate::session::Session;
 use crate::style::{self, Palette};
@@ -16,6 +16,20 @@ pub struct PanelStyle {
   provider: gtk::CssProvider,
 }
 
+/// The chips of the timeline and the rollback marker.
+const TIMELINE_CSS: &str = ".daidalos-step { padding: 4px 10px; border-radius: 8px; border: 1px solid transparent; \
+   background-color: alpha(@window_fg_color, 0.07); } \
+   .daidalos-step:hover { background-color: alpha(@window_fg_color, 0.13); } \
+   .daidalos-step:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; } \
+   .daidalos-step.selected { background-color: alpha(@accent_bg_color, 0.30); } \
+   .daidalos-step.rolled-back { opacity: 0.45; } \
+   .daidalos-step.suppressed label.name { text-decoration: line-through; opacity: 0.7; } \
+   .daidalos-step.failed { border-color: @error_color; background-color: alpha(@error_bg_color, 0.18); } \
+   .daidalos-step.drop-ok { border-color: @accent_color; } \
+   .daidalos-step.drop-blocked { border-color: @error_color; opacity: 0.6; } \
+   .daidalos-marker { min-width: 8px; padding: 0 5px; margin: 0 1px; border-radius: 6px; background-clip: content-box; \
+   background-color: @accent_bg_color; }";
+
 /// CSS that paints the viewport area with the palette background and the panels with the sidebar tone.
 pub fn viewport_css(palette: &Palette) -> String {
   let [r, g, b, _] = palette.background.map(|channel| (channel * 255.0).round() as u8);
@@ -27,7 +41,8 @@ pub fn viewport_css(palette: &Palette) -> String {
      .osd.daidalos-status {{ opacity: 1; background-color: rgba(28, 28, 32, 0.92); color: #ffffff; padding: 4px 16px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }} \
      .osd.daidalos-status.success {{ background-color: rgb(22, 104, 48); }} \
      .osd.daidalos-status.warning {{ background-color: rgb(150, 88, 0); }} \
-     .osd.daidalos-status.error {{ background-color: rgb(170, 32, 32); }}"
+     .osd.daidalos-status.error {{ background-color: rgb(170, 32, 32); }} \
+     {TIMELINE_CSS}"
   )
 }
 
@@ -67,7 +82,7 @@ pub fn rebuild_text(progress: Option<Progress>) -> String {
 }
 
 /// The status line of a rebuild: running (spinner, step, Cancel), or cancelled (message and Retry); hidden otherwise.
-fn rebuild_status(session: &Rc<Session>) -> gtk::Box {
+pub fn rebuild_status(session: &Rc<Session>) -> gtk::Box {
   let status = gtk::Box::new(gtk::Orientation::Horizontal, 8);
   status.set_margin_end(12);
   status.set_visible(false);
@@ -118,21 +133,6 @@ fn rebuild_status(session: &Rc<Session>) -> gtk::Box {
   );
   session.connect(move |session, _| update(session));
   status
-}
-
-/// Bottom bar for the timeline (T-34 onward); for now it also shows the progress of a rebuild.
-pub fn timeline_bar(session: &Rc<Session>) -> gtk::Widget {
-  let label = gtk::Label::new(Some("Timeline"));
-  label.add_css_class("dim-label");
-  let bar = gtk::CenterBox::new();
-  bar.set_center_widget(Some(&label));
-  bar.set_end_widget(Some(&rebuild_status(session)));
-  bar.set_height_request(56);
-  bar.add_css_class("toolbar");
-  let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
-  container.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-  container.append(&bar);
-  container.upcast()
 }
 
 #[cfg(test)]

@@ -156,7 +156,7 @@ fn parameter_users(document: &Document, name: &str) -> Vec<String> {
     .collect()
 }
 
-fn check_parameter_rename(document: &Document, old: &str, new: &str) -> EditResult<()> {
+pub fn check_parameter_rename(document: &Document, old: &str, new: &str) -> EditResult<()> {
   if !is_valid_parameter_name(new) {
     return Err(EditError(format!(
       "'{new}' is not a valid parameter name: letters, digits and '_', not starting with a digit, not a unit or function"

@@ -6,7 +6,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use super::Browser;
-use crate::session::{DeletePlan, RowKey};
+use crate::session::{DeletePlan, RowKey, Session};
 
 /// The action group name; the actions are `browser.rename` and so on.
 const GROUP: &str = "browser";
@@ -169,34 +169,46 @@ impl Browser {
 
   /// Asks before deleting; the dialog names the steps that depend on it.
   pub fn request_delete(&self, key: &RowKey) {
-    let Some(plan) = self.session.delete_plan(key) else {
-      return;
-    };
-    let dialog = adw::AlertDialog::new(Some(&format!("Delete {}?", plan.what)), Some(&delete_text(&plan)));
-    dialog.add_responses(&[("cancel", "_Cancel"), ("delete", "_Delete")]);
-    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    let (weak, key) = (self.self_ref(), key.clone());
-    dialog.connect_response(None, move |_, response| {
-      if let (Some(browser), "delete") = (weak.upgrade(), response) {
-        browser.delete_now(&key);
-      }
-    });
-    dialog.present(Some(&self.widget));
-  }
-
-  fn delete_now(&self, key: &RowKey) {
-    if let Err(error) = self.session.delete(key) {
-      self.message("Cannot delete", &error.0);
-    }
+    confirm_delete(&self.session, &self.widget, key);
   }
 
   fn message(&self, title: &str, body: &str) {
-    let dialog = adw::AlertDialog::new(Some(title), Some(body));
-    dialog.add_response("ok", "_OK");
-    dialog.present(Some(&self.widget));
+    show_message(&self.widget, title, body);
   }
+}
+
+/// A message with an OK button over `parent`.
+pub fn show_message(parent: &impl IsA<gtk::Widget>, title: &str, body: &str) {
+  let dialog = adw::AlertDialog::new(Some(title), Some(body));
+  dialog.add_response("ok", "_OK");
+  dialog.present(Some(parent));
+}
+
+/// Asks whether to delete `key` (naming the steps that depend on it) and deletes it on a yes. Used by the browser and the
+/// timeline.
+pub fn confirm_delete(session: &Rc<Session>, parent: &impl IsA<gtk::Widget>, key: &RowKey) {
+  let Some(plan) = session.delete_plan(key) else {
+    return;
+  };
+  let dialog = adw::AlertDialog::new(Some(&format!("Delete {}?", plan.what)), Some(&delete_text(&plan)));
+  dialog.add_responses(&[("cancel", "_Cancel"), ("delete", "_Delete")]);
+  dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+  dialog.set_default_response(Some("cancel"));
+  dialog.set_close_response("cancel");
+  let (session, key, parent_ref) = (
+    Rc::clone(session),
+    key.clone(),
+    parent.upcast_ref::<gtk::Widget>().downgrade(),
+  );
+  dialog.connect_response(None, move |_, response| {
+    if response != "delete" {
+      return;
+    }
+    if let (Err(error), Some(parent)) = (session.delete(&key), parent_ref.upgrade()) {
+      show_message(&parent, "Cannot delete", &error.0);
+    }
+  });
+  dialog.present(Some(parent));
 }
 
 /// What the delete dialog says below the title.

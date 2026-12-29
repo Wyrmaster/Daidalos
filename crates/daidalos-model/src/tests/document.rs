@@ -750,3 +750,26 @@ fn a_renamed_parameter_keeps_its_place_and_bad_names_change_nothing() {
   ));
   assert_eq!(document, before);
 }
+
+#[test]
+fn set_parameters_checks_the_final_list_whatever_its_order() {
+  let p = |name: &str, text: &str| parameter(name, text, Unit::None);
+  let mut document = Document::new();
+  document.set_parameter(p("a", "1")).unwrap();
+  document.set_parameter(p("b", "a")).unwrap();
+  // The swap and a parameter that uses one further down the list: fine as a whole.
+  document
+    .set_parameters(vec![p("a", "b"), p("b", "1"), p("c", "d + 1"), p("d", "2")])
+    .unwrap();
+  let names: Vec<&str> = document.parameters().iter().map(|p| p.name.as_str()).collect();
+  assert_eq!(names, ["a", "b", "c", "d"]);
+  // A cycle, a repeated name and too many are refused and change nothing.
+  let before = document.parameters().to_vec();
+  assert!(document.set_parameters(vec![p("a", "b"), p("b", "a")]).is_err());
+  assert!(document.set_parameters(vec![p("a", "1"), p("a", "2")]).is_err());
+  let many = (0..=crate::document::MAX_PARAMETERS)
+    .map(|i| p(&format!("p{i}"), "1"))
+    .collect();
+  assert!(document.set_parameters(many).is_err());
+  assert_eq!(document.parameters(), before);
+}

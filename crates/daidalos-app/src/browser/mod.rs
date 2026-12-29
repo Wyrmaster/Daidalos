@@ -3,14 +3,14 @@
 //! selection are followed in both directions; rows are renamed in place (double click or F2), hidden with their eye, and
 //! have a context menu (rename, show only, suppress, delete).
 
-mod actions;
+pub(crate) mod actions;
 mod rename;
 mod row_widget;
 pub mod rows;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 use adw::prelude::*;
 use daidalos_model::document::StepId;
@@ -50,7 +50,6 @@ pub struct Browser {
   last_view: RefCell<ViewState>,
   /// Whether a step has a dialog that edits it (the tools decide); the context menu then offers "Edit".
   editable: RefCell<Option<Editable>>,
-  me: Weak<Browser>,
 }
 
 fn empty_page() -> gtk::Widget {
@@ -86,8 +85,7 @@ impl Browser {
     let store = gio::ListStore::new::<glib::BoxedAnyObject>();
     let selection = gtk::MultiSelection::new(Some(store.clone()));
     let list = gtk::ListView::new(Some(selection.clone()), None::<gtk::ListItemFactory>);
-    let browser = Rc::new_cyclic(|me| Self {
-      me: me.clone(),
+    let browser = Rc::new(Self {
       widget: gtk::Stack::new(),
       list,
       store,
@@ -111,10 +109,6 @@ impl Browser {
   /// Tells the browser which steps have an edit dialog.
   pub fn set_editable(&self, editable: impl Fn(StepId) -> bool + 'static) {
     *self.editable.borrow_mut() = Some(Box::new(editable));
-  }
-
-  pub(crate) fn self_ref(&self) -> Weak<Browser> {
-    self.me.clone()
   }
 
   fn build(self: &Rc<Self>) {

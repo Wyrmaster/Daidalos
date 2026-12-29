@@ -212,7 +212,7 @@ async fn edit_fillet(shell: &Shell, report: &Report) {
 }
 
 /// The references to the four top edges of the block, as the viewport gives them.
-fn top_edges(shell: &Shell) -> Vec<RefValue> {
+pub(crate) fn top_edges(shell: &Shell) -> Vec<RefValue> {
   let Some(top) = top_item(shell) else {
     return Vec::new();
   };

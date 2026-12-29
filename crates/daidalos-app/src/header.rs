@@ -106,6 +106,12 @@ pub fn build(app: &adw::Application, create: &gio::Menu) -> adw::HeaderBar {
   ));
   header.pack_end(&view_menu_button());
   header.pack_end(&create_menu_button(create));
+  header.pack_end(&icon_button(
+    app,
+    "accessories-calculator-symbolic",
+    "Parameters",
+    "win.parameters",
+  ));
   header.pack_end(&panel_toggle(
     app,
     "daidalos-measure-symbolic",

@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 40 / 51
+Status: In progress. Progress: 42 / 51
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -58,7 +58,7 @@ Status: In progress. Progress: 40 / 51
 - [x] [T-33](tasks.md#t-33) Keep the view smooth
   - Note: measured with `daidalos --bench`: a frame with 50 000 triangles costs about 0.3 ms here, far below the 33 ms budget; the GL function lookup cost about 5 % of the CPU time and is fixed. How to check by hand: `docs/performance.md`.
 
-## Step 7: Tools in the UI  (6 / 8)
+## Step 7: Tools in the UI  (8 / 8)
 
 - [x] [T-34](tasks.md#t-34) Common base for all tools
   - Note: the Extrude dialog is the first one: pick the profile, type a distance (units and parameter names work), see the result live, press OK for one undo step or Escape to leave nothing behind. Try it with `daidalos --demo sketch` and the + (Create) button.
@@ -69,8 +69,10 @@ Status: In progress. Progress: 40 / 51
 - [x] [T-38](tasks.md#t-38) Create solids from the UI
 - [x] [T-39](tasks.md#t-39) More features in the UI
   - Note: Create menu sections Modify (Fillet, Chamfer, Shell, Hole, Draft), Transform (Mirror, Pattern, Move / Copy, Scale) and Construct (Plane, Axis). Edges and faces are collected in the viewport with the Select button (plain clicks add and remove, a face brings all its edges, "Tangent chain" brings the edges that continue a picked one); hovering a chip lights the edge. Construction planes and axes are drawn in the viewport and are references in the other dialogs. Not possible with the file format as it is: a mirror or pattern that makes a new body, a per-axis scale, two distances for a chamfer, a plane midway between two planes. Try it with `daidalos --demo parts`.
-- [ ] [T-40](tasks.md#t-40) The timeline at the bottom
-- [ ] [T-41](tasks.md#t-41) Named parameters in the UI
+- [x] [T-40](tasks.md#t-40) The timeline at the bottom
+  - Note: every step is a chip along the bottom. Drag the blue bar between the chips to look at the model at an earlier step; drag a chip onto another to reorder (blocked where a step depends on another); right click for edit, rename, suppress, roll back, move and delete; double click edits. A step that cannot be built is red with its message and the model stays as it was before it.
+- [x] [T-41](tasks.md#t-41) Named parameters in the UI
+  - Note: the calculator button in the header (or Ctrl+Alt+R) opens the Parameters table: name, expression, value, unit, comment, checked while you type; Apply is one undo step. Every number field already accepts expressions and parameter names; Undo and Redo cover parameters and timeline changes.
 
 ## Step 8: Files in the UI  (0 / 2)
 

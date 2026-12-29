@@ -32,6 +32,9 @@ fn browser_and_measuring() -> gtk::ShortcutsGroup {
       ("Measure (3D view focused)", "m"),
       ("Rename the selected row", "F2"),
       ("Delete the selected row", "Delete"),
+      ("Timeline: edit the focused step", "Return"),
+      ("Timeline: move the focused step earlier", "<Alt>Left"),
+      ("Timeline: move the focused step later", "<Alt>Right"),
     ],
   )
 }
@@ -115,6 +118,7 @@ fn general() -> gtk::ShortcutsGroup {
       ("Save", "win.save"),
       ("Undo", "win.undo"),
       ("Redo", "win.redo"),
+      ("Parameters", "win.parameters"),
       ("Preferences", "app.preferences"),
       ("Keyboard Shortcuts", "app.shortcuts"),
       ("Quit", "app.quit"),

@@ -132,9 +132,13 @@ headless, so model and rebuild logic is covered by tests without a display.
   tools and feature dialogs (properties panel, live preview from a rebuild on the worker, cancel and OK).
 - Constraint and dimension display: glyphs and dimension labels drawn in an overlay (cairo on a `GtkDrawingArea`
   over the GL area, simplest for text and symbols).
-- Timeline widget: custom `GtkWidget` with draggable rollback marker, drag to reorder (only where dependencies
-  allow), context menu (edit, rename, suppress, delete), error icon with message.
-- Parameters dialog: table of name, expression, value, unit, comment, with live validation.
+- Timeline (as built, T-40): a row of focusable chips (`gtk::Box` per step, in a scrolled strip) instead of a custom
+  `GtkWidget`, which gives focus, tooltips and accessibility for free. The rollback marker is a bar widget between the
+  chips, dragged with a gesture on the strip (rollback on release, one undo step). Drag and drop on the chips reorders
+  (only where dependencies allow, checked with `Document::move_step`). Context menu: edit, rename (a dialog), suppress,
+  roll back / forward, move, delete. A failed step shows its error on the chip.
+- Parameters dialog (T-41): a table of name, expression, value, unit, comment with live validation; Apply replaces the
+  whole list at once (`Document::set_parameters`, checked as a whole) as one undo step.
 
 ## Part 7: Build, packaging, CI, repository (FR-9; T-1, T-44 to T-49)
 - Version: `build.rs` reads `git describe --tags --match 'v*'` and exports `DAIDALOS_VERSION` and

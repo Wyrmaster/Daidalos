@@ -1,10 +1,12 @@
-//! Main window: toolbar view, header bar, two overlay split views, timeline bar, actions and layout memory.
+//! Main window: toolbar view, header bar, two overlay split views, timeline, actions and layout memory.
 
 use crate::browser::Browser;
 use crate::measure::tool::MeasureTool;
+use crate::parameters::dialog::ParametersDialog;
 use crate::properties::PropertiesPanel;
 use crate::session::{Session, drive};
 use crate::settings::{LayoutStore, MeshPreset, WindowLayout};
+use crate::timeline::Timeline;
 use crate::tools::builtin;
 use crate::tools::ui::{Parts, ToolsUi, create_menu};
 use crate::viewport::actions;
@@ -94,6 +96,7 @@ pub struct Shell {
   pub session: Rc<Session>,
   pub browser_panel: Rc<Browser>,
   pub properties_panel: Rc<PropertiesPanel>,
+  pub timeline: Rc<Timeline>,
   pub measure: Rc<MeasureTool>,
   /// The tools (feature dialogs now; sketch tools later) and their UI.
   pub tools: Rc<ToolsUi>,
@@ -214,6 +217,18 @@ fn show_unsaved_changes(header: &adw::HeaderBar, session: &Rc<Session>) {
   session.connect(move |session, _| title.set_subtitle(if session.is_dirty() { "Unsaved changes" } else { "" }));
 }
 
+/// `win.parameters`: the Parameters dialog.
+fn add_parameters_action(window: &adw::ApplicationWindow, session: &Rc<Session>) {
+  let action = gio::SimpleAction::new("parameters", None);
+  let (weak_window, session) = (window.downgrade(), Rc::clone(session));
+  action.connect_activate(move |_, _| {
+    if let Some(window) = weak_window.upgrade() {
+      ParametersDialog::present(&session, &window);
+    }
+  });
+  window.add_action(&action);
+}
+
 /// `win.measure`: the state of the measure tool.
 fn add_measure_action(window: &adw::ApplicationWindow, tool: &Rc<MeasureTool>) {
   let action = gio::SimpleAction::new_stateful("measure", None, &false.to_variant());
@@ -317,9 +332,10 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   show_unsaved_changes(&header, &session);
   let toolbar = adw::ToolbarView::new();
   toolbar.add_top_bar(&header);
-  toolbar.add_bottom_bar(&panels::timeline_bar(&session));
-  toolbar.set_content(Some(&browser));
   let toasts = adw::ToastOverlay::new();
+  let timeline = Timeline::new(&session, &panels::rebuild_status(&session), &toasts);
+  toolbar.add_bottom_bar(&timeline.widget);
+  toolbar.set_content(Some(&browser));
   toasts.set_child(Some(&toolbar));
 
   let window = adw::ApplicationWindow::builder()
@@ -333,6 +349,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
   collapse_below(&window, COLLAPSE_PROPERTIES_BELOW, &[&properties]);
   collapse_below(&window, COLLAPSE_BROWSER_BELOW, &[&browser, &properties]);
   add_file_actions(&window, &session);
+  add_parameters_action(&window, &session);
   add_measure_action(&window, &measure);
   let tools = ToolsUi::install(
     app,
@@ -347,7 +364,11 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     },
   );
   let editor = Rc::downgrade(&tools);
-  browser_panel.set_editable(move |step| editor.upgrade().is_some_and(|tools| tools.can_edit(step)));
+  browser_panel.set_editable({
+    let editor = editor.clone();
+    move |step| editor.upgrade().is_some_and(|tools| tools.can_edit(step))
+  });
+  timeline.set_editable(move |step| editor.upgrade().is_some_and(|tools| tools.can_edit(step)));
   actions::install(&window, &viewport);
   add_panel_action(&window, &browser, &keeper, BROWSER);
   add_panel_action(&window, &properties, &keeper, PROPERTIES);
@@ -367,6 +388,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>) -> Shell {
     session,
     browser_panel,
     properties_panel,
+    timeline,
     measure,
     tools,
     _panel_style: panel_style,
