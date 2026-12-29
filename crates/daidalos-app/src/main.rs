@@ -23,6 +23,7 @@ mod smoke_edit;
 mod smoke_features;
 mod smoke_files;
 mod smoke_gl;
+mod smoke_launch;
 mod smoke_modify;
 mod smoke_panels;
 mod smoke_pick;

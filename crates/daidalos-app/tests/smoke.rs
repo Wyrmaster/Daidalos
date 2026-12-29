@@ -165,6 +165,39 @@ fn smoke_parts_pass_one_after_the_other() {
   }
 }
 
+/// The window as a normal launch leaves it (no smoke driver owns the shell): the Create menu's New Sketch and the Measure
+/// action must work, which they did not when the shell was dropped at the end of `activate()`.
+#[test]
+fn launched_window_answers_its_actions() {
+  if !has_display() {
+    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+    return;
+  }
+  let _alone = ONE_WINDOW_AT_A_TIME
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner());
+  let child = Command::new(env!("CARGO_BIN_EXE_daidalos"))
+    .arg("--smoke-launch")
+    .stdout(Stdio::piped())
+    .spawn()
+    .expect("the binary can be started");
+  let (code, stdout) = wait_with_watchdog(child, LIMIT);
+  if code == Some(EXIT_NO_DISPLAY) {
+    eprintln!("skipped: the display could not be opened");
+    return;
+  }
+  assert_eq!(
+    code,
+    Some(0),
+    "launch check failed or timed out; failed checks:\n{}\n\nreport:\n{stdout}",
+    failures(&stdout)
+  );
+  assert!(
+    stdout.contains("ok   launch: the Create menu's New Sketch shows the plane hint"),
+    "{stdout}"
+  );
+}
+
 /// The benchmark prints its numbers and passes without looking at them: machines differ, so nothing here depends on a
 /// frame rate. It checks that frames were drawn without GL errors and that every part of the report is there.
 #[test]

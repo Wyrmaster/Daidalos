@@ -2,6 +2,7 @@
 
 use crate::bench::{self, BenchOptions};
 use crate::settings::LayoutStore;
+use crate::smoke_launch;
 use crate::viewport::actions;
 use crate::workers;
 use crate::{about, shortcuts, smoke, window};
@@ -19,6 +20,8 @@ pub struct Options {
   pub smoke: bool,
   /// `--smoke-part <name>`: only that part of the smoke run (implies `--smoke`); see `smoke::Part`.
   pub smoke_part: Option<String>,
+  /// `--smoke-launch`: the window as `activate()` leaves it, driven only through its actions (implies `--smoke`).
+  pub smoke_launch: bool,
   /// `--version`: print `major.minor.patch` and exit (AC-9.3).
   pub version: bool,
   /// `--demo <name>`: show a demo document built in code (see `viewport::demo`).
@@ -61,6 +64,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   let mut options = Options {
     smoke: false,
     smoke_part: None,
+    smoke_launch: false,
     version: false,
     demo: None,
     bench: None,
@@ -70,6 +74,10 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   while let Some(arg) = args.next() {
     match arg.as_str() {
       "--smoke" => options.smoke = true,
+      "--smoke-launch" => {
+        options.smoke = true;
+        options.smoke_launch = true;
+      }
       "--smoke-part" => {
         options.smoke = true;
         options.smoke_part = args.next();
@@ -159,6 +167,7 @@ fn add_app_actions(app: &adw::Application) {
 struct Launch {
   smoke: bool,
   smoke_part: Option<String>,
+  smoke_launch: bool,
   bench: Option<BenchOptions>,
   demo: Option<String>,
 }
@@ -178,6 +187,9 @@ fn activate(app: &adw::Application, launch: &Launch) {
   }
   if let Some(options) = &launch.bench {
     bench::start(app, shell, options.clone());
+  } else if launch.smoke_launch {
+    keep_alive(shell);
+    smoke_launch::start(app);
   } else if launch.smoke {
     smoke::start(app, shell, launch.smoke_part.as_deref());
   } else {
@@ -224,6 +236,7 @@ pub fn run() -> ExitCode {
   let launch = Launch {
     smoke: options.smoke,
     smoke_part: options.smoke_part,
+    smoke_launch: options.smoke_launch,
     bench: options.bench,
     demo: options.demo,
   };

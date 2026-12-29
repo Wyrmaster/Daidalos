@@ -159,7 +159,8 @@ async fn check_cancel(shell: &Shell, report: &Report) {
   };
   form.set_text("distance", "4 mm");
   preview_ready(&form).await;
-  let had_preview = shell.viewport.body_count() == 1;
+  // The status "ready" comes before the viewport has the body (tessellation runs on a worker): wait for it.
+  let had_preview = wait_for(|| shell.viewport.body_count() == 1).await;
   press_escape(shell);
   let cancelled = wait_for(|| shell.tools.last_end() == Some(("extrude", ToolState::Cancelled))).await;
   let gone = wait_for(|| shell.viewport.body_count() == 0).await;
@@ -169,13 +170,18 @@ async fn check_cancel(shell: &Shell, report: &Report) {
   );
 }
 
+const DIALOG_ANIMATION_MS: u64 = 600;
+
 async fn check_discard_prompt(shell: &Shell, report: &Report) {
   let Some((_, form)) = open_dialog(shell).await else {
     return;
   };
   form.set_text("distance", "4 mm");
   ActionGroupExt::activate_action(&shell.window, "tool-extrude", None);
-  sleep(300).await;
+  wait_for(|| shell.window.visible_dialog().is_some()).await;
+  // libadwaita 1.5 never finishes closing a dialog that is closed before its opening animation is over, and the
+  // half-closed dialog keeps the keyboard focus: let the animation run out first.
+  sleep(DIALOG_ANIMATION_MS).await;
   let asked = shell.window.visible_dialog();
   report.borrow_mut().check(
     "tools: starting a tool over a dialog with changes asks 'Discard changes?' and keeps the dialog",
@@ -184,7 +190,8 @@ async fn check_discard_prompt(shell: &Shell, report: &Report) {
   if let Some(dialog) = asked {
     dialog.close();
   }
-  sleep(200).await;
+  // A closing dialog still holds the keyboard focus until its animation is over.
+  wait_for(|| shell.window.visible_dialog().is_none()).await;
 }
 
 async fn check_stale_dialog(shell: &Shell, report: &Report) {
@@ -201,17 +208,21 @@ async fn check_stale_dialog(shell: &Shell, report: &Report) {
 async fn check_measure_switch(shell: &Shell, report: &Report) {
   open_dialog(shell).await;
   ActionGroupExt::activate_action(&shell.window, "measure", None);
-  sleep(200).await;
+  wait_for(|| shell.tools.active_tool().is_none() && shell.measure.is_active()).await;
   report.borrow_mut().check(
     "tools: switching the measure tool on ends the dialog",
     shell.tools.active_tool().is_none() && shell.measure.is_active(),
   );
   ActionGroupExt::activate_action(&shell.window, "measure", None);
-  sleep(200).await;
+  wait_for(|| !shell.measure.is_active()).await;
   open_dialog(shell).await;
-  let focused = panel(shell)
-    .and_then(|panel| panel.entry("distance"))
-    .is_some_and(|entry| entry.focus_child().is_some());
+  let has_focus = || {
+    panel(shell)
+      .and_then(|panel| panel.entry("distance"))
+      .is_some_and(|entry| entry.focus_child().is_some())
+  };
+  // The focus moves into the new field on the next frames, later on a slow machine.
+  let focused = wait_for(has_focus).await;
   report.borrow_mut().check(
     "tools: starting a tool leaves the measure tool off, and the first field has the focus",
     shell.tools.active_tool() == Some("extrude") && !shell.measure.is_active() && focused,
