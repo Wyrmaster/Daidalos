@@ -47,7 +47,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `build.rs` | Version from the git tag (`DAIDALOS_VERSION`, `DAIDALOS_BUILD`), compiles the GSettings schema, embeds `docs/manual/` (`manual_data.rs`) |
 
 Layout: the browser (left) and the properties panel (right) are `OverlaySplitView`s around the viewport; the timeline
-is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 700 sp both do
+is the bottom bar of the toolbar view. Below 1000 sp the properties panel becomes an overlay, below 760 sp both do
 (only the last matching `Breakpoint` is active, so the narrower one lists both splits). Keys: F9 browser, Shift+F9
 properties, Ctrl+Q quit, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+M measure (`M` in the viewport), F2 rename and Delete in the browser (all in the shortcuts dialog), Ctrl+N/O/S and Ctrl+Shift+S new, open, save, save as.
 
@@ -916,8 +916,8 @@ picker at the face centres, edge middles and corners of the demo block (26 of 26
 finds the top face, an edge of it and a corner at the pixels computed from the geometry; clicks with replace, toggle and
 Alt, clear on empty space, the five pick filters, hover, orbit-only mode, select all, observers; then ten screenshots
 `viewport-select-{face-hover-edge,edge,vertex,body,multi}-{light,dark}.png`, each of which must differ from the plain frame. Then the panels (`smoke_panels.rs`): browser rows per group, renaming through the field with the inline error, the widget showing the new name, selection sync both ways, the volume of the plate against its analytic value (17887.78 mm3), face and parameter pages, two faces 14 mm apart at 180 and 90 degrees, two bodies 10 mm apart, the eye hiding a body in the scene, suppressing a sketch with a rebuild, badge and undo, and screenshots of the whole window `panels-{demo,selected,measure}-{light,dark}.png`. Without a GL context the viewport part prints `viewport: SKIPPED (<reason>)` and the run still passes. Prints one `ok`/`FAIL` line per check and exits 0 only when everything passed. It uses a memory settings
-backend, so it never changes the real settings. `cargo test` runs it once (`tests/smoke.rs`, with a watchdog thread instead of `timeout`) when a display variable is set and
-the display opens (exit 77 = skipped); the screenshots are rendered by GTK itself (`WidgetPaintable` + renderer), no external tool needed.
+backend, so it never changes the real settings. `cargo test` runs it once (`tests/smoke.rs`, with a watchdog thread instead of `timeout`) only when `DAIDALOS_GUI_TESTS=1` is set, a display variable is set and
+the display opens (exit 77 = skipped); without the opt-in the tests print `SKIPPED (GUI test)` and CI does not run them (run them locally before a release, or with `packaging/ci/check.sh --gui`); the screenshots are rendered by GTK itself (`WidgetPaintable` + renderer), no external tool needed.
 
 ## Benchmark (`--bench`, T-33)
 
@@ -962,7 +962,7 @@ that both lists agree).
   registered accelerators (the app's, the view's, the tools' and the keys of the 3D view; a new accelerator needs a title in
   the test and a row in the page); the images the pages refer to are exactly the images of `screenshots::SHOTS` and exactly
   the committed files; each image is at most 150 KB, all together at most 4 MB. CI runs them with `cargo test`; CI never
-  regenerates images. The smoke part `manual` draws every page under a display.
+  regenerates images. The smoke part `manual` draws every page under a display (local, opt-in).
 
 ## Screenshots for the manual (T-58, T-59, `src/screenshots/`)
 

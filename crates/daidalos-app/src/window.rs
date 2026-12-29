@@ -25,7 +25,11 @@ use std::time::Duration;
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 /// Window widths (in `sp`) below which the properties panel and then the browser become overlays.
 const COLLAPSE_PROPERTIES_BELOW: f64 = 1000.0;
-const COLLAPSE_BROWSER_BELOW: f64 = 700.0;
+const COLLAPSE_BROWSER_BELOW: f64 = 760.0;
+/// The smallest window the layout supports: the header bar (about 14 buttons) needs 720 px, the panels need no more
+/// once collapsed. AdwApplicationWindow warns when it has no minimum size.
+const MIN_WIDTH: i32 = 720;
+const MIN_HEIGHT: i32 = 240;
 
 /// Holds the current layout and writes it to the store shortly after the last change.
 pub struct LayoutKeeper {
@@ -341,6 +345,8 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
     .title(crate::about::APP_NAME)
     .default_width(layout.width)
     .default_height(layout.height)
+    .width_request(MIN_WIDTH)
+    .height_request(MIN_HEIGHT)
     .maximized(layout.maximized)
     .content(&toasts)
     .build();

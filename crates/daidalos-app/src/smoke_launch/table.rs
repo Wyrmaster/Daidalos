@@ -128,11 +128,16 @@ async fn about_dialog(audit: &Audit) {
   })
   .await;
   audit.ran("app.about", "the About dialog opens over the window", about);
-  sleep(400).await;
-  if let Some(dialog) = audit.window.visible_dialog() {
-    dialog.close();
-  }
-  wait_for(|| audit.window.visible_dialog().is_none()).await;
+  wait_for(|| audit.window.visible_dialog().is_some_and(|dialog| dialog.is_mapped())).await;
+  sleep(150).await;
+  // A close that comes while the dialog still slides in is ignored, so it is repeated until the dialog is gone.
+  wait_for(|| {
+    audit.window.visible_dialog().iter().for_each(|dialog| {
+      dialog.close();
+    });
+    audit.window.visible_dialog().is_none()
+  })
+  .await;
 }
 
 async fn shortcuts_dialog(audit: &Audit) {
@@ -237,6 +242,16 @@ pub async fn ask_and_answer(audit: &Audit, action: &str, answer: &str) -> (bool,
   })
   .await;
   let answered = wait_for(|| press_in_dialog(audit, answer)).await;
+  if !answered {
+    let seen = audit.window.visible_dialog().map(|dialog| {
+      let labels: Vec<String> = super::widgets::all_of::<gtk::Button>(&dialog)
+        .iter()
+        .filter_map(|button| button.label().map(|label| label.to_string()))
+        .collect();
+      format!("{} {:?} {labels:?}", dialog.type_(), dialog.title())
+    });
+    eprintln!("audit: no '{answer}' button after {action}: dialog {seen:?}");
+  }
   wait_for(|| audit.window.visible_dialog().is_none()).await;
   wait_for(|| !audit.probe.files().is_asking()).await;
   (asked, answered)

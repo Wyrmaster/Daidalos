@@ -1,7 +1,8 @@
 # T-46: builds and checks every push and pull request (AC-9.4, AC-9.5). No secrets are used.
 #
 # The build needs OpenCascade 7.9, which no runner image has. The checks therefore run inside the project's build image
-# (packaging/debian/Containerfile.build: Ubuntu 24.04, private OpenCascade 7.9.3, GTK 4.14, libadwaita 1.5, Xvfb, Rust).
+# (packaging/debian/Containerfile.build: Ubuntu 24.04, private OpenCascade 7.9.3, GTK 4.14, libadwaita 1.5, Rust).
+# The GUI tests (smoke, launch audit, screenshots) do not run in CI; they run locally before a release (check.sh --gui).
 # The OpenCascade layer takes 15 to 40 minutes once; the layer cache of the Actions cache brings it back in seconds.
 #
 # Security: pull request code runs in a container with a read-only token and no secrets (none exist), as a normal user.
@@ -55,7 +56,7 @@ jobs:
 
       # The runner user has no entry in the image's /etc/passwd; dbus-daemon (dbus-run-session) refuses to start without
       # one, so the host's passwd and group files are mounted read-only.
-      - name: Format, Clippy, tests, complexity, smoke test
+      - name: Format, Clippy, tests (no GUI), complexity
         run: |
           mkdir -p ~/ci-cache/cargo ~/ci-cache/target
           docker run --rm \

@@ -190,6 +190,13 @@ struct Launch {
   screenshots: Option<std::path::PathBuf>,
 }
 
+/// The launch audit reads the log from the first message on, so the writer is installed before the window exists.
+fn watch_launch_warnings(launch: &Launch) {
+  if launch.smoke_launch {
+    smoke_launch::watch_size_warnings();
+  }
+}
+
 fn activate(app: &adw::Application, launch: &Launch) {
   if let Some(window) = app.active_window() {
     window.present();
@@ -197,6 +204,7 @@ fn activate(app: &adw::Application, launch: &Launch) {
   }
   let scripted = launch.smoke || launch.bench.is_some() || launch.screenshots.is_some();
   let store = Rc::new(LayoutStore::open(scripted));
+  watch_launch_warnings(launch);
   let shell = window::build(app, store, !scripted);
   if launch.screenshots.is_some() {
     screenshots::fix_size(&shell.window);

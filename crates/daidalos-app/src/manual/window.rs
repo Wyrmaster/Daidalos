@@ -15,6 +15,9 @@ const DEFAULT_WIDTH: i32 = 1000;
 const DEFAULT_HEIGHT: i32 = 720;
 const SIDEBAR_WIDTH: f64 = 280.0;
 const PAGE_WIDTH: i32 = 820;
+/// Smallest manual window: the sidebar (280) and the page, measured at 557 x 150 px, rounded up.
+const MIN_WIDTH: i32 = 560;
+const MIN_HEIGHT: i32 = 200;
 /// Frames the window waits for a heading to get its place before it gives up scrolling to it.
 const SCROLL_FRAMES: u32 = 60;
 
@@ -112,6 +115,8 @@ impl ManualWindow {
       .title("Daidalos Manual")
       .default_width(DEFAULT_WIDTH)
       .default_height(DEFAULT_HEIGHT)
+      .width_request(MIN_WIDTH)
+      .height_request(MIN_HEIGHT)
       .transient_for(parent)
       .destroy_with_parent(true)
       .hide_on_close(true)

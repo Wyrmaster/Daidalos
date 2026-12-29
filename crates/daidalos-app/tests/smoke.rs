@@ -1,5 +1,6 @@
-//! Starts the real binary in smoke mode, one part after the other (`--smoke-part <name>`), each as its own process with its
-//! own limit, so a slow machine fails one named part and not the whole run. Skipped without a display.
+//! Starts the real binary in smoke mode, one part after the other (`--smoke-part <name>`), each as its own process
+//! with its own limit, so a slow machine fails one named part and not the whole run. Skipped unless
+//! `DAIDALOS_GUI_TESTS=1` is set (and a display exists); CI does not run it.
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -26,6 +27,9 @@ const PARTS: [&str; 13] = [
   "transfer",
   "manual",
 ];
+/// The most the launch audit may take: it drives about 180 functions through one window (about 60 s on a laptop, about
+/// 150 s on a 2-vCPU runner with software GL); the binary has its own watchdog of 360 s inside.
+const LAUNCH_LIMIT: Duration = Duration::from_secs(400);
 /// The benchmark builds a plate with 133 holes first.
 const BENCH_LIMIT: Duration = Duration::from_secs(120);
 
@@ -37,6 +41,23 @@ fn has_display() -> bool {
   ["WAYLAND_DISPLAY", "DISPLAY"]
     .iter()
     .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
+/// The GUI tests run only on request: `DAIDALOS_GUI_TESTS=1 cargo test -p daidalos-app --test smoke` (or
+/// `packaging/ci/check.sh --gui`) on a machine with a display. CI does not run them. When they are skipped this says so
+/// on the terminal itself (stderr written directly, because the test harness hides the output of passing tests).
+fn gui_enabled() -> bool {
+  use std::io::Write;
+  let requested = std::env::var("DAIDALOS_GUI_TESTS").is_ok_and(|value| value == "1");
+  let reason = if !requested {
+    "SKIPPED (GUI test): set DAIDALOS_GUI_TESTS=1 to run it (needs a display; CI does not run it)"
+  } else if !has_display() {
+    "SKIPPED (GUI test): DAIDALOS_GUI_TESTS=1 is set but there is no WAYLAND_DISPLAY or DISPLAY"
+  } else {
+    return true;
+  };
+  let _ = writeln!(std::io::stderr(), "{reason}");
+  false
 }
 
 fn schema_compiler_exists() -> bool {
@@ -146,8 +167,7 @@ fn run_part(part: &str) -> Option<String> {
 
 #[test]
 fn smoke_parts_pass_one_after_the_other() {
-  if !has_display() {
-    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+  if !gui_enabled() {
     return;
   }
   let _alone = ONE_WINDOW_AT_A_TIME
@@ -171,8 +191,7 @@ fn smoke_parts_pass_one_after_the_other() {
 /// dropped at the end of `activate()`) and runs New to Export and Import as one scenario.
 #[test]
 fn launched_window_answers_its_actions() {
-  if !has_display() {
-    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+  if !gui_enabled() {
     return;
   }
   let _alone = ONE_WINDOW_AT_A_TIME
@@ -183,7 +202,7 @@ fn launched_window_answers_its_actions() {
     .stdout(Stdio::piped())
     .spawn()
     .expect("the binary can be started");
-  let (code, stdout) = wait_with_watchdog(child, LIMIT);
+  let (code, stdout) = wait_with_watchdog(child, LAUNCH_LIMIT);
   if code == Some(EXIT_NO_DISPLAY) {
     eprintln!("skipped: the display could not be opened");
     return;
@@ -213,8 +232,7 @@ fn launched_window_answers_its_actions() {
 /// frame rate. It checks that frames were drawn without GL errors and that every part of the report is there.
 #[test]
 fn bench_run_reports_numbers() {
-  if !has_display() {
-    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+  if !gui_enabled() {
     return;
   }
   let _alone = ONE_WINDOW_AT_A_TIME
@@ -253,8 +271,7 @@ fn bench_run_reports_numbers() {
 /// committed ones (fonts and the renderer differ between machines); CI never regenerates them.
 #[test]
 fn screenshots_are_rendered_by_the_application_itself() {
-  if !has_display() {
-    eprintln!("skipped: no WAYLAND_DISPLAY or DISPLAY");
+  if !gui_enabled() {
     return;
   }
   let _alone = ONE_WINDOW_AT_A_TIME

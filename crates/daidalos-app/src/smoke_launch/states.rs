@@ -5,7 +5,7 @@ use adw::prelude::*;
 
 use super::audit::Audit;
 use super::drive::{idle, labelled};
-use super::table::ask_and_answer;
+use super::table::{ask_and_answer, press_in_dialog};
 use super::widgets::{header_widget, press};
 use crate::forms::extrude::DISTANCE;
 use crate::smoke::sleep;
@@ -31,9 +31,17 @@ async fn open_extrude(audit: &Audit) -> bool {
   opened
 }
 
+/// Cancel in the open tool dialog; a dialog that has changes asks "Discard changes?" first, which is answered Discard.
 async fn close_dialog(audit: &Audit) {
   labelled(audit, "Cancel");
-  wait_for(|| audit.probe.tools().active_tool().is_none()).await;
+  wait_for(|| {
+    if audit.window.visible_dialog().is_some() {
+      press_in_dialog(audit, "Discard");
+    }
+    audit.probe.tools().active_tool().is_none()
+  })
+  .await;
+  wait_for(|| audit.window.visible_dialog().is_none()).await;
   idle(audit).await;
 }
 
@@ -205,6 +213,7 @@ fn dialog_on_screen(audit: &Audit) -> bool {
 async fn shrink(audit: &Audit) -> bool {
   audit.window.unmaximize();
   wait_for(|| !audit.window.is_maximized() && !audit.window.is_fullscreen()).await;
+  // Asks for 640x500; the window clamps to its 720 px minimum, which is still below the 760 sp collapse width.
   audit.window.set_default_size(640, 500);
   wait_for(|| collapsed_splits(audit, true)).await
 }

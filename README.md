@@ -113,8 +113,10 @@ Details: `packaging/debian/README.md`. The desktop file, the AppStream metainfo 
 
 `.github/workflows/ci.yml` runs on every push and pull request inside the project's build image
 (`packaging/debian/Containerfile.build`, Ubuntu 24.04 with OpenCascade 7.9): `cargo fmt --check`, Clippy with
-`-D warnings`, `cargo test --workspace`, `./check-complexity.sh` and the smoke test under Xvfb. The same checks run
-locally: build the `ci` image stage and run the script as your own user; the exact commands are in the header of
-`packaging/ci/check.sh`.
+`-D warnings`, `cargo test --workspace` (without a display) and `./check-complexity.sh`. The GUI tests (smoke run,
+launch audit, benchmark, screenshot generator) are not part of CI; run them locally before a release with
+`packaging/ci/check.sh --gui` or `DAIDALOS_GUI_TESTS=1 cargo test -p daidalos-app --test smoke`. Without
+`DAIDALOS_GUI_TESTS=1` those tests print that they were skipped. The same checks run locally: build the `ci` image stage
+and run the script as your own user; the exact commands are in the header of `packaging/ci/check.sh`.
 Pushing a tag `vMAJOR.MINOR.PATCH` starts `.github/workflows/release.yml`: it builds the `.deb` (version = tag plus the
 run number, for example `1.1.0.5`) and creates a draft release. The Flatpak bundle (`packaging/flatpak/`) is built and attached as well.

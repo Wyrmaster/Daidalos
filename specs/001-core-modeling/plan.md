@@ -156,8 +156,8 @@ headless, so model and rebuild logic is covered by tests without a display.
 - Flatpak: `org.gnome.Platform//50` runtime with the Rust SDK extension; OCCT built as a module from a release
   tarball with only the modules we need (`FoundationClasses`, `ModelingData`, `ModelingAlgorithms`, `DataExchange`);
   vendored crates through `cargo-sources`. Dev loop stays `cargo run`.
-- CI: GitHub Actions on Fedora container: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, complexity
-  check, `flatpak-builder` on tags. Release workflow on `v*.*.*` builds and attaches the Flatpak bundle.
+- CI: GitHub Actions on Fedora container: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` (no display), complexity
+  check (GUI tests run locally before a release, not in CI), `flatpak-builder` on tags. Release workflow on `v*.*.*` builds and attaches the Flatpak bundle.
 - Complexity: `clippy.toml` with `cognitive-complexity-threshold = 10` and `clippy::cognitive_complexity = "deny"`;
   cyclomatic limit 11 enforced with `rust-code-analysis-cli` in `check-complexity.sh` (CI and local), since Clippy
   has no cyclomatic lint.
@@ -193,7 +193,7 @@ headless, so model and rebuild logic is covered by tests without a display.
 - Tests without a display: link and image-reference check of every page (AC-11.9, run in `cargo test`, therefore in CI);
   tool registry against the manual's index (AC-11.5); shortcut table against the registered accelerators in
   `shortcuts.rs` (AC-11.6); image names referenced against the names the generator declares, and the image size budget
-  (AC-11.15, AC-11.16). Render-every-page test runs under xvfb (smoke part, AC-11.8).
+  (AC-11.15, AC-11.16). Render-every-page test runs under xvfb (smoke part, AC-11.8), locally before a release, not in CI.
 - Screenshots (AC-11.12 to AC-11.16): `daidalos --screenshots <dir>` runs a headless-style driver in the smoke family
   (shares the drivers of `smoke_*.rs`): it opens the window at a fixed size (for example 1280x800, scale 1) with the
   light style forced (dark optional behind a flag), drives the application into each state (empty document, sketch with
@@ -231,7 +231,7 @@ The owner chose option 5 (drafting compass) from `packaging/icon-options/`. It b
   recovery after edits; 50-step benchmark for AC-5.6.
 - `daidalos-io`: round trip of project files, migration from older version fixtures, hostile files (zip bomb, path
   traversal, bad JSON, truncated STL), fuzz targets with `cargo-fuzz` for STL, 3MF, project and STEP entry points.
-- `daidalos-app`: logic is kept out of widgets; widget smoke tests under `xvfb` in CI; the viewport frame-rate
+- `daidalos-app`: logic is kept out of widgets; widget smoke tests under `xvfb`, run locally before a release (opt-in `DAIDALOS_GUI_TESTS=1`, `check.sh --gui`), not in CI; the viewport frame-rate
   check (AC-2.7) is a manual test written down in the test notes.
 - Acceptance: a scripted end-to-end test builds a model through the model API (bracket with holes and fillets),
   saves, reopens, exports STL/3MF and checks size and watertightness (AC-7.3, AC-7.5).

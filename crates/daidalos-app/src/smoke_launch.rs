@@ -20,6 +20,8 @@ mod static_checks;
 mod table;
 mod widgets;
 
+use std::sync::Once;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -30,7 +32,29 @@ use audit::Audit;
 pub use audit::Probe;
 
 /// The whole audit may take this long (seconds) before the process is killed with exit code 2.
-const WATCHDOG: u64 = 240;
+const WATCHDOG: u64 = 360;
+
+/// GTK and Adwaita log messages about a missing or too small window minimum size seen so far.
+static SIZE_WARNINGS: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts the size messages and passes every message on to the default writer.
+pub fn watch_size_warnings() {
+  static INSTALLED: Once = Once::new();
+  INSTALLED.call_once(|| {
+    glib::log_set_writer_func(|level, fields| {
+      let size_message = fields.iter().any(|field| {
+        field.key() == "MESSAGE"
+          && field.value_str().is_some_and(|text| {
+            text.contains("does not have a minimum size") || text.contains("exceeds AdwApplicationWindow")
+          })
+      });
+      if size_message {
+        SIZE_WARNINGS.fetch_add(1, Ordering::Relaxed);
+      }
+      glib::log_writer_default(level, fields)
+    });
+  });
+}
 
 async fn audit(app: adw::Application, probe: Probe) {
   let Some(window) = app.active_window().and_downcast::<adw::ApplicationWindow>() else {
@@ -51,6 +75,11 @@ async fn audit(app: adw::Application, probe: Probe) {
     table::run(&audit).await;
     scenario::run(&audit).await;
     scenario::coverage(&audit);
+    audit.ran(
+      "log.window-size",
+      "no warning about a missing or too small window minimum size was logged",
+      SIZE_WARNINGS.load(Ordering::Relaxed) == 0,
+    );
     more::quit(&audit);
   }
   print!("{}", audit.render());

@@ -112,11 +112,11 @@ Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, 
 - [ ] [AC-11.9](spec.md#ac-11-9) a test finds broken links, and CI runs it
 - [x] [AC-11.10](spec.md#ac-11-10) a tool can be found by name within two interactions
 - [x] [AC-11.11](spec.md#ac-11-11) the manual shows the version, author and licence
-- [x] [AC-11.12](spec.md#ac-11-12) `daidalos --screenshots <folder>` renders the app's own widgets offscreen to PNG files at a fixed size and theme
+- [x] [AC-11.12](spec.md#ac-11-12) `daidalos --screenshots <folder>` renders the app's own widgets offscreen to PNG files at a fixed size and theme; run locally, never by CI
 - [x] [AC-11.13](spec.md#ac-11-13) the desktop or screen is never captured, only the app's own widgets
 - [x] [AC-11.14](spec.md#ac-11-14) every tool page and every tutorial step has a screenshot with alt text
 - [ ] [AC-11.15](spec.md#ac-11-15) images are in `docs/manual/images/`, at most 150 KB each and 4 MB in total, and are installed with the app
-- [x] [AC-11.16](spec.md#ac-11-16) a test fails when a screenshot is missing, unused or stale
+- [x] [AC-11.16](spec.md#ac-11-16) a test fails when a screenshot is missing, unused or stale (the generator run itself is done locally before a release, not in CI)
 
 ## Not part of this version
 Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and

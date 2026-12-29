@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Window width in pixels below which both panels must be collapsed.
-const NARROW_LIMIT: i32 = 700;
+const NARROW_LIMIT: i32 = 760;
 /// A single part is killed with exit code 2 after this long (seconds)...
 const PART_WATCHDOG: u64 = 120;
 /// ...and the whole run after this long. `DAIDALOS_SMOKE_WATCHDOG` (seconds) replaces either; it only changes the limit and

@@ -89,10 +89,12 @@ async fn camera(audit: &Audit) {
 async fn selection(audit: &Audit) {
   let viewport = audit.probe.viewport();
   let area = all_of::<gtk::GLArea>(&audit.window).into_iter().next();
+  // The bodies can be picked once their meshes are in the scene (slow on a loaded runner).
+  wait_for(|| viewport.is_complete()).await;
   audit.act("win.select-none", None);
   let cleared = viewport.selection().is_empty();
   audit.act("win.select-all", None);
-  let all = !viewport.selection().is_empty();
+  let all = wait_for(|| !viewport.selection().is_empty()).await;
   audit.ran("win.select-all", "Select All Bodies selects the bodies", cleared && all);
   audit.act("win.select-none", None);
   audit.ran(
@@ -106,7 +108,7 @@ async fn selection(audit: &Audit) {
   };
   let control = gtk::gdk::ModifierType::CONTROL_MASK;
   let used = press_key_on(&area, gtk::gdk::unicode_to_keyval('a' as u32), control);
-  let selected = !viewport.selection().is_empty();
+  let selected = wait_for(|| !viewport.selection().is_empty()).await;
   let esc = press_key_on(
     &area,
     gtk::gdk::Key::Escape.into_glib(),
@@ -325,10 +327,12 @@ async fn open_first_sketch(audit: &Audit) {
 /// Quit with unsaved changes asks first; Cancel keeps the window.
 async fn quit_asks(audit: &Audit) {
   let (asked, cancelled) = ask_and_answer(audit, "app.quit", "Cancel").await;
+  let (visible, asking) = (audit.window.is_visible(), audit.probe.files().is_asking());
+  eprintln!("app.quit.dirty: asked {asked}, cancelled {cancelled}, visible {visible}, asking {asking}");
   audit.ran(
     "app.quit.dirty",
     "Quit with unsaved changes asks, and Cancel keeps the window open",
-    asked && cancelled && audit.window.is_visible(),
+    asked && cancelled && visible,
   );
 }
 
