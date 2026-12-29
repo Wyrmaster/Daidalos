@@ -84,7 +84,7 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 
 ### [FR-9](spec.md#fr-9-build-packaging-and-repository) Build, packaging, repository
 - [ ] [AC-9.1](spec.md#ac-9-1) `cargo run` works
-- [ ] [AC-9.2](spec.md#ac-9-2) Flatpak build with OpenCascade
+- [x] [AC-9.2](spec.md#ac-9-2) Flatpak build with OpenCascade
 - [ ] [AC-9.3](spec.md#ac-9-3) version comes from the git tag
 - [ ] [AC-9.4](spec.md#ac-9-4) CI on push and on version tags
 - [ ] [AC-9.5](spec.md#ac-9-5) 0 warnings, Clippy and complexity limits

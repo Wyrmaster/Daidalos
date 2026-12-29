@@ -94,7 +94,7 @@ Every sketch and feature is a timeline step that can be edited afterwards; the m
 
 ### FR-9 Build, packaging and repository
 - [ ] <a id="ac-9-1"></a>**AC-9.1** `cargo run` builds and starts the application on Fedora with documented system dependencies
-- [ ] <a id="ac-9-2"></a>**AC-9.2** A Flatpak manifest builds the application including OpenCascade, with app id and icon, and installs on the owner's system
+- [x] <a id="ac-9-2"></a>**AC-9.2** A Flatpak manifest builds the application including OpenCascade, with app id and icon, and installs on the owner's system
 - [ ] <a id="ac-9-3"></a>**AC-9.3** The version is taken from the git tag (`v*.*.*`), never hard-coded; the UI shows major.minor.patch and build artifacts carry major.minor.patch.build
 - [ ] <a id="ac-9-4"></a>**AC-9.4** CI builds on every push and builds a release when a `v*.*.*` tag is pushed
 - [ ] <a id="ac-9-5"></a>**AC-9.5** The code builds with 0 warnings and passes Clippy and the complexity limits (cognitive 10, cyclomatic 11 per function)

@@ -7,7 +7,7 @@ Author: Stefan Pichler. License: MIT.
 
 ## Install on Fedora
 
-Fedora has no ready-made package yet (an RPM or the Flatpak, T-45, would remove the need for the build tools below).
+Fedora users can also build and install the Flatpak (`packaging/flatpak/README.md`), which needs none of the build tools below.
 Until then Daidalos is built from source and run from the build directory.
 
 1. Build dependencies:
@@ -94,7 +94,7 @@ packaging/debian/build-deb.sh        # writes dist/daidalos_<version>_amd64.deb
 packaging/debian/test-install.sh     # optional: install test in clean debian:trixie and ubuntu:24.04 containers
 ```
 
-Details: `packaging/debian/README.md`. The desktop file, the AppStream metainfo and the icons are shared with the future Flatpak in `packaging/common/` (check them with `packaging/common/validate.sh`). Fedora users: see "Install on Fedora" above; the Flatpak (T-45) is planned for every distribution.
+Details: `packaging/debian/README.md`. The desktop file, the AppStream metainfo and the icons are shared with the Flatpak in `packaging/common/` (check them with `packaging/common/validate.sh`). Fedora users: see "Install on Fedora" above; the Flatpak (`packaging/flatpak/`, T-45) works on every distribution.
 
 ## Continuous integration and releases
 
@@ -104,4 +104,4 @@ Details: `packaging/debian/README.md`. The desktop file, the AppStream metainfo 
 locally: build the `ci` image stage and run the script as your own user; the exact commands are in the header of
 `packaging/ci/check.sh`.
 Pushing a tag `vMAJOR.MINOR.PATCH` starts `.github/workflows/release.yml`: it builds the `.deb` (version = tag plus the
-run number, for example `1.1.0.5`) and creates a draft release. The Flatpak bundle is added when T-45 is done.
+run number, for example `1.1.0.5`) and creates a draft release. The Flatpak bundle (`packaging/flatpak/`) is built and attached as well.

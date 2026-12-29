@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 47 / 53
+Status: In progress. Progress: 48 / 53
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -84,15 +84,16 @@ Status: In progress. Progress: 47 / 53
 - [x] [T-53](tasks.md#t-53) Project thumbnail
   - Note: saved projects now carry a small picture of the viewport. Saving no longer freezes the window for large projects, and Open or Import of a special file such as a pipe is refused instead of hanging.
 
-## Step 9: Packaging, CI and repository  (3 / 8)
+## Step 9: Packaging, CI and repository  (4 / 8)
 
 - [x] [T-44](tasks.md#t-44) Install files and the app icon
   - Note: desktop file, metainfo and compass icon are in `packaging/common/` and checked with `packaging/common/validate.sh`; the Debian package uses them (package rebuilt and install-tested in trixie and 24.04).
-- [ ] [T-45](tasks.md#t-45) Flatpak package
+- [x] [T-45](tasks.md#t-45) Flatpak package
+  - Note: `packaging/flatpak/build.sh` builds `dist/daidalos-<version>-x86_64.flatpak` (OpenCascade from source, crates vendored, no file system permission). Installed and smoke-tested on this machine; the file chooser by hand and the GitHub run are still open (T-49, T-47).
 - [ ] [T-46](tasks.md#t-46) Automatic checks on every push
   - Note: workflow written (`.github/workflows/ci.yml`), first run on GitHub pending, so not ticked.
 - [ ] [T-47](tasks.md#t-47) Automatic releases from tags
-  - Note: workflow written (`.github/workflows/release.yml`, draft release with the .deb), first run on GitHub pending; the Flatpak bundle waits for T-45.
+  - Note: workflow written (`.github/workflows/release.yml`, draft release with the .deb), first run on GitHub pending; the Flatpak job is written as well and not run on GitHub yet.
 - [x] [T-50](tasks.md#t-50) Make the app run on the older GTK of Debian 13 and Ubuntu 24.04
 - [x] [T-51](tasks.md#t-51) Debian package that installs everything it needs
 - [ ] [T-48](tasks.md#t-48) Put it on GitHub, private

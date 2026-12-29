@@ -8,3 +8,4 @@ repo/
 .codemap/
 dist/
 packaging/debian/build/
+packaging/flatpak/build/

@@ -1,0 +1,87 @@
+# Flatpak (T-45)
+
+Builds `dist/daidalos-<version>-x86_64.flatpak` for the app id `io.github.Wyrmaster.Daidalos` (amd64 only).
+
+| File | Purpose |
+|---|---|
+| `io.github.Wyrmaster.Daidalos.yml` | Manifest: GNOME 51 runtime and SDK, `rust-stable` extension, module `opencascade` (7.9.3 from the source archive), module `daidalos` |
+| `build.sh` | Host script: stages the sources, vendors the crates, runs `flatpak-builder`, writes the bundle to `dist/` |
+| `install.sh` | Runs inside the build: release build, installation of binaries, schema, desktop file, metainfo, icons |
+| `../common/` | Shared data (desktop file, metainfo, icons), also used by the Debian package |
+
+## Prerequisites (Fedora)
+
+```
+sudo dnf install flatpak flatpak-builder cargo git
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.gnome.Platform//51 org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08
+```
+
+(or run `build.sh` with `FLATPAK_BUILDER_ARGS=--install-deps-from=flathub`.)
+
+## Build, install, run
+
+```
+packaging/flatpak/build.sh                                  # writes dist/daidalos-<version>-x86_64.flatpak
+flatpak install --user dist/daidalos-*.flatpak
+flatpak run io.github.Wyrmaster.Daidalos
+flatpak run io.github.Wyrmaster.Daidalos --smoke            # self test (needs a display)
+flatpak uninstall --user io.github.Wyrmaster.Daidalos       # add --delete-data to remove ~/.var/app/<id>
+```
+
+OpenCascade is built from source: the first build takes 15 to 40 minutes (flatpak-builder caches the module in
+`packaging/flatpak/build/state`, later builds only repeat what changed). Environment: `DAIDALOS_BUILD` (build number,
+default 0), `FLATPAK_BUILDER_ARGS`, `BRANCH` (default `stable`). On a file system where `rofiles-fuse` cannot be mounted (error `Failure spawning rofiles-fuse`) use `FLATPAK_BUILDER_ARGS=--disable-rofiles-fuse`.
+
+## Offline build and vendored crates
+
+`build.sh` runs `cargo vendor --locked --versioned-dirs` on the staged sources (the versions are those of the pinned
+`Cargo.lock`; the result is cached in `packaging/flatpak/build/vendor` and reused while `Cargo.lock` and the manifests
+stay the same) and writes a cargo source replacement (`build/cargo-config.toml`). The build then runs with
+`cargo build --locked --offline` and without network access. The only download is the OpenCascade archive, which
+`flatpak-builder` fetches (checked by sha256) before the build starts; `flatpak-builder --download-only` prefetches it.
+Nothing generated is committed: `packaging/flatpak/build/` is ignored by git.
+
+## Version
+
+As in the Debian package: `git describe --tags --match 'v*.*.*'` gives the tag; the bundle is named
+`daidalos-<major.minor.patch>.<build>[+git<commits>.<sha>]-x86_64.flatpak`. The staged source tree gets its own git
+repository with the tag, so `build.rs` derives the version as usual (`daidalos --version` prints
+`major.minor.patch`). The metainfo gets its `<releases>` entry from that version when installing (the repository file
+has none). Without any tag the version is `0.0.0`.
+
+## Layout in the sandbox
+
+```
+/app/bin/daidalos                    application
+/app/bin/daidalos-stepworker         STEP import worker, found beside current_exe() (no DAIDALOS_STEP_WORKER needed)
+/app/lib/libTK*.so.7.9[.3]           exactly the OpenCascade libraries the binaries need (found in /app/lib)
+/app/share/glib-2.0/schemas/         GSettings schema, compiled at build time
+/app/share/{applications,metainfo,icons}/...
+```
+
+## Permissions
+
+Only `--share=ipc`, `--socket=wayland`, `--socket=fallback-x11` and `--device=dri`. No filesystem access:
+
+- Files are opened and saved through the file chooser portal (GTK uses it automatically inside a sandbox); the app
+  only gets the files the user picks (document portal).
+- Autosave and crash recovery files live under `$XDG_STATE_HOME`, which the sandbox maps to
+  `~/.var/app/io.github.Wyrmaster.Daidalos/.local/state/daidalos/recovery`.
+- Settings (window layout and so on) use GSettings with the keyfile backend of the sandbox
+  (`~/.var/app/io.github.Wyrmaster.Daidalos/config/glib-2.0/settings/keyfile`).
+
+## Validation
+
+```
+packaging/common/validate.sh                      # desktop file, metainfo, schema
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/io.github.Wyrmaster.Daidalos.yml
+```
+
+The second command needs `flatpak install flathub org.flatpak.Builder`.
+
+## CI
+
+`.github/workflows/release.yml` (job `flatpak`) builds the bundle on a version tag in the container image
+`ghcr.io/flathub-infra/flatpak-github-actions:gnome-51` (`--privileged` for bubblewrap) and attaches it to the draft
+release together with the `.deb`.
