@@ -29,14 +29,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the version comes from the git tags
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build image (cached)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: packaging/debian
           file: packaging/debian/Containerfile.build
@@ -47,7 +47,7 @@ jobs:
           cache-to: type=gha,scope=build-image,mode=max
 
       - name: Cache cargo (registry, git, tools; not the target directory)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/ci-cache/cargo
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'packaging/debian/Containerfile.build') }}
@@ -84,14 +84,14 @@ jobs:
     env:
       BUILD_IMAGE: daidalos-build-ubuntu2404:occt79
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the version comes from the git tags
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build image (cached, shared with the check job)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: packaging/debian
           file: packaging/debian/Containerfile.build
