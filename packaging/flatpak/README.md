@@ -96,5 +96,7 @@ The second command needs `flatpak install flathub org.flatpak.Builder`.
 
 `.github/workflows/release.yml` (job `flatpak`) builds the bundle on a version tag on the `ubuntu-24.04` runner
 (`flatpak` and `flatpak-builder` from apt, an AppArmor sysctl for bubblewrap, `--disable-rofiles-fuse`) and attaches it
-to the draft release together with the `.deb`. The image `ghcr.io/flathub-infra/flatpak-github-actions:gnome-51` exists
+to the draft release together with the `.deb`. `elfutils` is installed on the runner (flatpak-builder runs `eu-strip` and
+`eu-elfcompress`), and the state directory `packaging/flatpak/build/state` is cached (key: the hash of the manifest), so a
+re-run of the same tag does not build OpenCascade again; the cache of a tag run is not visible to other tags. The image `ghcr.io/flathub-infra/flatpak-github-actions:gnome-51` exists
 but is not used: it is built from the flatpak-builder-lint application and has no cargo or package manager to rely on.

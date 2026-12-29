@@ -100,9 +100,28 @@ jobs:
       - name: Install flatpak-builder and allow its sandbox
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          # elfutils provides eu-strip and eu-elfcompress, which flatpak-builder runs on the built modules
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      # The state directory of flatpak-builder holds the downloads and the cached result of each module, so the
+      # OpenCascade module (the long part) is not built again. The key hashes the manifest only (which contains the
+      # OpenCascade module, its sources and checksums), not Cargo.lock or the application sources. flatpak-builder
+      # itself decides what it may reuse: a module is taken from the cache only when the hash of its definition (build
+      # commands, options, sources with their sha256 checksums) and of the modules before it is unchanged, and it
+      # downloads and checks every source against its sha256; a restored cache with another manifest or a corrupt
+      # entry is rebuilt, never used for another definition. Saved even when the build fails, so that a failure late in
+      # the job still keeps the built OpenCascade. Note that GitHub makes the caches of a tag run available to the same
+      # tag only (and to runs on the default branch), so the cache helps re-runs of one tag.
+      - name: Restore the flatpak-builder state (OpenCascade)
+        id: flatpak-state
+        uses: actions/cache/restore@v6
+        with:
+          path: packaging/flatpak/build/state
+          key: flatpak-state-${{ runner.os }}-${{ hashFiles('packaging/flatpak/io.github.Wyrmaster.Daidalos.yml') }}
+          restore-keys: |
+            flatpak-state-${{ runner.os }}-
 
       - name: Build the Flatpak bundle
         env:
@@ -112,6 +131,13 @@ jobs:
           packaging/flatpak/build.sh
           ls -l dist
           test -f "dist/daidalos-${BUILD_VERSION}-x86_64.flatpak"
+
+      - name: Save the flatpak-builder state
+        if: always() && steps.flatpak-state.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: packaging/flatpak/build/state
+          key: flatpak-state-${{ runner.os }}-${{ hashFiles('packaging/flatpak/io.github.Wyrmaster.Daidalos.yml') }}
 
       - uses: actions/upload-artifact@v7
         with:
