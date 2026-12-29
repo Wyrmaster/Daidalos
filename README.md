@@ -109,7 +109,7 @@ Uninstall: `flatpak uninstall --user io.github.Wyrmaster.Daidalos`; add `--delet
 application has no file system permission: files go through the file chooser portal, and its settings and the autosave
 and recovery files live under `~/.var/app/io.github.Wyrmaster.Daidalos/`.
 
-Build the bundle yourself (needs `flatpak-builder`; the first run builds OpenCascade, 15 to 40 minutes):
+Build the bundle yourself (needs `flatpak-builder` and `gh`; it downloads a prebuilt OpenCascade, a few minutes):
 `packaging/flatpak/build.sh` writes `dist/daidalos-<version>-x86_64.flatpak`. Details: `packaging/flatpak/README.md`.
 
 ### Debian/Ubuntu: .deb package
@@ -271,6 +271,7 @@ that they were skipped. The same checks run locally: build the `ci` image stage 
 the exact commands are in the header of `packaging/ci/check.sh`. Pushing a tag `vMAJOR.MINOR.PATCH` starts
 `.github/workflows/release.yml`: it builds the `.deb` (version = tag plus the run number, for example `1.1.0.5`) and
 creates a draft release. The Flatpak bundle (`packaging/flatpak/`) is built only for version tags (not on ordinary
-pushes) and attached as well. The release is a draft that the owner publishes; no `.rpm` is built.
+pushes) and attached as well; it uses a prebuilt OpenCascade archive (a release `deps-occt-…`, built with
+`packaging/flatpak/build-occt.sh`), because compiling OpenCascade takes about 90 minutes. The release is a draft that the owner publishes; no `.rpm` is built.
 
 </details>

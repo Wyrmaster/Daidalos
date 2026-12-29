@@ -1,0 +1,47 @@
+# The OpenCascade module of the Flatpak (T-45), built only by build-occt.sh into the archive that the Daidalos manifest
+# uses (see README.md, "The OpenCascade archive"). It has no `cleanup`: the headers and CMake files stay in the archive,
+# because the daidalos module compiles against them; the manifest of the application removes them at the end.
+# OpenCascade 7.9.3: only the toolkits the kernel needs (same selection as packaging/debian/Containerfile.build).
+# `adm/MODULES` is cut down to them (TKDESTEP needs TKXCAF, which needs the visualization and OCAF toolkits), so
+# there is no OpenGL, DRAW, Qt, VTK, other file formats, samples or documentation.
+name: opencascade
+buildsystem: simple
+build-commands:
+  - |
+    printf '%s\n' \
+      'FoundationClasses TKernel TKMath' \
+      'ModelingData TKG2d TKG3d TKGeomBase TKBRep' \
+      'ModelingAlgorithms TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKHLR TKFillet TKOffset TKMesh TKShHealing' \
+      'Visualization TKService TKV3d' \
+      'ApplicationFramework TKCDF TKLCAF TKCAF TKVCAF' \
+      'DataExchange TKDE TKXSBase TKDESTEP TKXCAF' \
+      > adm/MODULES
+  - |
+    cmake -S . -B _build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/app \
+      -DBUILD_LIBRARY_TYPE=Shared \
+      -DBUILD_MODULE_FoundationClasses=ON \
+      -DBUILD_MODULE_ModelingData=ON \
+      -DBUILD_MODULE_ModelingAlgorithms=ON \
+      -DBUILD_MODULE_DataExchange=ON \
+      -DBUILD_MODULE_ApplicationFramework=ON \
+      -DBUILD_MODULE_Visualization=ON \
+      -DBUILD_MODULE_Draw=OFF -DBUILD_MODULE_DETools=OFF \
+      -DBUILD_DOC_Overview=OFF \
+      -DBUILD_SAMPLES_QT=OFF \
+      -DUSE_TK=OFF -DUSE_FREETYPE=ON -DUSE_RAPIDJSON=OFF -DUSE_DRACO=OFF -DUSE_TBB=OFF -DUSE_VTK=OFF \
+      -DUSE_FFMPEG=OFF -DUSE_FREEIMAGE=OFF -DUSE_OPENVR=OFF -DUSE_XLIB=OFF -DUSE_GLES2=OFF \
+      -DINSTALL_DIR_LIB=lib
+  - cmake --build _build
+  - cmake --install _build
+cleanup:
+  - /include
+  - /lib/cmake
+  - /share/opencascade
+sources:
+  - type: archive
+    url: https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_9_3.tar.gz
+    sha256: 5ecf094ec6b12d5413dfb851d8c3590c354058aee556e32e408bdfbf8c357d57
+    strip-components: 1
+    dest-filename: occt-7.9.3.tar.gz

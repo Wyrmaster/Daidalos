@@ -12,6 +12,7 @@ name: CI
 
 on:
   push:
+    branches: ['**'] # not tags: a version tag starts the release workflow, and CI already ran on the commit
   pull_request:
 
 permissions:

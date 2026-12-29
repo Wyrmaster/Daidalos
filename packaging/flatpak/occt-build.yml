@@ -1,0 +1,8 @@
+# Wrapper manifest of build-occt.sh (T-45): builds only the OpenCascade module in the SDK of the Flatpak, so that the
+# archive links against the same libraries as the application. It is never installed or published.
+app-id: io.github.Wyrmaster.Daidalos.Occt
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+modules:
+  - occt-module.yml

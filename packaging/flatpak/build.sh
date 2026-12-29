@@ -6,7 +6,8 @@
 # Environment: DAIDALOS_BUILD (build number, default 0), FLATPAK_BUILDER_ARGS (extra flatpak-builder arguments, for
 # example `--install-deps-from=flathub`), BRANCH (default stable).
 # Needs: flatpak, flatpak-builder, cargo, git, tar; the GNOME 51 platform and SDK and the rust-stable 26.08
-# extension (see README.md). Network is only used to vendor the crates and to download the OpenCascade archive.
+# extension (see README.md); gh (or curl) for the prebuilt OpenCascade archive, see build-occt.sh. Network is only used to
+# vendor the crates and to download that archive.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -70,7 +71,28 @@ replace-with = "vendored-sources"
 directory = "vendor"
 CONFIG
 
-# 3. Build into a local repository and bundle it.
+# 3. The prebuilt OpenCascade archive (built and published by build-occt.sh; the tag, name and sha256 are pinned in
+#    occt.env). gh downloads it from the release (the repository is private; in CI the token of the workflow is used),
+#    and the sha256 is checked before the archive is staged for the manifest.
+# shellcheck source=occt.env
+source "$here/occt.env"
+[[ -n "$OCCT_SHA256" ]] || { echo "occt.env has no OCCT_SHA256: run packaging/flatpak/build-occt.sh first" >&2; exit 1; }
+mkdir -p "$work/occt"
+cached="$work/occt/$OCCT_ARCHIVE"
+if [[ ! -f "$cached" ]] || ! echo "$OCCT_SHA256  $cached" | sha256sum --check --status; then
+  rm -f "$cached"
+  if command -v gh >/dev/null; then
+    gh release download "$OCCT_RELEASE_TAG" --repo "$OCCT_REPO" --pattern "$OCCT_ARCHIVE" --dir "$work/occt"
+  else
+    curl --fail --location --output "$cached" \
+      "https://github.com/$OCCT_REPO/releases/download/$OCCT_RELEASE_TAG/$OCCT_ARCHIVE"
+  fi
+  echo "$OCCT_SHA256  $cached" | sha256sum --check --status \
+    || { echo "$OCCT_ARCHIVE does not match the sha256 in occt.env" >&2; rm -f "$cached"; exit 1; }
+fi
+ln -f "$cached" "$work/occt/occt.tar.xz" 2>/dev/null || cp -f "$cached" "$work/occt/occt.tar.xz"
+
+# 4. Build into a local repository and bundle it.
 mkdir -p "$work/state"
 # shellcheck disable=SC2086
 flatpak-builder --user --force-clean --default-branch="$branch" --state-dir="$work/state" \
