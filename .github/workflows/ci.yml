@@ -53,11 +53,14 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-
 
+      # The runner user has no entry in the image's /etc/passwd; dbus-daemon (dbus-run-session) refuses to start without
+      # one, so the host's passwd and group files are mounted read-only.
       - name: Format, Clippy, tests, complexity, smoke test
         run: |
           mkdir -p ~/ci-cache/cargo ~/ci-cache/target
           docker run --rm \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v /etc/passwd:/etc/passwd:ro -v /etc/group:/etc/group:ro \
             -v "$PWD":/src -w /src \
             -v ~/ci-cache/cargo:/cargo-home -e CARGO_HOME=/cargo-home \
             -v ~/ci-cache/target:/target -e CARGO_TARGET_DIR=/target \

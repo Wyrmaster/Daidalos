@@ -10,8 +10,6 @@ use daidalos_io::import::AssetStore;
 use daidalos_model::document::{BodyId, Document};
 use daidalos_model::expr::Unit;
 
-use adw::prelude::*;
-
 use crate::smoke::Report;
 use crate::smoke_panels::wait_for;
 use crate::transfer::export_dialog::{ExportDialog, PickRow};
@@ -88,7 +86,7 @@ async fn check_export_dialog(shell: &Shell, report: &Report) {
   let dialog = ExportDialog::new(shell.transfer.export_inputs(), |_| {});
   dialog.present(&shell.window);
   check_export_rules(&dialog, report);
-  dialog.dialog.close();
+  dialog.dismiss();
   let closed = wait_for(|| ExportDialog::open().is_none()).await;
   report
     .borrow_mut()

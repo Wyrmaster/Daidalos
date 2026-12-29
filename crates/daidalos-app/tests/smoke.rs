@@ -11,7 +11,7 @@ const EXIT_NO_DISPLAY: i32 = 77;
 /// The most one part may take (the binary has its own watchdog of 120 s inside).
 const LIMIT: Duration = Duration::from_secs(150);
 /// The parts of the smoke run, in the order `--smoke` runs them (`smoke::Part::ALL`).
-const PARTS: [&str; 9] = [
+const PARTS: [&str; 12] = [
   "window",
   "viewport",
   "panels",
@@ -21,6 +21,9 @@ const PARTS: [&str; 9] = [
   "constraints",
   "edit",
   "modify",
+  "timeline",
+  "files",
+  "transfer",
 ];
 /// The benchmark builds a plate with 133 holes first.
 const BENCH_LIMIT: Duration = Duration::from_secs(120);

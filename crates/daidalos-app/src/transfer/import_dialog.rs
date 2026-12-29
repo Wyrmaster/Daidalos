@@ -84,6 +84,13 @@ impl ImportDialog {
     self.dialog.present(Some(parent));
   }
 
+  /// Closes the dialog and forgets it at once. libadwaita 1.5 does not emit `closed` for a dialog that is closed
+  /// before its opening animation has run, so the handle must not wait for that signal.
+  pub fn dismiss(&self) {
+    self.dialog.close();
+    OPEN.with_borrow_mut(|open| *open = None);
+  }
+
   /// The dialog that is open, if any.
   pub fn open() -> Option<Rc<Self>> {
     OPEN.with_borrow(Clone::clone)
@@ -124,9 +131,9 @@ impl ImportDialog {
   }
 
   fn connect(self: &Rc<Self>, cancel: &gtk::Button) {
-    let dialog = self.dialog.clone();
+    let weak = self.me.clone();
     cancel.connect_clicked(move |_| {
-      dialog.close();
+      weak.upgrade().inspect(|dialog| dialog.dismiss());
     });
     let weak = self.me.clone();
     self.rows.import.connect_clicked(move |_| {
@@ -180,7 +187,7 @@ impl ImportDialog {
   pub fn press_import(&self) {
     let preview = self.preview.borrow_mut().take();
     if let Some(preview) = preview {
-      self.dialog.close();
+      self.dismiss();
       (self.on_import)(preview);
     }
   }
