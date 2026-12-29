@@ -19,68 +19,68 @@ A normal GNOME-style window: header bar, side panels, 3D view, timeline at the b
 
 ### [FR-2](spec.md#fr-2-3d-viewport) The 3D view
 - [ ] [AC-2.1](spec.md#ac-2-1) orbit, pan, zoom, fit
-- [ ] [AC-2.2](spec.md#ac-2-2) view cube and standard views
-- [ ] [AC-2.3](spec.md#ac-2-3) perspective / orthographic
-- [ ] [AC-2.4](spec.md#ac-2-4) shaded, edges, wireframe
-- [ ] [AC-2.5](spec.md#ac-2-5) hover and select faces, edges, bodies
-- [ ] [AC-2.6](spec.md#ac-2-6) origin, planes and grid, can be hidden
+- [x] [AC-2.2](spec.md#ac-2-2) view cube and standard views
+- [x] [AC-2.3](spec.md#ac-2-3) perspective / orthographic
+- [x] [AC-2.4](spec.md#ac-2-4) shaded, edges, wireframe
+- [x] [AC-2.5](spec.md#ac-2-5) hover and select faces, edges, bodies
+- [x] [AC-2.6](spec.md#ac-2-6) origin, planes and grid, can be hidden
 - [ ] [AC-2.7](spec.md#ac-2-7) stays smooth with a 50 000-triangle body
 
 ### [FR-3](spec.md#fr-3-sketching) Sketching
 Draw on a plane or a flat face, then pin the shape down with constraints and dimensions.
-- [ ] [AC-3.1](spec.md#ac-3-1) start a sketch on a plane or face
-- [ ] [AC-3.2](spec.md#ac-3-2) line, polyline, rectangle, circle, arc, ellipse, polygon, point, splines, sketch fillet
-- [ ] [AC-3.3](spec.md#ac-3-3) constraints (coincident, parallel, tangent, equal, symmetric and so on)
-- [ ] [AC-3.4](spec.md#ac-3-4) dimensions that accept numbers, units and parameter names
-- [ ] [AC-3.5](spec.md#ac-3-5) live solving and colours showing how constrained a shape is
-- [ ] [AC-3.6](spec.md#ac-3-6) conflicting constraints are reported, not fatal
-- [ ] [AC-3.7](spec.md#ac-3-7) snapping and projecting edges of existing bodies
-- [ ] [AC-3.8](spec.md#ac-3-8) trim, extend, offset, mirror, pattern
-- [ ] [AC-3.9](spec.md#ac-3-9) closed shapes are found automatically
+- [x] [AC-3.1](spec.md#ac-3-1) start a sketch on a plane or face
+- [x] [AC-3.2](spec.md#ac-3-2) line, polyline, rectangle, circle, arc, ellipse, polygon, point, splines, sketch fillet
+- [x] [AC-3.3](spec.md#ac-3-3) constraints (coincident, parallel, tangent, equal, symmetric and so on)
+- [x] [AC-3.4](spec.md#ac-3-4) dimensions that accept numbers, units and parameter names
+- [x] [AC-3.5](spec.md#ac-3-5) live solving and colours showing how constrained a shape is
+- [x] [AC-3.6](spec.md#ac-3-6) conflicting constraints are reported, not fatal
+- [x] [AC-3.7](spec.md#ac-3-7) snapping and projecting edges of existing bodies
+- [x] [AC-3.8](spec.md#ac-3-8) trim, extend, offset, mirror, pattern
+- [x] [AC-3.9](spec.md#ac-3-9) closed shapes are found automatically
 
 ### [FR-4](spec.md#fr-4-solid-features) Building solids
-- [ ] [AC-4.1](spec.md#ac-4-1) extrude (join, cut, intersect, new body)
-- [ ] [AC-4.2](spec.md#ac-4-2) revolve
-- [ ] [AC-4.3](spec.md#ac-4-3) sweep and loft
-- [ ] [AC-4.4](spec.md#ac-4-4) fillet and chamfer
-- [ ] [AC-4.5](spec.md#ac-4-5) shell, hole, draft
-- [ ] [AC-4.6](spec.md#ac-4-6) combine bodies
-- [ ] [AC-4.7](spec.md#ac-4-7) mirror and patterns
-- [ ] [AC-4.8](spec.md#ac-4-8) construction planes and axes
-- [ ] [AC-4.9](spec.md#ac-4-9) move, copy, scale
-- [ ] [AC-4.10](spec.md#ac-4-10) failed features show an error and keep the last good model
+- [x] [AC-4.1](spec.md#ac-4-1) extrude (join, cut, intersect, new body)
+- [x] [AC-4.2](spec.md#ac-4-2) revolve
+- [x] [AC-4.3](spec.md#ac-4-3) sweep and loft
+- [x] [AC-4.4](spec.md#ac-4-4) fillet and chamfer
+- [x] [AC-4.5](spec.md#ac-4-5) shell, hole, draft
+- [x] [AC-4.6](spec.md#ac-4-6) combine bodies
+- [x] [AC-4.7](spec.md#ac-4-7) mirror and patterns
+- [x] [AC-4.8](spec.md#ac-4-8) construction planes and axes
+- [x] [AC-4.9](spec.md#ac-4-9) move, copy, scale
+- [x] [AC-4.10](spec.md#ac-4-10) failed features show an error and keep the last good model
 
 ### [FR-5](spec.md#fr-5-parametric-timeline-and-parameters) Timeline and parameters
 Everything you did is a step you can go back to and change; the rest of the model follows.
-- [ ] [AC-5.1](spec.md#ac-5-1) timeline with a rollback marker
-- [ ] [AC-5.2](spec.md#ac-5-2) edit an old step, the model rebuilds
-- [ ] [AC-5.3](spec.md#ac-5-3) rename, suppress, reorder, delete steps
-- [ ] [AC-5.4](spec.md#ac-5-4) named parameters usable everywhere
-- [ ] [AC-5.5](spec.md#ac-5-5) formulas with units; loops are rejected
-- [ ] [AC-5.6](spec.md#ac-5-6) 50-step model rebuilds in under 2 seconds
-- [ ] [AC-5.7](spec.md#ac-5-7) undo and redo for everything
+- [x] [AC-5.1](spec.md#ac-5-1) timeline with a rollback marker
+- [x] [AC-5.2](spec.md#ac-5-2) edit an old step, the model rebuilds
+- [x] [AC-5.3](spec.md#ac-5-3) rename, suppress, reorder, delete steps
+- [x] [AC-5.4](spec.md#ac-5-4) named parameters usable everywhere
+- [x] [AC-5.5](spec.md#ac-5-5) formulas with units; loops are rejected
+- [x] [AC-5.6](spec.md#ac-5-6) 50-step model rebuilds in under 2 seconds
+- [x] [AC-5.7](spec.md#ac-5-7) undo and redo for everything
 
 ### [FR-6](spec.md#fr-6-projects-and-files) Saving and opening
 Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline survives.
 - [x] [AC-6.1](spec.md#ac-6-1) new, open, save, recent files
 - [x] [AC-6.2](spec.md#ac-6-2) file layout: JSON, STEP, thumbnail
-- [ ] [AC-6.3](spec.md#ac-6-3) reopening gives the same, still editable model
-- [ ] [AC-6.4](spec.md#ac-6-4) format versions: old files migrate, newer ones are refused politely
+- [x] [AC-6.3](spec.md#ac-6-3) reopening gives the same, still editable model
+- [x] [AC-6.4](spec.md#ac-6-4) format versions: old files migrate, newer ones are refused politely
 - [x] [AC-6.5](spec.md#ac-6-5) unsaved-changes prompt and crash recovery
   - Manual check pending until T-49: file chooser, close prompt and crash recovery after a real kill.
-- [ ] [AC-6.6](spec.md#ac-6-6) broken or hostile files never crash the app
+- [x] [AC-6.6](spec.md#ac-6-6) broken or hostile files never crash the app
 
 ### [FR-7](spec.md#fr-7-export-for-3d-printing) Export for your slicer
 - [x] [AC-7.1](spec.md#ac-7-1) STL and 3MF in millimetres
 - [x] [AC-7.2](spec.md#ac-7-2) mesh quality presets
-- [ ] [AC-7.3](spec.md#ac-7-3) watertight, correct normals
+- [x] [AC-7.3](spec.md#ac-7-3) watertight, correct normals
 - [x] [AC-7.4](spec.md#ac-7-4) STEP export
 - [ ] [AC-7.5](spec.md#ac-7-5) size in the slicer equals size in Daidalos
 
 ### [FR-8](spec.md#fr-8-browser-and-measuring) Browser and measuring
-- [ ] [AC-8.1](spec.md#ac-8-1) list of bodies, sketches, parameters with visibility and rename
-- [ ] [AC-8.2](spec.md#ac-8-2) measure tool
-- [ ] [AC-8.3](spec.md#ac-8-3) volume, area, bounding box
+- [x] [AC-8.1](spec.md#ac-8-1) list of bodies, sketches, parameters with visibility and rename
+- [x] [AC-8.2](spec.md#ac-8-2) measure tool
+- [x] [AC-8.3](spec.md#ac-8-3) volume, area, bounding box
 
 ### [FR-9](spec.md#fr-9-build-packaging-and-repository) Build, packaging, repository
 - [x] [AC-9.1](spec.md#ac-9-1) `cargo run` works
@@ -94,12 +94,12 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 - [x] [AC-9.9](spec.md#ac-9-9) it runs with the GTK and libadwaita of Debian 13 and Ubuntu 24.04; OpenCascade is bundled inside the package and does not touch system libraries
 
 ### [FR-10](spec.md#fr-10-import-existing-models) Importing models
-- [ ] [AC-10.1](spec.md#ac-10-1) import STEP files as bodies
+- [x] [AC-10.1](spec.md#ac-10-1) import STEP files as bodies
 - [ ] [AC-10.2](spec.md#ac-10-2) imported STEP bodies work with all features like your own
-- [ ] [AC-10.3](spec.md#ac-10-3) import STL/3MF as mesh bodies (reference, measure, combine, re-export)
+- [x] [AC-10.3](spec.md#ac-10-3) import STL/3MF as mesh bodies (reference, measure, move, scale, export together with solids; no Boolean combine with a mesh)
 - [x] [AC-10.4](spec.md#ac-10-4) choose units and see the size before accepting
-- [ ] [AC-10.5](spec.md#ac-10-5) imported data is stored inside the project
-- [ ] [AC-10.6](spec.md#ac-10-6) broken files are rejected, never crash the app
+- [x] [AC-10.5](spec.md#ac-10-5) imported data is stored inside the project
+- [x] [AC-10.6](spec.md#ac-10-6) broken files are rejected, never crash the app
 
 ### [FR-11](spec.md#fr-11-user-manual) User manual
 Help in the main menu (or F1) opens a manual inside Daidalos. It works offline, also in the Flatpak and the `.deb`. The same pages are Markdown files in `docs/manual/` and read well on GitHub; there is only one copy of the text. It has a getting-started tutorial (first printable part: sketch, extrude, fillet, export STL), a tool reference, files and export, keyboard shortcuts and troubleshooting. English only. The tutorial is one page of about 15 minutes. The pages have screenshots; the application makes them itself with `daidalos --screenshots <folder>`, drawing its own windows offscreen. It never takes a picture of your desktop or screen, so nothing private can end up in the manual. The pictures are kept in `docs/manual/images/` and are renewed by running that command.

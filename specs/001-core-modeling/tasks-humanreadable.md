@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 64 / 67
+Status: In progress. Progress: 65 / 67
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -100,7 +100,7 @@ Status: In progress. Progress: 64 / 67
 - [ ] [T-49](tasks.md#t-49) Final check of everything
   - Note: from T-42, the file chooser, the close prompt and crash recovery after a real kill still need a manual check.
 
-## Step 10: User manual  (13 / 14)
+## Step 10: User manual  (14 / 14)
 
 - [x] [T-54](tasks.md#t-54) Set up the manual folder, add the Markdown parser crate (checked to build offline) and build the pages into the program
 - [x] [T-55](tasks.md#t-55) Show Markdown as GTK widgets (headings, lists, tables, code, links, images) without a web engine
@@ -116,5 +116,5 @@ Status: In progress. Progress: 64 / 67
   - Note: written (packaging scripts, install tests, CI check), not yet run on an installed build, so not ticked.
 - [x] [T-65](tasks.md#t-65) CI checks for links and images
 - [x] [T-66](tasks.md#t-66) Smoke run that follows the tutorial and checks the STL
-- [ ] [T-67](tasks.md#t-67) Review for accuracy against the code, tester pass, acceptance of the manual
+- [x] [T-67](tasks.md#t-67) Review for accuracy against the code, tester pass, acceptance of the manual
   - Note: the pages are written from the real behaviour of the app and checked by the Reviewer against the code; screenshots are never taken from your desktop.
