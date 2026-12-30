@@ -275,15 +275,15 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 ### FR-24 Named groups in the browser
 The browser lists sketches and bodies in its fixed sections. The owner can collect them in groups with free names, nested to any depth, to keep a bigger model tidy. Groups are a way to organise and to act on several bodies at once; the timeline (the build order) stays flat and is not changed by groups.
 
-- [ ] <a id="ac-24-1"></a>**AC-24.1** A group holds either sketches or bodies, never both; groups of the same kind nest to any depth, and the browser shows them as a tree inside the Sketches and Bodies sections
+- [x] <a id="ac-24-1"></a>**AC-24.1** A group holds either sketches or bodies, never both; groups of the same kind nest to any depth, and the browser shows them as a tree inside the Sketches and Bodies sections
 - [ ] <a id="ac-24-2"></a>**AC-24.2** The owner makes a group in three ways: a "New group" button in the browser, "Group" in the context menu with the current selection, and by drag and drop of items and groups into and out of a group. Dropping an item of the wrong kind into a group is refused with a note
-- [ ] <a id="ac-24-3"></a>**AC-24.3** Every group has a free name (any text, duplicates allowed), renamed in the browser like other items
+- [x] <a id="ac-24-3"></a>**AC-24.3** Every group has a free name (any text, duplicates allowed), renamed in the browser like other items
 - [ ] <a id="ac-24-4"></a>**AC-24.4** Show/hide, select all and collapse/expand on a group apply to everything inside it, including nested groups
 - [ ] <a id="ac-24-5"></a>**AC-24.5** When a group of bodies is selected, every operation with a body field (Transform with move, rotate and scale, Mirror, Pattern, Combine, Fillet, Shell and so on) takes all bodies in the group, nested ones included, as if they were selected one by one. Sketches in a group are not affected by this
-- [ ] <a id="ac-24-6"></a>**AC-24.6** Dissolving a group, or deleting it, moves its contents to the group above (or to the section); the contents are never deleted with it. Deleting an item deletes only that item
-- [ ] <a id="ac-24-7"></a>**AC-24.7** Groups are saved in the project file and load back as saved; a file written by an older version loads without groups, and the timeline and the geometry are the same with and without groups
+- [x] <a id="ac-24-6"></a>**AC-24.6** Dissolving a group, or deleting it, moves its contents to the group above (or to the section); the contents are never deleted with it. Deleting an item deletes only that item
+- [x] <a id="ac-24-7"></a>**AC-24.7** Groups are saved in the project file and load back as saved; a file written by an older version loads without groups, and the timeline and the geometry are the same with and without groups
 - [ ] <a id="ac-24-8"></a>**AC-24.8** A body made from bodies of different groups (Combine) lands in the group of the first (target) body; a body made by a feature lands in the group of the body it came from, or in the section when it has none
-- [ ] <a id="ac-24-9"></a>**AC-24.9** Export, measuring and the viewport treat groups as they treat their contents; groups are not exported
+- [x] <a id="ac-24-9"></a>**AC-24.9** Export, measuring and the viewport treat groups as they treat their contents; groups are not exported
 - [ ] <a id="ac-24-10"></a>**AC-24.10** The smoke run makes a group, nests another, scales the outer group and checks every body, then saves, reloads and checks the tree
 
 ### FR-25 Scale keeps the position
