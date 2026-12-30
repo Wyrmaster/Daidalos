@@ -289,16 +289,16 @@ The browser lists sketches and bodies in its fixed sections. The owner can colle
 ### FR-25 Scale keeps the position
 Scaling a body today also moves it: the step always scales about the coordinate origin (`ScaleStep` has only the bodies and the factor, the Scale dialog has no way to choose another point), so the result depends on where the body is. Moving is the job of Move; Scale only changes the size.
 
-- [ ] <a id="ac-25-1"></a>**AC-25.1** By default Scale grows or shrinks the body about its own centre, so the centre of its bounding box stays where it was
-- [ ] <a id="ac-25-2"></a>**AC-25.2** The Scale dialog has a "Scale about" option: Body centre (default), Coordinate origin, Selected face (its centre), Selected point or vertex; the point stays fixed and the preview shows it
-- [ ] <a id="ac-25-3"></a>**AC-25.3** With several bodies or a group selected, Body centre means the common centre of all of them, so their distances change by the same factor and none moves away on its own
-- [ ] <a id="ac-25-4"></a>**AC-25.4** Existing Scale steps keep working: a step saved before this change loads as "Coordinate origin" and gives the same shape as before; mesh bodies scale about the chosen point too
-- [ ] <a id="ac-25-5"></a>**AC-25.5** The tests check that the bounding box centre is unchanged after a default scale, and that each "Scale about" option keeps its point fixed
+- [x] <a id="ac-25-1"></a>**AC-25.1** By default Scale grows or shrinks the body about its own centre, so the centre of its bounding box stays where it was
+- [x] <a id="ac-25-2"></a>**AC-25.2** The Scale dialog has a "Scale about" option: Body centre (default), Coordinate origin, Selected face (its centre), Selected point or vertex; the point stays fixed and the preview shows it
+- [x] <a id="ac-25-3"></a>**AC-25.3** With several bodies or a group selected, Body centre means the common centre of all of them, so their distances change by the same factor and none moves away on its own
+- [x] <a id="ac-25-4"></a>**AC-25.4** Existing Scale steps keep working: a step saved before this change loads as "Coordinate origin" and gives the same shape as before; mesh bodies scale about the chosen point too
+- [x] <a id="ac-25-5"></a>**AC-25.5** The tests check that the bounding box centre is unchanged after a default scale, and that each "Scale about" option keeps its point fixed
 
-- [ ] <a id="ac-25-6"></a>**AC-25.6** The Scale dialog has a switch "Uniform" (on by default); with it off there are three factors, X, Y and Z (each 0.001 to 1000, default 1), applied along the X, Y and Z directions of the model
-- [ ] <a id="ac-25-7"></a>**AC-25.7** The fixed point (AC-25.2) and the common centre for several bodies or a group (AC-25.3) work the same for each factor; mesh bodies scale per axis too
-- [ ] <a id="ac-25-8"></a>**AC-25.8** Scaling a solid with different factors turns its curved surfaces into approximated B-spline surfaces (a circle becomes an ellipse); the dialog says so when the factors differ, and a failure of the kernel is reported as a normal step error
-- [ ] <a id="ac-25-9"></a>**AC-25.9** Steps saved with one factor load as uniform and give the same shape as before
+- [x] <a id="ac-25-6"></a>**AC-25.6** The Scale dialog has a switch "Uniform" (on by default); with it off there are three factors, X, Y and Z (each 0.001 to 1000, default 1), applied along the X, Y and Z directions of the model
+- [x] <a id="ac-25-7"></a>**AC-25.7** The fixed point (AC-25.2) and the common centre for several bodies or a group (AC-25.3) work the same for each factor; mesh bodies scale per axis too
+- [x] <a id="ac-25-8"></a>**AC-25.8** Scaling a solid with different factors turns its curved surfaces into approximated B-spline surfaces (a circle becomes an ellipse); the dialog says so when the factors differ, and a failure of the kernel is reported as a normal step error
+- [x] <a id="ac-25-9"></a>**AC-25.9** Steps saved with one factor load as uniform and give the same shape as before
 
 ### FR-26 On-canvas handles for operations
 While a dialog is open, the owner can drag a handle in the viewport instead of typing a number. Every handle moves along exactly one line (or turns about one axis), so one drag changes one value.

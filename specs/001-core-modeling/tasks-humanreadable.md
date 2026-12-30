@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 99 / 131
+Status: In progress. Progress: 100 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -148,12 +148,12 @@ Progress: 16 / 16
 - [x] [T-88](tasks.md#t-88) A smoke run proves the view stays put and the squares behave
 - [x] [T-89](tasks.md#t-89) Review, tester pass and acceptance
 
-## Scale keeps the position  (4 / 5)
+## Scale keeps the position  (5 / 5)
 - [x] [T-90](tasks.md#t-90) Scale works about a chosen point, the default is the body's own centre; old files give the same shape
 - [x] [T-91](tasks.md#t-91) The Scale dialog lets you choose what stays fixed
 - [x] [T-126](tasks.md#t-126) Scale per axis in the model: separate X, Y and Z factors, old files unchanged
 - [x] [T-127](tasks.md#t-127) The Scale dialog gets the "Uniform" switch and three factors
-- [ ] [T-92](tasks.md#t-92) Review, tester pass and acceptance
+- [x] [T-92](tasks.md#t-92) Review, tester pass and acceptance
 
 ## Create/Edit bar and Combine in the context menu  (0 / 6)
 - [ ] [T-93](tasks.md#t-93) "Create" becomes "Create/Edit"
