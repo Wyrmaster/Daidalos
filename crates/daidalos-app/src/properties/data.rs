@@ -464,7 +464,7 @@ pub fn describe(subject: &Subject, snapshot: &Snapshot, sources: &Sources) -> Op
     Subject::Row(RowKey::Body(id)) => body_properties(snapshot, *id, sources),
     Subject::Row(RowKey::Step(id)) => step_properties(snapshot, *id),
     Subject::Row(RowKey::Parameter(name)) => parameter_properties(snapshot, name),
-    Subject::Row(RowKey::Group(_)) => None,
+    Subject::Row(RowKey::Group(_) | RowKey::UserGroup(_)) => None,
   }
 }
 

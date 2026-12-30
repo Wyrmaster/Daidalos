@@ -6,7 +6,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use super::Browser;
-use crate::session::{DeletePlan, RowKey, Session};
+use crate::session::{DeletePlan, Group, RowKey, Session};
 
 /// The action group name; the actions are `browser.rename` and so on.
 const GROUP: &str = "browser";
@@ -50,7 +50,34 @@ pub fn install(browser: &Rc<Browser>) {
     browser,
   );
   simple(&group, "show-all", |browser, _| browser.session.show_all(), browser);
+  install_group_actions(&group, browser);
   browser.widget.insert_action_group(GROUP, Some(&group));
+}
+
+/// The actions of FR-24: Group, Ungroup, New group in a section and Move to group (the target is the group id, -1 for the
+/// top of the section).
+fn install_group_actions(group: &gio::SimpleActionGroup, browser: &Rc<Browser>) {
+  simple(group, "group", |browser, _| browser.group_selected(), browser);
+  simple(group, "ungroup", |browser, key| browser.ungroup(key), browser);
+  simple(
+    group,
+    "new-group-here",
+    |browser, key| {
+      if let RowKey::Group(section) = key {
+        browser.new_group_in(*section);
+      }
+    },
+    browser,
+  );
+  let action = gio::SimpleAction::new("move-to", Some(glib::VariantTy::INT64));
+  let weak = Rc::downgrade(browser);
+  action.connect_activate(move |_, target| {
+    let (Some(browser), Some(id)) = (weak.upgrade(), target.and_then(|target| target.get::<i64>())) else {
+      return;
+    };
+    browser.move_selection_to((id >= 0).then_some(daidalos_model::document::GroupId(id as u64)));
+  });
+  group.add_action(&action);
 }
 
 /// F2 renames, Delete asks to delete, while the list has the focus.
@@ -66,6 +93,26 @@ pub fn install_keys(browser: &Rc<Browser>) {
     gtk::ShortcutTrigger::parse_string("F2"),
     Some(rename),
   ));
+  let weak = Rc::downgrade(browser);
+  let group = gtk::CallbackAction::new(move |_, _| {
+    weak.upgrade().inspect(|browser| browser.group_selected());
+    glib::Propagation::Stop
+  });
+  controller.add_shortcut(gtk::Shortcut::new(
+    gtk::ShortcutTrigger::parse_string("<Control>g"),
+    Some(group),
+  ));
+  for trigger in ["Menu", "<Shift>F10"] {
+    let weak = Rc::downgrade(browser);
+    let menu = gtk::CallbackAction::new(move |_, _| {
+      weak.upgrade().inspect(|browser| browser.menu_of_selected());
+      glib::Propagation::Stop
+    });
+    controller.add_shortcut(gtk::Shortcut::new(
+      gtk::ShortcutTrigger::parse_string(trigger),
+      Some(menu),
+    ));
+  }
   let weak = Rc::downgrade(browser);
   let delete = gtk::CallbackAction::new(move |_, _| {
     weak.upgrade().inspect(|browser| browser.delete_selected());
@@ -89,7 +136,8 @@ impl Browser {
     menu_item(&edit, "_Rename", "rename");
     menu.append_section(None, &edit);
     self.append_edit_feature(&menu, key);
-    if key.has_eye() {
+    self.append_group_entries(&menu, key);
+    if key.has_eye() && !matches!(key, RowKey::UserGroup(_)) {
       let show = gio::Menu::new();
       menu_item(&show, "Show _Only", "show-only");
       menu_item(&show, "Show _All", "show-all");
@@ -108,6 +156,21 @@ impl Browser {
     menu_item(&delete, "_Delete\u{2026}", "delete");
     menu.append_section(None, &delete);
     menu
+  }
+
+  /// "Group" and "Move to group" for rows that can be moved, "Ungroup" for a group (FR-24).
+  fn append_group_entries(&self, menu: &gio::Menu, key: &RowKey) {
+    let section = gio::Menu::new();
+    if self.picked_kind().is_some() {
+      menu_item(&section, "_Group", "group");
+    }
+    if let Some(kind) = self.picked_kind() {
+      section.append_submenu(Some("_Move to Group"), &self.move_menu(kind));
+    }
+    if matches!(key, RowKey::UserGroup(_)) {
+      menu_item(&section, "_Ungroup", "ungroup");
+    }
+    menu.append_section(None, &section);
   }
 
   /// "Edit Feature" for a row whose step has a dialog (the body of an extrusion, for now).
@@ -135,16 +198,46 @@ impl Browser {
     menu.append_section(None, &section);
   }
 
+  /// The Menu key and Shift+F10: the context menu of the first selected row, at its row.
+  pub fn menu_of_selected(&self) {
+    let Some(key) = self.selected_keys().first().cloned() else {
+      return;
+    };
+    let row = self
+      .widgets
+      .borrow()
+      .values()
+      .find(|widget| widget.key().as_ref() == Some(&key))
+      .map(|widget| widget.root.clone());
+    match row {
+      Some(row) => self.show_menu(&key, &row, 12.0, 12.0),
+      None => self.show_menu(&key, &self.widget, 12.0, 12.0),
+    }
+  }
+
+  /// The menu of the Bodies and Sketches headers.
+  fn section_menu(&self) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let section = gio::Menu::new();
+    menu_item(&section, "_New Group", "new-group-here");
+    menu.append_section(None, &section);
+    menu
+  }
+
   /// Opens the context menu of `key` at (`x`, `y`) in `row`.
   pub fn show_menu(&self, key: &RowKey, row: &impl IsA<gtk::Widget>, x: f64, y: f64) {
-    if matches!(key, RowKey::Group(_)) {
+    if matches!(key, RowKey::Group(Group::Construction | Group::Parameters)) {
       return;
     }
     *self.target.borrow_mut() = Some(key.clone());
-    if !self.selected_keys().contains(key) {
+    if !self.selected_keys().contains(key) && !matches!(key, RowKey::Group(_)) {
       self.pick_row(key);
     }
-    self.popover.set_menu_model(Some(&self.menu_for(key)));
+    let menu = match key {
+      RowKey::Group(_) => self.section_menu(),
+      _ => self.menu_for(key),
+    };
+    self.popover.set_menu_model(Some(&menu));
     let at = row
       .compute_point(&self.widget, &gtk::graphene::Point::new(x as f32, y as f32))
       .map_or((0, 0), |point| (point.x() as i32, point.y() as i32));
@@ -190,8 +283,9 @@ pub fn confirm_delete(session: &Rc<Session>, parent: &impl IsA<gtk::Widget>, key
   let Some(plan) = session.delete_plan(key) else {
     return;
   };
-  let dialog = adw::AlertDialog::new(Some(&format!("Delete {}?", plan.what)), Some(&delete_text(&plan)));
-  dialog.add_responses(&[("cancel", "_Cancel"), ("delete", "_Delete")]);
+  let (title, button) = delete_words(key, &plan);
+  let dialog = adw::AlertDialog::new(Some(&title), Some(&delete_text(&plan)));
+  dialog.add_responses(&[("cancel", "_Cancel"), ("delete", button)]);
   dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
   dialog.set_default_response(Some("cancel"));
   dialog.set_close_response("cancel");
@@ -211,6 +305,14 @@ pub fn confirm_delete(session: &Rc<Session>, parent: &impl IsA<gtk::Widget>, key
   dialog.present(Some(parent));
 }
 
+/// The title and the button of the delete dialog: a group is ungrouped, its contents stay.
+pub fn delete_words(key: &RowKey, plan: &DeletePlan) -> (String, &'static str) {
+  match (key, plan.what.strip_prefix("Group ")) {
+    (RowKey::UserGroup(_), Some(name)) => (format!("Ungroup {name}?"), "_Ungroup"),
+    _ => (format!("Delete {}?", plan.what), "_Delete"),
+  }
+}
+
 /// What the delete dialog says below the title.
 pub fn delete_text(plan: &DeletePlan) -> String {
   let mut lines: Vec<String> = plan.notes.clone();
@@ -228,6 +330,19 @@ pub fn delete_text(plan: &DeletePlan) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn deleting_a_group_is_called_ungrouping() {
+    let plan = DeletePlan {
+      what: "Group 'Frame'".into(),
+      dependents: Vec::new(),
+      notes: Vec::new(),
+    };
+    let key = RowKey::UserGroup(daidalos_model::document::GroupId(1));
+    assert_eq!(delete_words(&key, &plan), ("Ungroup 'Frame'?".to_string(), "_Ungroup"));
+    let step = RowKey::Step(daidalos_model::document::StepId(1));
+    assert_eq!(delete_words(&step, &plan).1, "_Delete");
+  }
 
   #[test]
   fn the_delete_text_names_the_dependents_and_offers_undo() {

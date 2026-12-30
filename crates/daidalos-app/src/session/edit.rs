@@ -62,6 +62,7 @@ pub fn creator_of(document: &Document, key: &RowKey) -> Option<StepId> {
 pub fn delete_plan(document: &Document, key: &RowKey) -> Option<DeletePlan> {
   match key {
     RowKey::Group(_) => None,
+    RowKey::UserGroup(id) => group_plan(document, *id),
     RowKey::Parameter(name) => {
       let dependents = document.parameter_table().dependents(name);
       Some(DeletePlan {
@@ -73,6 +74,15 @@ pub fn delete_plan(document: &Document, key: &RowKey) -> Option<DeletePlan> {
     RowKey::Step(id) => step_plan(document, *id, Vec::new()),
     RowKey::Body(id) => body_plan(document, *id),
   }
+}
+
+fn group_plan(document: &Document, id: daidalos_model::document::GroupId) -> Option<DeletePlan> {
+  let group = document.group(id)?;
+  Some(DeletePlan {
+    what: format!("Group '{}'", group.name),
+    dependents: Vec::new(),
+    notes: vec!["Everything in it moves to the group above; nothing inside is deleted.".into()],
+  })
 }
 
 fn step_plan(document: &Document, id: StepId, mut notes: Vec<String>) -> Option<DeletePlan> {
@@ -114,7 +124,11 @@ fn body_plan(document: &Document, id: daidalos_model::document::BodyId) -> Optio
 /// Deletes what `key` stands for; returns the names of the steps that were flagged.
 pub fn delete(document: &mut Document, key: &RowKey) -> EditResult<Vec<String>> {
   match key {
-    RowKey::Group(_) => Err(EditError("A group cannot be deleted.".into())),
+    RowKey::Group(_) => Err(EditError("A section cannot be deleted.".into())),
+    RowKey::UserGroup(id) => {
+      document.delete_group(*id)?;
+      Ok(Vec::new())
+    }
     RowKey::Parameter(name) => {
       let dependents = document.parameter_table().dependents(name);
       document.remove_parameter(name)?;
@@ -140,7 +154,8 @@ fn delete_body(document: &mut Document, id: daidalos_model::document::BodyId) ->
 /// Renames what `key` stands for.
 pub fn rename(document: &mut Document, key: &RowKey, name: &str) -> EditResult<()> {
   match key {
-    RowKey::Group(_) => Err(EditError("A group cannot be renamed.".into())),
+    RowKey::Group(_) => Err(EditError("A section cannot be renamed.".into())),
+    RowKey::UserGroup(id) => Ok(document.rename_group(*id, name.to_string())?),
     RowKey::Body(id) => Ok(document.rename_body(*id, name.to_string())?),
     RowKey::Step(id) => Ok(document.rename_step(*id, name.to_string())?),
     RowKey::Parameter(old) => rename_parameter(document, old, name),
@@ -187,6 +202,18 @@ fn rename_parameter(document: &mut Document, old: &str, new: &str) -> EditResult
   Ok(document.rename_parameter(old, new)?)
 }
 
+/// Whether two documents give the same rebuild: the timeline, the parameters, the rollback marker and the bodies (but not
+/// whether a body is shown) are equal; groups never matter. An undo or redo between such documents needs no rebuild.
+pub fn same_build_input(a: &Document, b: &Document) -> bool {
+  let same_bodies = a.bodies().len() == b.bodies().len()
+    && a
+      .bodies()
+      .iter()
+      .zip(b.bodies())
+      .all(|(x, y)| x.id == y.id && x.name == y.name && x.kind == y.kind);
+  same_bodies && a.timeline() == b.timeline() && a.parameters() == b.parameters() && a.rollback() == b.rollback()
+}
+
 /// The kinds of step the browser lists besides bodies and parameters.
 pub fn is_sketch(kind: &StepKind) -> bool {
   matches!(kind, StepKind::Sketch(_))
@@ -221,5 +248,28 @@ mod tests {
     assert_eq!(names(&document), ["width", "d"], "the place in the list is kept");
     assert!(rename(&mut document, &RowKey::Parameter("d".into()), "1x").is_err());
     assert!(rename(&mut document, &RowKey::Parameter("d".into()), "width").is_err());
+  }
+
+  #[test]
+  fn groups_and_visibility_do_not_change_the_rebuild_but_names_and_steps_do() {
+    let model = crate::viewport::demo::build_demo("block").unwrap();
+    let base = Document::clone(model.document());
+    let body = base.bodies()[0].id;
+    let mut grouped = base.clone();
+    let group = grouped
+      .create_group("g".into(), daidalos_model::document::GroupKind::Bodies, None)
+      .unwrap();
+    grouped
+      .move_item(daidalos_model::document::GroupItem::Body(body), Some(group), None)
+      .unwrap();
+    grouped.set_body_visible(body, false).unwrap();
+    assert!(same_build_input(&base, &grouped));
+    let mut renamed = base.clone();
+    renamed.rename_body(body, "Other".into()).unwrap();
+    assert!(!same_build_input(&base, &renamed));
+    let mut suppressed = base.clone();
+    let step = suppressed.timeline()[1].id;
+    suppressed.set_suppressed(step, true).unwrap();
+    assert!(!same_build_input(&base, &suppressed));
   }
 }
