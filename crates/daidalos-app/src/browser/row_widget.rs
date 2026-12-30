@@ -122,6 +122,63 @@ impl RowWidget {
     self.connect_eye(browser);
     self.connect_clicks(browser);
     self.connect_entry(browser);
+    self.connect_arrow(browser);
+    self.connect_drag(browser);
+    self.connect_drop(browser);
+  }
+
+  /// A click on the arrow of a group of the owner opens or closes it.
+  fn connect_arrow(&self, browser: &Weak<Browser>) {
+    let click = gtk::GestureClick::new();
+    click.set_button(gtk::gdk::BUTTON_PRIMARY);
+    let (current, weak) = (Rc::clone(&self.current), browser.clone());
+    click.connect_pressed(move |_, _, _, _| {
+      if let (Some(key), Some(browser)) = (Self::key_of(&current), weak.upgrade()) {
+        browser.arrow_pressed(&key);
+      }
+    });
+    self.arrow.add_controller(click);
+  }
+
+  /// Dragging a row carries the picked rows (FR-24).
+  fn connect_drag(&self, browser: &Weak<Browser>) {
+    let source = gtk::DragSource::new();
+    source.set_actions(super::groups::DRAG_ACTIONS);
+    let (current, weak) = (Rc::clone(&self.current), browser.clone());
+    source.connect_prepare(move |_, _, _| {
+      let (key, browser) = (Self::key_of(&current)?, weak.upgrade()?);
+      let text = browser.drag_payload(&key)?;
+      Some(gtk::gdk::ContentProvider::for_value(&text.to_value()))
+    });
+    self.root.add_controller(source);
+  }
+
+  fn hint(current: &RefCell<Option<Entry>>, browser: &Weak<Browser>, on: bool) {
+    if let (Some(key), Some(browser)) = (Self::key_of(current), browser.upgrade())
+      && (!on || browser.takes_drops(&key))
+    {
+      browser.hint_drop(&key, on);
+    }
+  }
+
+  /// A row takes what a drag of rows carries; the row shows a hint while one is over it.
+  fn connect_drop(&self, browser: &Weak<Browser>) {
+    let target = gtk::DropTarget::new(glib::types::Type::STRING, super::groups::DRAG_ACTIONS);
+    let (current, weak) = (Rc::clone(&self.current), browser.clone());
+    target.connect_drop(move |_, value, _, _| {
+      let (Some(key), Some(browser)) = (Self::key_of(&current), weak.upgrade()) else {
+        return false;
+      };
+      super::groups::drop_value(value).is_some_and(|text| browser.dropped(&key, &text))
+    });
+    let (current, weak) = (Rc::clone(&self.current), browser.clone());
+    target.connect_enter(move |_, _, _| {
+      Self::hint(&current, &weak, true);
+      super::groups::DRAG_ACTIONS
+    });
+    let (current, weak) = (Rc::clone(&self.current), browser.clone());
+    target.connect_leave(move |_| Self::hint(&current, &weak, false));
+    self.root.add_controller(target);
   }
 
   fn key_of(current: &RefCell<Option<Entry>>) -> Option<RowKey> {
@@ -212,8 +269,8 @@ impl RowWidget {
   }
 
   fn show_head(&self, row: &Row) {
-    let header = row.expanded.is_some();
-    self.arrow.set_visible(header);
+    let header = matches!(row.key, RowKey::Group(_));
+    self.arrow.set_visible(row.expanded.is_some());
     if let Some(expanded) = row.expanded {
       self.arrow.set_icon_name(Some(if expanded {
         "pan-down-symbolic"

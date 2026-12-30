@@ -44,6 +44,7 @@ pub fn viewport_css(palette: &Palette) -> String {
      .osd.daidalos-status.success {{ background-color: rgb(22, 104, 48); }} \
      .osd.daidalos-status.warning {{ background-color: rgb(150, 88, 0); }} \
      .osd.daidalos-status.error {{ background-color: rgb(170, 32, 32); }} \
+     .daidalos-drop {{ background-color: alpha(@accent_bg_color, 0.3); }} \
      {TIMELINE_CSS}"
   )
 }

@@ -20,7 +20,7 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
 | `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below); T-36: `constrain/` (constraint tools), `dimension/` (dimension tool, layout, flow), `glyphs.rs`, `status.rs` (colours, status line), `drag.rs`, `modes.rs` (the parts of `Work` for them), see Constraints below; T-37: `edit/` (trim, extend, offset, mirror, patterns, fillet, chamfer, project), `reference.rs` (projected curves and body lines), `profile.rs` (profile under a point), snap sources in `snap.rs`, see Snapping and edit tools below |
 | `session/` | The document being edited (T-32), see below: `mod.rs` (`Session`, `Change`), `edit.rs` (rename/delete rules), `view.rs` (`ViewState`, `RowKey`, `Group`), `drive.rs` (GTK glue) |
-| `browser/` | The browser panel (T-32): `rows.rs` (pure rows and badges), `mod.rs` (list view, selection sync, renaming), `row_widget.rs`, `actions.rs` (context menu, F2/Delete, delete dialog) |
+| `browser/` | The browser panel (T-32): `rows.rs` (pure rows and badges), `tree.rs` (pure tree of the groups of the owner), `picks.rs` (rows to viewport selection, groups expanded), `drops.rs` (pure drag and drop rules), `groups.rs` (New group, Group, Move to group, drag and drop widgets), `mod.rs` (list view, selection sync, renaming), `row_widget.rs`, `actions.rs` (context menu, F2/Delete, delete dialog) |
 | `properties/` | The properties panel (T-32): `data.rs` (pure descriptions), `mod.rs` (widgets, kernel numbers off the UI thread, cache per shape) |
 | `measure/` | The measure tool (T-32): pure `geom.rs`, `shape.rs`, `report.rs`, `format.rs`; `extract.rs` (selection to shapes, kernel distance of two bodies); `tool.rs` (card and overlay line) |
 | `smoke_panels.rs` | The panels part of the smoke run (T-32): browser, properties, measure, session checks and screenshots of the whole window |
@@ -103,6 +103,27 @@ with the message), Escape cancels; losing the focus keeps a name that passes the
 lost the focus); the rules are in `browser/rename.rs` with tests. Context menu (right click): Rename, Show Only / Show All, Suppress /
 Unsuppress, Delete (an `AdwAlertDialog` that names the steps that depend on it and what goes with it). The Delete key asks
 for the selected row. The empty state is the `AdwStatusPage` "No Bodies Yet".
+
+**Groups** (FR-24, T-110 to T-112, T-114). The Bodies and Sketches sections list the groups of the document
+(`Document::groups`, model README "Groups") as a tree to any depth: `RowKey::UserGroup(GroupId)`, `build_rows(snapshot,
+&Collapsed)` with `tree::list` (linear: a chain of 10 000 groups is no problem; the depth of a row stops at 255), sub-groups
+before items, a folder row with the number of items inside (nested ones included), an eye that shows when anything inside
+shows (a click hides or shows everything inside, bodies as one undo entry "Hide 'Name'", sketches in the view state) and an
+arrow (click on it, or Enter) that collapses it (not saved). Rename like other rows (`Session::rename`, undoable). Picking
+a group row picks what is inside: `picks::picked` expands a group of bodies with `Document::expand_bodies` (nested ones
+included) into the viewport selection, so every tool takes them like bodies picked one by one; a group of sketches picks its
+sketches; a group whose whole content is picked shows as picked (`picks::fully_selected`). Making groups: the "New group"
+button above the list (a group of the kind of the picked rows, holding them, in their common parent; the rename field opens),
+"Group" and "Move to Group" (a submenu of the groups of that kind, at most 40, and "Top level") in the context menu, "Ungroup"
+on a group (Delete asks first, the same edit: the contents move up, nothing inside is deleted), "New Group" on the section
+headers, and drag and drop: every row is a `GtkDragSource` (the picked rows travel when the dragged row is one of them) and a
+`GtkDropTarget` (text `daidalos-rows:b1,s2,g3`); `drops::plan` decides: onto a group means into it at the end, onto a section
+header the top of the section, onto an item next to it (before it in its group); the wrong kind, a group into itself or
+below itself and nothing to move are refused with a note (a dialog). All edits go through `Session::{group_things,
+move_things}` (one undo entry each, no rebuild, `session/groups.rs`). After a rebuild that became the newest model
+`Session::store_groups` calls `apply_model_groups` (new bodies join the group of the body they came from, a body a Combine
+tool used up leaves its group); the body ids from before the edit (`known_bodies`) are kept by `Session::edit` and dropped
+by undo, redo and load. Undo and redo keep the membership because the redo entry is the amended document.
 
 **Properties panel** (`properties/`). Describes the viewport selection, else the focused browser row, else shows
 "Nothing Selected". Body: kind (solid B-rep or imported mesh), volume, surface area, size and minimum/maximum corner in mm,

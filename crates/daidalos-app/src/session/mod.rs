@@ -9,6 +9,7 @@
 
 pub mod drive;
 pub mod edit;
+pub mod groups;
 mod steps;
 pub mod view;
 
@@ -74,6 +75,9 @@ struct Inner {
   quiet_edits: u64,
   /// A document was just loaded (opened, new, a demo) and no model of it has been announced yet (FR-19).
   just_loaded: bool,
+  /// The body ids from before the edits that the next current model has not seen yet (T-109): new bodies join the group
+  /// of the body they came from. Never set by undo, redo or load, so bodies that come back are not "new".
+  known_bodies: Option<std::collections::BTreeSet<daidalos_model::document::BodyId>>,
 }
 
 /// A copy of what the panels draw from.
@@ -89,7 +93,22 @@ impl Snapshot {
   pub fn is_visible(&self, key: &RowKey) -> bool {
     match key {
       RowKey::Body(id) => self.document.body(*id).is_none_or(|body| body.visible),
+      RowKey::UserGroup(id) => self.group_visible(*id),
       _ => self.view.is_visible(key),
+    }
+  }
+
+  /// A group shows when anything inside it shows (an empty group shows).
+  fn group_visible(&self, id: daidalos_model::document::GroupId) -> bool {
+    let items = self.document.group_items(id).unwrap_or_default();
+    items.is_empty() || items.iter().any(|item| self.is_item_visible(*item))
+  }
+
+  fn is_item_visible(&self, item: daidalos_model::document::GroupItem) -> bool {
+    use daidalos_model::document::GroupItem;
+    match item {
+      GroupItem::Body(id) => self.is_visible(&RowKey::Body(id)),
+      GroupItem::Sketch(id) => self.view.is_visible(&RowKey::Step(id)),
     }
   }
 }
@@ -129,6 +148,7 @@ impl Session {
         retired: Vec::new(),
         quiet_edits: 0,
         just_loaded: false,
+        known_bodies: None,
       }),
       observers: RefCell::default(),
       next_observer: Cell::new(0),
@@ -337,6 +357,7 @@ impl Session {
     inner.paused = false;
     inner.progress = None;
     inner.just_loaded = true;
+    inner.known_bodies = None;
   }
 
   // ----- the rebuild -----
@@ -415,7 +436,9 @@ impl Session {
 
   /// Makes `model` the newest one and stores its step states in the document.
   fn adopt(&self, model: Arc<Model>) {
-    let amended = self.store_states(&model);
+    let states = self.store_states(&model);
+    let groups = self.store_groups(&model);
+    let amended = states || groups;
     self.inner.borrow_mut().model = Some(model);
     if amended {
       self.notify(Change::States);
@@ -486,8 +509,11 @@ impl Session {
   ) -> EditResult<R> {
     let result = {
       let mut inner = self.inner.borrow_mut();
+      let bodies: std::collections::BTreeSet<_> =
+        inner.history.document().bodies().iter().map(|body| body.id).collect();
       let result = inner.history.edit(label, change)?;
       inner.just_loaded = false;
+      inner.known_bodies.get_or_insert(bodies);
       Self::after_edit(&mut inner);
       result
     };
@@ -541,6 +567,7 @@ impl Session {
     let document = inner.history.document();
     match key {
       RowKey::Group(group) => Some(group.title().to_string()),
+      RowKey::UserGroup(id) => document.group(*id).map(|group| group.name.clone()),
       RowKey::Body(id) => document.body(*id).map(|body| body.name.clone()),
       RowKey::Step(id) => document.step(*id).map(|step| step.name.clone()),
       RowKey::Parameter(name) => Some(name.clone()),
@@ -595,6 +622,7 @@ impl Session {
     let label = {
       let mut inner = self.inner.borrow_mut();
       let label = step(&mut inner.history)?;
+      inner.known_bodies = None;
       Self::after_edit(&mut inner);
       label
     };
@@ -622,6 +650,7 @@ impl Session {
           eprintln!("daidalos: {error}");
         }
       }
+      RowKey::UserGroup(id) => self.set_group_visible(*id, visible),
       _ => {
         self.inner.borrow_mut().view.set_visible(key.clone(), visible);
         self.notify(Change::View);
@@ -687,6 +716,8 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_groups;
 
 impl Drop for Session {
   fn drop(&mut self) {

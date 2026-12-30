@@ -62,6 +62,7 @@ pub fn creator_of(document: &Document, key: &RowKey) -> Option<StepId> {
 pub fn delete_plan(document: &Document, key: &RowKey) -> Option<DeletePlan> {
   match key {
     RowKey::Group(_) => None,
+    RowKey::UserGroup(id) => group_plan(document, *id),
     RowKey::Parameter(name) => {
       let dependents = document.parameter_table().dependents(name);
       Some(DeletePlan {
@@ -73,6 +74,15 @@ pub fn delete_plan(document: &Document, key: &RowKey) -> Option<DeletePlan> {
     RowKey::Step(id) => step_plan(document, *id, Vec::new()),
     RowKey::Body(id) => body_plan(document, *id),
   }
+}
+
+fn group_plan(document: &Document, id: daidalos_model::document::GroupId) -> Option<DeletePlan> {
+  let group = document.group(id)?;
+  Some(DeletePlan {
+    what: format!("Group '{}'", group.name),
+    dependents: Vec::new(),
+    notes: vec!["Everything in it moves to the group above; nothing inside is deleted.".into()],
+  })
 }
 
 fn step_plan(document: &Document, id: StepId, mut notes: Vec<String>) -> Option<DeletePlan> {
@@ -114,7 +124,11 @@ fn body_plan(document: &Document, id: daidalos_model::document::BodyId) -> Optio
 /// Deletes what `key` stands for; returns the names of the steps that were flagged.
 pub fn delete(document: &mut Document, key: &RowKey) -> EditResult<Vec<String>> {
   match key {
-    RowKey::Group(_) => Err(EditError("A group cannot be deleted.".into())),
+    RowKey::Group(_) => Err(EditError("A section cannot be deleted.".into())),
+    RowKey::UserGroup(id) => {
+      document.delete_group(*id)?;
+      Ok(Vec::new())
+    }
     RowKey::Parameter(name) => {
       let dependents = document.parameter_table().dependents(name);
       document.remove_parameter(name)?;
@@ -140,7 +154,8 @@ fn delete_body(document: &mut Document, id: daidalos_model::document::BodyId) ->
 /// Renames what `key` stands for.
 pub fn rename(document: &mut Document, key: &RowKey, name: &str) -> EditResult<()> {
   match key {
-    RowKey::Group(_) => Err(EditError("A group cannot be renamed.".into())),
+    RowKey::Group(_) => Err(EditError("A section cannot be renamed.".into())),
+    RowKey::UserGroup(id) => Ok(document.rename_group(*id, name.to_string())?),
     RowKey::Body(id) => Ok(document.rename_body(*id, name.to_string())?),
     RowKey::Step(id) => Ok(document.rename_step(*id, name.to_string())?),
     RowKey::Parameter(old) => rename_parameter(document, old, name),

@@ -6,7 +6,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use super::Browser;
-use crate::session::{DeletePlan, RowKey, Session};
+use crate::session::{DeletePlan, Group, RowKey, Session};
 
 /// The action group name; the actions are `browser.rename` and so on.
 const GROUP: &str = "browser";
@@ -50,7 +50,34 @@ pub fn install(browser: &Rc<Browser>) {
     browser,
   );
   simple(&group, "show-all", |browser, _| browser.session.show_all(), browser);
+  install_group_actions(&group, browser);
   browser.widget.insert_action_group(GROUP, Some(&group));
+}
+
+/// The actions of FR-24: Group, Ungroup, New group in a section and Move to group (the target is the group id, -1 for the
+/// top of the section).
+fn install_group_actions(group: &gio::SimpleActionGroup, browser: &Rc<Browser>) {
+  simple(group, "group", |browser, _| browser.group_selected(), browser);
+  simple(group, "ungroup", |browser, key| browser.ungroup(key), browser);
+  simple(
+    group,
+    "new-group-here",
+    |browser, key| {
+      if let RowKey::Group(section) = key {
+        browser.new_group_in(*section);
+      }
+    },
+    browser,
+  );
+  let action = gio::SimpleAction::new("move-to", Some(glib::VariantTy::INT64));
+  let weak = Rc::downgrade(browser);
+  action.connect_activate(move |_, target| {
+    let (Some(browser), Some(id)) = (weak.upgrade(), target.and_then(|target| target.get::<i64>())) else {
+      return;
+    };
+    browser.move_selection_to((id >= 0).then_some(daidalos_model::document::GroupId(id as u64)));
+  });
+  group.add_action(&action);
 }
 
 /// F2 renames, Delete asks to delete, while the list has the focus.
@@ -89,7 +116,8 @@ impl Browser {
     menu_item(&edit, "_Rename", "rename");
     menu.append_section(None, &edit);
     self.append_edit_feature(&menu, key);
-    if key.has_eye() {
+    self.append_group_entries(&menu, key);
+    if key.has_eye() && !matches!(key, RowKey::UserGroup(_)) {
       let show = gio::Menu::new();
       menu_item(&show, "Show _Only", "show-only");
       menu_item(&show, "Show _All", "show-all");
@@ -108,6 +136,21 @@ impl Browser {
     menu_item(&delete, "_Delete\u{2026}", "delete");
     menu.append_section(None, &delete);
     menu
+  }
+
+  /// "Group" and "Move to group" for rows that can be moved, "Ungroup" for a group (FR-24).
+  fn append_group_entries(&self, menu: &gio::Menu, key: &RowKey) {
+    let section = gio::Menu::new();
+    if self.picked_kind().is_some() {
+      menu_item(&section, "_Group", "group");
+    }
+    if let Some(kind) = self.picked_kind() {
+      section.append_submenu(Some("_Move to Group"), &self.move_menu(kind));
+    }
+    if matches!(key, RowKey::UserGroup(_)) {
+      menu_item(&section, "_Ungroup", "ungroup");
+    }
+    menu.append_section(None, &section);
   }
 
   /// "Edit Feature" for a row whose step has a dialog (the body of an extrusion, for now).
@@ -135,16 +178,29 @@ impl Browser {
     menu.append_section(None, &section);
   }
 
+  /// The menu of the Bodies and Sketches headers.
+  fn section_menu(&self) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let section = gio::Menu::new();
+    menu_item(&section, "_New Group", "new-group-here");
+    menu.append_section(None, &section);
+    menu
+  }
+
   /// Opens the context menu of `key` at (`x`, `y`) in `row`.
   pub fn show_menu(&self, key: &RowKey, row: &impl IsA<gtk::Widget>, x: f64, y: f64) {
-    if matches!(key, RowKey::Group(_)) {
+    if matches!(key, RowKey::Group(Group::Construction | Group::Parameters)) {
       return;
     }
     *self.target.borrow_mut() = Some(key.clone());
-    if !self.selected_keys().contains(key) {
+    if !self.selected_keys().contains(key) && !matches!(key, RowKey::Group(_)) {
       self.pick_row(key);
     }
-    self.popover.set_menu_model(Some(&self.menu_for(key)));
+    let menu = match key {
+      RowKey::Group(_) => self.section_menu(),
+      _ => self.menu_for(key),
+    };
+    self.popover.set_menu_model(Some(&menu));
     let at = row
       .compute_point(&self.widget, &gtk::graphene::Point::new(x as f32, y as f32))
       .map_or((0, 0), |point| (point.x() as i32, point.y() as i32));

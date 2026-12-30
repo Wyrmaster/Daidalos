@@ -8,7 +8,7 @@ use crate::viewport::demo::build_demo_with_engine;
 
 const LIMIT: Duration = Duration::from_secs(60);
 
-trait WaitIdle {
+pub(super) trait WaitIdle {
   /// Polls (blocking) until no rebuild runs or waits, or `limit` has passed; returns whether it is idle.
   fn wait_idle(&self, limit: Duration) -> bool;
 }
@@ -28,14 +28,14 @@ impl WaitIdle for Session {
 const BODY: RowKey = RowKey::Body(BodyId(1));
 
 /// A session with the one-block demo, built and loaded.
-fn block_session() -> Rc<Session> {
+pub(super) fn block_session() -> Rc<Session> {
   let (model, engine) = build_demo_with_engine("block").unwrap();
   let session = Session::new();
   session.load_built(engine, model);
   session
 }
 
-fn step_id(session: &Session, name: &str) -> StepId {
+pub(super) fn step_id(session: &Session, name: &str) -> StepId {
   session
     .document()
     .timeline()

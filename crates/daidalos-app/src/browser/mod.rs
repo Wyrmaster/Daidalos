@@ -4,21 +4,25 @@
 //! have a context menu (rename, show only, suppress, delete).
 
 pub(crate) mod actions;
+mod drops;
+mod groups;
+mod picks;
 mod rename;
 mod row_widget;
 pub mod rows;
+mod tree;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use daidalos_model::document::{StepId, StepKind};
+use daidalos_model::document::{GroupId, GroupItem, StepId};
 use gtk::{gio, glib};
 
 use self::rename::{Editing, Outcome};
 use self::row_widget::RowWidget;
-use self::rows::{Row, build_rows};
+use self::rows::{Collapsed, Row, build_rows};
 use crate::session::{Change, Group, RowKey, Session, ViewState};
 use crate::viewport::selection::{SelectionEvent, SelectionItem, SelectionStore};
 
@@ -40,7 +44,7 @@ pub struct Browser {
   session: Rc<Session>,
   viewport: Rc<SelectionStore>,
   entries: RefCell<Vec<Entry>>,
-  collapsed: RefCell<BTreeSet<Group>>,
+  collapsed: RefCell<Collapsed>,
   editing: RefCell<Option<Editing>>,
   /// Greater than zero while one side of the selection sync writes to the other.
   syncing: Cell<u32>,
@@ -117,10 +121,14 @@ impl Browser {
     self.list.add_css_class("navigation-sidebar");
     let scrolled = gtk::ScrolledWindow::builder()
       .hscrollbar_policy(gtk::PolicyType::Never)
+      .vexpand(true)
       .child(&self.list)
       .build();
     scrolled.add_css_class("daidalos-sidebar");
-    self.widget.add_named(&scrolled, Some("list"));
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.append(&self.group_bar());
+    page.append(&scrolled);
+    self.widget.add_named(&page, Some("list"));
     self.widget.add_named(&empty_page(), Some("empty"));
     self.popover.set_parent(&self.widget);
     self.popover.set_has_arrow(false);
@@ -130,6 +138,29 @@ impl Browser {
     actions::install(self);
     self.connect_signals();
     self.refresh();
+  }
+
+  /// The strip above the list with the New group button.
+  fn group_bar(self: &Rc<Self>) -> gtk::Box {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    bar.set_margin_start(6);
+    bar.set_margin_end(6);
+    bar.set_margin_top(4);
+    bar.set_margin_bottom(4);
+    let button = gtk::Button::builder()
+      .icon_name("folder-new-symbolic")
+      .label("New group")
+      .tooltip_text("Collect the picked bodies or sketches in a new group")
+      .build();
+    button.add_css_class("flat");
+    let weak = Rc::downgrade(self);
+    button.connect_clicked(move |_| {
+      if let Some(browser) = weak.upgrade() {
+        browser.new_group();
+      }
+    });
+    bar.append(&button);
+    bar
   }
 
   fn connect_signals(self: &Rc<Self>) {
@@ -214,7 +245,7 @@ impl Browser {
   fn bind_item(&self, item: &gtk::ListItem) {
     let widget = self.widgets.borrow().get(&item_id(item)).cloned();
     if let (Some(widget), Some(entry)) = (widget, entry_of(item)) {
-      let selectable = entry.row.expanded.is_none();
+      let selectable = !matches!(entry.row.key, RowKey::Group(_));
       item.set_selectable(selectable);
       widget.bind(&entry);
     }
@@ -314,6 +345,16 @@ impl Browser {
     }
   }
 
+  /// Picks several rows at once, as Ctrl+clicks on them would (for the smoke tests).
+  pub fn pick_rows(&self, keys: &[RowKey]) {
+    let wanted = gtk::Bitset::new_empty();
+    keys.iter().filter_map(|key| self.index_of(key)).for_each(|position| {
+      wanted.add(position as u32);
+    });
+    let all = gtk::Bitset::new_range(0, self.entries.borrow().len() as u32);
+    self.selection.set_selection(&wanted, &all);
+  }
+
   fn index_of(&self, key: &RowKey) -> Option<usize> {
     self.entries.borrow().iter().position(|entry| entry.row.key == *key)
   }
@@ -341,8 +382,29 @@ impl Browser {
         keys.push(key);
       }
     }
+    keys.extend(self.full_groups(&keys));
     keys.extend(self.session.view().focus);
     keys
+  }
+
+  /// The groups whose whole content is picked in the viewport: their rows show as picked.
+  fn full_groups(&self, keys: &[RowKey]) -> Vec<RowKey> {
+    let document = self.session.document();
+    if document.groups().is_empty() {
+      return Vec::new();
+    }
+    let selected: BTreeSet<GroupItem> = keys
+      .iter()
+      .filter_map(|key| match key {
+        RowKey::Body(id) => Some(GroupItem::Body(*id)),
+        RowKey::Step(id) => Some(GroupItem::Sketch(*id)),
+        _ => None,
+      })
+      .collect();
+    picks::fully_selected(&document, &selected)
+      .into_iter()
+      .map(RowKey::UserGroup)
+      .collect()
   }
 
   /// Makes the list selection show `wanted_keys`.
@@ -365,32 +427,22 @@ impl Browser {
     result
   }
 
-  /// The user picked rows: bodies become the viewport selection, any other row the focus of the properties panel.
+  /// The user picked rows: bodies become the viewport selection (a group of bodies stands for all its bodies, nested
+  /// ones included, so every tool takes them), any other row the focus of the properties panel.
   fn selection_changed(&self) {
     if self.syncing.get() > 0 {
       return;
     }
     let keys = self.selected_keys();
-    let document = self.session.document();
-    let bodies: Vec<SelectionItem> = keys
-      .iter()
-      .filter_map(|key| match key {
-        RowKey::Body(id) => Some(SelectionItem::Body(*id)),
-        RowKey::Step(id) if matches!(document.step(*id).map(|step| &step.kind), Some(StepKind::Sketch(_))) => {
-          Some(SelectionItem::Sketch { sketch: id.0 })
-        }
-        _ => None,
-      })
-      .collect();
+    let picked = picks::picked(&self.session.document(), &keys);
     // Rows that are not bodies stay selected next to bodies (Ctrl+click): the first is the focus of the properties.
-    let others = keys.iter().find(|key| !matches!(key, RowKey::Body(_))).cloned();
     self.writing(|| {
-      if bodies.is_empty() {
+      if picked.items.is_empty() {
         self.viewport.clear();
       } else {
-        self.viewport.set(bodies);
+        self.viewport.set(picked.items);
       }
-      self.session.set_focus(others);
+      self.session.set_focus(picked.focus);
     });
     self.sync_selection();
   }
@@ -421,6 +473,7 @@ impl Browser {
       .map(|entry| entry.row.key.clone());
     match key {
       Some(RowKey::Group(group)) => self.toggle_group(group),
+      Some(RowKey::UserGroup(id)) => self.toggle_user_group(id),
       Some(key) => self.begin_rename(&key),
       None => {}
     }
@@ -430,6 +483,7 @@ impl Browser {
     match (key, presses) {
       (RowKey::Group(group), 1) => self.toggle_group(*group),
       (RowKey::Group(_), _) | (_, 1) => {}
+      (RowKey::UserGroup(_), _) => self.begin_rename(key),
       (RowKey::Step(step), _) if self.is_editable_sketch(*step) => {
         let _ = self.widget.activate_action("win.edit-step", Some(&step.0.to_variant()));
       }
@@ -450,11 +504,29 @@ impl Browser {
   fn toggle_group(&self, group: Group) {
     {
       let mut collapsed = self.collapsed.borrow_mut();
-      if !collapsed.remove(&group) {
-        collapsed.insert(group);
+      if !collapsed.sections.remove(&group) {
+        collapsed.sections.insert(group);
       }
     }
     self.refresh();
+  }
+
+  /// Opens or closes a group of the owner.
+  fn toggle_user_group(&self, id: GroupId) {
+    {
+      let mut collapsed = self.collapsed.borrow_mut();
+      if !collapsed.groups.remove(&id) {
+        collapsed.groups.insert(id);
+      }
+    }
+    self.refresh();
+  }
+
+  /// A click on the arrow of a group of the owner opens or closes it.
+  pub fn arrow_pressed(&self, key: &RowKey) {
+    if let RowKey::UserGroup(id) = key {
+      self.toggle_user_group(*id);
+    }
   }
 
   pub fn toggle_eye(&self, key: &RowKey) {
