@@ -4,6 +4,7 @@
 //! application never panics because of missing settings.
 
 pub mod grid_precision;
+pub mod work_area;
 
 use gtk::gio;
 use gtk::gio::prelude::*;
@@ -122,6 +123,8 @@ pub struct LayoutStore {
   auto_fit: Cell<bool>,
   /// Who wants to know when "Auto-fit view" changes (the viewport).
   fit_watchers: Rc<FitWatchers>,
+  /// The colour scheme of the work area (FR-22).
+  work_area: work_area::State,
 }
 
 /// Directories with compiled schemas to try before the system installation: the entries of `GSETTINGS_SCHEMA_DIR`
@@ -174,6 +177,7 @@ impl LayoutStore {
       grid_watchers: Rc::default(),
       auto_fit: Cell::new(false),
       fit_watchers: Rc::default(),
+      work_area: work_area::State::default(),
     }
   }
 
@@ -196,6 +200,7 @@ impl LayoutStore {
       grid_watchers: Rc::default(),
       auto_fit: Cell::new(false),
       fit_watchers: Rc::default(),
+      work_area: work_area::State::default(),
     }
   }
 

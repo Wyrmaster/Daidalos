@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 87 / 131
+Status: In progress. Progress: 96 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -100,7 +100,7 @@ Status: In progress. Progress: 87 / 131
 - [ ] [T-49](tasks.md#t-49) Final check of everything
   - Note: from T-42, the file chooser, the close prompt and crash recovery after a real kill still need a manual check.
 
-## Step 10: User manual  (14 / 14)
+## Step 10: User manual  (30 / 30)
 
 - [x] [T-54](tasks.md#t-54) Set up the manual folder, add the Markdown parser crate (checked to build offline) and build the pages into the program
 - [x] [T-55](tasks.md#t-55) Show Markdown as GTK widgets (headings, lists, tables, code, links, images) without a web engine
@@ -148,11 +148,11 @@ Progress: 16 / 16
 - [x] [T-88](tasks.md#t-88) A smoke run proves the view stays put and the squares behave
 - [ ] [T-89](tasks.md#t-89) Review, tester pass and acceptance
 
-## Scale keeps the position  (0 / 5)
-- [ ] [T-90](tasks.md#t-90) Scale works about a chosen point, the default is the body's own centre; old files give the same shape
-- [ ] [T-91](tasks.md#t-91) The Scale dialog lets you choose what stays fixed
-- [ ] [T-126](tasks.md#t-126) Scale per axis in the model: separate X, Y and Z factors, old files unchanged
-- [ ] [T-127](tasks.md#t-127) The Scale dialog gets the "Uniform" switch and three factors
+## Scale keeps the position  (4 / 5)
+- [x] [T-90](tasks.md#t-90) Scale works about a chosen point, the default is the body's own centre; old files give the same shape
+- [x] [T-91](tasks.md#t-91) The Scale dialog lets you choose what stays fixed
+- [x] [T-126](tasks.md#t-126) Scale per axis in the model: separate X, Y and Z factors, old files unchanged
+- [x] [T-127](tasks.md#t-127) The Scale dialog gets the "Uniform" switch and three factors
 - [ ] [T-92](tasks.md#t-92) Review, tester pass and acceptance
 
 ## Create/Edit bar and Combine in the context menu  (0 / 6)
@@ -163,9 +163,9 @@ Progress: 16 / 16
 - [ ] [T-97](tasks.md#t-97) A smoke run clicks the bar and the context menu
 - [ ] [T-98](tasks.md#t-98) Review, tester pass and acceptance
 
-## Colour scheme of the work area  (0 / 4)
-- [ ] [T-99](tasks.md#t-99) Choose a light or dark work area independent of the menus
-- [ ] [T-100](tasks.md#t-100) Every combination stays readable
+## Colour scheme of the work area  (2 / 4)
+- [x] [T-99](tasks.md#t-99) Choose a light or dark work area independent of the menus
+- [x] [T-100](tasks.md#t-100) Every combination stays readable
 - [ ] [T-101](tasks.md#t-101) A smoke run renders dark menus with a light work area
 - [ ] [T-102](tasks.md#t-102) Review, tester pass and acceptance
 
@@ -176,13 +176,13 @@ Progress: 16 / 16
 - [ ] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
 - [ ] [T-107](tasks.md#t-107) Review, tester pass and acceptance
 
-## Named groups in the browser  (0 / 8)
-- [ ] [T-108](tasks.md#t-108) Groups exist in the document and are saved
-- [ ] [T-109](tasks.md#t-109) New bodies land in the right group
+## Named groups in the browser  (3 / 8)
+- [x] [T-108](tasks.md#t-108) Groups exist in the document and are saved
+- [x] [T-109](tasks.md#t-109) New bodies land in the right group
 - [ ] [T-110](tasks.md#t-110) Groups show as a tree you can rename, fold, hide and select
 - [ ] [T-111](tasks.md#t-111) Make groups by button, menu or drag and drop
 - [ ] [T-112](tasks.md#t-112) Operations on a group apply to every body in it
-- [ ] [T-113](tasks.md#t-113) Groups change nothing in export or measuring
+- [x] [T-113](tasks.md#t-113) Groups change nothing in export or measuring
 - [ ] [T-114](tasks.md#t-114) A smoke run covers groups end to end
 - [ ] [T-115](tasks.md#t-115) Review, tester pass and acceptance
 

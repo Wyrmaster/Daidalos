@@ -4,6 +4,7 @@
 //! wait for the compositor (`Viewport::settle_camera`, `Viewport::capture`), so the run does not depend on the window being
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
+use crate::settings::work_area::WorkAreaScheme;
 use crate::{
   about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_flow, smoke_gl, smoke_manual, smoke_modify,
   smoke_panels, smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, smoke_tutorial, style, window::Shell,
@@ -346,6 +347,44 @@ async fn check_shortcuts(shell: &Shell, report: &Report) {
   }
 }
 
+/// The luminance of a colour (for telling light ink from dark ink).
+fn ink_luminance(ink: gtk::gdk::RGBA) -> f32 {
+  0.2126 * ink.red() + 0.7152 * ink.green() + 0.0722 * ink.blue()
+}
+
+/// FR-22 (AC-22.4): dark app with a light work area, set through the store like the settings window does. The work area
+/// is painted light while the window text (header, panels) keeps the light-on-dark ink of the dark app, so it differs
+/// from the ink drawn on the work area. The setting goes back to Follow afterwards.
+async fn work_area_part(shell: &Rc<Shell>, report: &Report) {
+  force_scheme(adw::ColorScheme::ForceDark);
+  shell.keeper.set_work_area(WorkAreaScheme::Light);
+  sleep(300).await;
+  let manager = adw::StyleManager::default();
+  let palette = style::current_palette(&manager);
+  let work_area = shell.viewport.colors();
+  let menu_ink = ink_luminance(shell.window.color());
+  {
+    let mut report = report.borrow_mut();
+    report.check("work area: the app is dark", manager.is_dark());
+    report.check(
+      "work area: light work area has a light background",
+      palette.background[0] > 0.8,
+    );
+    report.check("work area: the viewport colours are the light ones", !work_area.dark);
+    report.check(
+      "work area: the menu and panel text stays light on the dark app",
+      menu_ink > 0.5,
+    );
+    report.check(
+      "work area: the menu ink differs from the work-area ink",
+      (menu_ink - work_area.edge[0]).abs() > 0.5,
+    );
+  }
+  screenshot(shell, report, "shell-dark-app-light-work-area");
+  shell.keeper.set_work_area(WorkAreaScheme::Follow);
+  force_scheme(adw::ColorScheme::Default);
+}
+
 /// The checks of the window itself: panel toggles, about, shortcuts, light and dark.
 async fn window_part(shell: &Rc<Shell>, report: &Report) {
   check_toggles(shell, report);
@@ -362,6 +401,7 @@ async fn window_part(shell: &Rc<Shell>, report: &Report) {
   check_scheme(shell, report, false);
   screenshot(shell, report, "shell-light");
   force_scheme(adw::ColorScheme::Default);
+  work_area_part(shell, report).await;
 }
 
 async fn run_part(shell: &Rc<Shell>, report: &Report, part: Part) {

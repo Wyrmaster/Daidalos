@@ -89,6 +89,7 @@ impl ViewportColors {
 mod tests {
   use super::*;
   use crate::style::palette;
+  use crate::test_support::contrast;
 
   const ACCENT: Rgba = [0.2, 0.5, 0.9, 1.0];
 
@@ -108,6 +109,24 @@ mod tests {
       let c = ViewportColors::from_palette(&palette(dark, ACCENT));
       assert!((c.solid[2] - c.background[2]).abs() > 0.2, "dark={dark}");
       assert!((c.edge[0] - c.solid[0]).abs() > 0.3, "dark={dark}");
+    }
+  }
+
+  /// FR-22: in every app and work-area combination the colours drawn over the work area keep their contrast.
+  #[test]
+  fn overlays_stay_readable_in_all_six_combinations() {
+    use crate::settings::work_area::WorkAreaScheme;
+    for app_dark in [true, false] {
+      for scheme in WorkAreaScheme::ALL {
+        let c = ViewportColors::from_palette(&crate::style::work_area_palette(scheme, app_dark, ACCENT));
+        let name = format!("{scheme:?} on app dark={app_dark}");
+        assert_eq!(c.dark, scheme.is_dark(app_dark), "{name}");
+        assert!(contrast(c.cube_text, c.cube_face) > 4.5, "cube text, {name}");
+        assert!(contrast(c.cube_face, c.background) > 1.1, "cube face, {name}");
+        assert!(contrast(c.edge, c.background) > 7.0, "edges, {name}");
+        assert!(contrast(c.selection, c.background) > 2.0, "selection, {name}");
+        assert!(contrast(c.grid_axis, c.background) > 1.2, "grid axes, {name}");
+      }
     }
   }
 

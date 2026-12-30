@@ -30,6 +30,9 @@ use super::sketch_pick::{BodyHits, SketchHits, combine, sketch_hits, takes_sketc
 use crate::style::Palette;
 use crate::tools::overlay::SketchFrame;
 
+/// CSS class of the "3D View Unavailable" banner; its text takes the ink of the work area (FR-22).
+pub const BANNER_CLASS: &str = "daidalos-banner";
+
 /// CSS class that paints the area with the palette background before the first frame.
 pub const VIEWPORT_CLASS: &str = "daidalos-viewport";
 
@@ -158,6 +161,7 @@ impl Viewport {
       .visible(false)
       .build();
     banner.add_css_class("compact");
+    banner.add_css_class(BANNER_CLASS);
     banner.set_can_target(false);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&area));

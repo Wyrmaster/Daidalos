@@ -48,6 +48,8 @@ mod smoke_tools;
 mod smoke_transfer;
 mod smoke_tutorial;
 mod style;
+#[cfg(test)]
+mod test_support;
 mod timeline;
 mod toasts;
 mod tools;
