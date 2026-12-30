@@ -3,11 +3,14 @@
 //! of it (a radius that is too large is shown as the kernel's message).
 
 use daidalos_model::document::{BodyId, Document, EdgeDressUp, EdgeRef, StepKind};
+use glam::Vec3;
 
 use super::capture::PickRules;
 use super::editor::StepEditor;
 use super::expr::ExprKind;
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, across, to_vec};
+use super::handles::HandleSpec;
 use super::helpers::{expression_field, expression_of, flag_field, ref_field};
 use daidalos_kernel::MAX_SIZE;
 
@@ -133,6 +136,15 @@ impl StepEditor for DressUpEditor {
       1 => "1 edge. Click more edges, or an edge again to take it off.".to_string(),
       many => format!("{many} edges. Click more edges, or an edge again to take it off."),
     })
+  }
+
+  /// One arrow at the first picked edge, across it, drives the radius or the distance (AC-26.4).
+  fn handles(&self, values: &FormValues, _: &Document, _: &HandleContext) -> Vec<HandleSpec> {
+    let Some(hint) = edges_in(values).first().and_then(|edge| edge.hint.clone()) else {
+      return Vec::new();
+    };
+    let direction = hint.normal.map_or(Vec3::X, |direction| across(to_vec(direction)));
+    vec![HandleSpec::arrow(SIZE, SIZE, (to_vec(hint.centroid), direction), 1.0)]
   }
 
   fn build(&self, values: &FormValues, _: &Document) -> Result<StepKind, FormProblem> {

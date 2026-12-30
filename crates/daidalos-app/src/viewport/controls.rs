@@ -24,6 +24,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 use super::cube;
+use super::handle_view::{HandlePress, camera_may_move};
 use super::selection::{ClickMode, SelectionEvent};
 use super::widget::Viewport;
 
@@ -215,6 +216,10 @@ fn attach_keys(viewport: &Rc<Viewport>) {
       ) else {
         return glib::Propagation::Proceed;
       };
+      // Escape during a handle drag cancels the drag only: the selection stays.
+      if command == KeyCommand::ClearSelection && viewport.handle_abort() {
+        return glib::Propagation::Stop;
+      }
       let handled = match command {
         KeyCommand::ClearSelection => viewport.clear_selection(),
         KeyCommand::SelectAllBodies => {
@@ -239,6 +244,29 @@ enum DragTarget {
   None,
   Cube,
   Camera(DragAction),
+  /// A handle of the dialog is dragged (FR-26): neither the camera nor the selection change.
+  Handle,
+}
+
+/// What a press at `at` starts. A handle under the pointer takes it before the view cube, the camera and every pick; a
+/// handle that cannot be dragged swallows it.
+fn target_of(viewport: &Viewport, pressed: Press, at: Vec2) -> DragTarget {
+  let orientation = viewport.state.borrow().camera.orientation();
+  let on_cube = cube::hit(at, viewport_size(viewport), orientation).is_some();
+  // The view cube is in front of the handles (the hover leaves them alone there too).
+  if pressed.button == 1 && !on_cube {
+    match viewport.handle_press(at) {
+      HandlePress::Grabbed => return DragTarget::Handle,
+      HandlePress::Locked => return DragTarget::None,
+      HandlePress::Nothing => {}
+    }
+  }
+  let action = gated_drag_action(viewport.mode(), pressed.button, pressed.shift, pressed.ctrl);
+  match (on_cube && pressed.button == 1, action) {
+    (true, _) => DragTarget::Cube,
+    (false, Some(action)) => DragTarget::Camera(action),
+    (false, None) => DragTarget::None,
+  }
 }
 
 fn attach_drag(viewport: &Rc<Viewport>) {
@@ -267,14 +295,7 @@ fn attach_drag(viewport: &Rc<Viewport>) {
         alt: state.contains(gdk::ModifierType::ALT_MASK),
       };
       press.set(pressed);
-      let action = gated_drag_action(viewport.mode(), pressed.button, pressed.shift, pressed.ctrl);
-      let orientation = viewport.state.borrow().camera.orientation();
-      let on_cube = cube::hit(point_of(x, y), viewport_size(&viewport), orientation).is_some();
-      target.set(match (on_cube && gesture.current_button() == 1, action) {
-        (true, _) => DragTarget::Cube,
-        (false, Some(action)) => DragTarget::Camera(action),
-        (false, None) => DragTarget::None,
-      });
+      target.set(target_of(&viewport, pressed, point_of(x, y)));
     }
   });
   gesture.connect_drag_update({
@@ -285,8 +306,17 @@ fn attach_drag(viewport: &Rc<Viewport>) {
       };
       let (px, py) = last.replace((dx, dy));
       let (step_x, step_y) = ((dx - px) as f32, (dy - py) as f32);
-      if let (DragTarget::Camera(action), Some((x, y))) = (target.get(), gesture.start_point()) {
-        drag_camera(&viewport, action, (step_x, step_y), point_of(x + dx, y + dy));
+      let Some((x, y)) = gesture.start_point() else {
+        return;
+      };
+      let at = point_of(x + dx, y + dy);
+      match target.get() {
+        DragTarget::Camera(action) => drag_camera(&viewport, action, (step_x, step_y), at),
+        DragTarget::Handle => {
+          let ctrl = gesture.current_event_state().contains(gdk::ModifierType::CONTROL_MASK);
+          viewport.handle_drag(at, ctrl);
+        }
+        _ => {}
       }
     }
   });
@@ -297,6 +327,7 @@ fn attach_drag(viewport: &Rc<Viewport>) {
         return;
       };
       viewport.pressed.set(false);
+      viewport.handle_release();
       if dx.hypot(dy) <= CLICK_SLOP {
         let click = Click {
           at: point_of(x, y),
@@ -318,6 +349,7 @@ fn connect_cancel(gesture: &gtk::GestureDrag, viewport: &Rc<Viewport>, target: &
   gesture.connect_cancel(move |_, _| {
     if let Some(viewport) = weak.upgrade() {
       viewport.pressed.set(false);
+      viewport.handle_abort();
     }
     target.set(DragTarget::None);
   });
@@ -370,6 +402,9 @@ fn attach_scroll(viewport: &Rc<Viewport>) {
       let Some(viewport) = weak.upgrade() else {
         return glib::Propagation::Proceed;
       };
+      if !camera_may_move(viewport.handle_dragging()) {
+        return glib::Propagation::Stop;
+      }
       let wheel = controller.unit() == gdk::ScrollUnit::Wheel;
       let modifiers = controller.current_event_state();
       let action = scroll_action(
@@ -413,6 +448,9 @@ fn attach_pinch(viewport: &Rc<Viewport>) {
       let Some(viewport) = weak.upgrade() else {
         return;
       };
+      if !camera_may_move(viewport.handle_dragging()) {
+        return;
+      }
       let center = gesture.bounding_box_center().map(|(x, y)| point_of(x, y));
       viewport.user_moved();
       let factor = pinch_factor(previous.replace(scale), scale);
@@ -442,6 +480,9 @@ fn attach_motion(viewport: &Rc<Viewport>) {
         cube::hit(at, viewport_size(&viewport), state.camera.orientation())
       };
       viewport.set_cube_hover(region);
+      if !viewport.pressed.get() {
+        viewport.update_handle_hover(region.is_none().then_some(at));
+      }
       restart_hover_timer(&viewport, region.is_none());
     }
   });

@@ -107,7 +107,7 @@ mod tests {
     let model = build_demo(document).unwrap();
     Snapshot {
       document: model.document().clone(),
-      model: None,
+      model: Some(model),
       view: Default::default(),
     }
   }

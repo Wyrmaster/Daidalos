@@ -7,7 +7,10 @@ use daidalos_model::rebuild::Model;
 use super::candidates;
 use super::editor::StepEditor;
 use super::expr::ExprKind;
+use super::extrude::first_profile;
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, axis_line, nearest_on};
+use super::handles::HandleSpec;
 use super::operation;
 use super::overlays;
 use super::profiles::profiles_of;
@@ -163,6 +166,30 @@ impl StepEditor for RevolveEditor {
 
   fn replace(&self, document: &mut Document, id: StepId, kind: StepKind) -> EditResult<()> {
     operation::replace(document, id, kind)
+  }
+
+  /// A ring about the axis, at the point of the axis nearest to the profile, drives the angle (AC-26.4); a full turn has
+  /// no angle to drag.
+  fn handles(&self, values: &FormValues, document: &Document, context: &HandleContext) -> Vec<HandleSpec> {
+    let Some(RefValue::Axis(axis)) = values.refs(AXIS).first() else {
+      return Vec::new();
+    };
+    let line = axis_line(document, axis, context.latest());
+    let profile = first_profile(values, document, context.preview).and_then(|info| {
+      let frame = info.frame?;
+      Some(frame.to_world(info.centroid.0, info.centroid.1).as_vec3())
+    });
+    match (values.flag(FULL), line, profile) {
+      (false, Some(line), Some(profile)) => {
+        vec![HandleSpec::ring(
+          ANGLE,
+          ANGLE,
+          (nearest_on(&line, profile), line.1),
+          1.0,
+        )]
+      }
+      _ => Vec::new(),
+    }
   }
 
   fn overlay_with(

@@ -360,6 +360,7 @@ Status: Draft, waits for the owner's approval.
 - A drag only writes plain numbers with the field's unit; a field whose text is not a plain number (a parameter or a formula) keeps its text and the handle is locked.
 - Handles are thick solid arrows (and a thick ring), drawn at constant screen size and take the click only within a few pixels, so the pick of FR-17 keeps working; they never move the camera (FR-19).
 - Tests: unit tests of the binding (sync both ways, snapping, formula guard, reversal through zero) and a smoke part with real drags (T-123).
+- Known limit (follow-up): when an existing step is edited, the dialog's base model already contains the step, so the arrows of Move, Scale and the pattern stand at the bodies as they are after it; the dragged values are right. A base model without the edited step is not available to the dialog yet.
 - Risks: the hit test competing with picks, handles behind the camera or inside a body, and a drag during a running rebuild (the preview must not queue up; the existing preview debounce is reused).
 
 ## Part 12: Pick origin axes and planes in the viewport, and Scale per axis (FR-27, FR-25 extended; T-126 to T-131)

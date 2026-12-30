@@ -30,9 +30,11 @@ fn describe(
   let (weak, weak_app) = (button.downgrade(), app.downgrade());
   let (title, action) = (title.to_string(), action.to_string());
   crate::keymap::live::on_change(move || {
-    if let (Some(button), Some(app)) = (weak.upgrade(), weak_app.upgrade()) {
-      button.set_tooltip_text(Some(&tooltip(&app, &title, &action)));
-    }
+    let (Some(button), Some(app)) = (weak.upgrade(), weak_app.upgrade()) else {
+      return false;
+    };
+    button.set_tooltip_text(Some(&tooltip(&app, &title, &action)));
+    true
   });
 }
 

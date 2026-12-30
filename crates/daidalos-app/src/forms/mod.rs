@@ -21,6 +21,8 @@ pub mod editor;
 pub mod expr;
 pub mod extrude;
 pub mod field;
+pub mod handle_geometry;
+pub mod handles;
 pub mod helpers;
 pub mod hole;
 pub mod loft;
@@ -46,6 +48,8 @@ mod testkit;
 mod tests;
 #[cfg(test)]
 mod tests_features;
+#[cfg(test)]
+mod tests_handles;
 #[cfg(test)]
 mod tests_modify;
 #[cfg(test)]

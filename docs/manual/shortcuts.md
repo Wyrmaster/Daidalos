@@ -18,7 +18,9 @@ tool shortcuts, the keys of the 3D view, the sketch letters and the keys of the 
 - A key that another action already has is refused, and the message names that action. Nothing changes, so first change
   or clear the other one.
 - The buttons at the end of a row clear the shortcut (the action stays in its menu and button) and give it its default
-  back. Reset all gives every shortcut its default.
+  back. Reset all gives every shortcut its default. An action with two default keys (Zoom to Selection: Numpad . and
+  Shift+Home) has only the one new key after you change it; reset gives both back. Dead keys and compose keys cannot be
+  used.
 - A change applies at once and is remembered. Tooltips, menus, the shortcuts window (Main Menu, Keyboard Shortcuts) and
   the tips of the sketch tools show the keys in force.
 - Window-wide shortcuts need `Ctrl` or `Alt`, except function keys, so typing into a field never starts a tool. A sketch

@@ -299,7 +299,7 @@ impl ToolsUi {
     });
     ui.finish.connect_clicked(ui.sender("finish"));
     ui.status.connect_clicked(ui.sender("status"));
-    super::context_menu::install(parts.viewport);
+    super::context_menu::install(parts.viewport, parts.session);
     ui.add_actions();
     ui.add_view_action();
     ui.follow_keys();
@@ -727,10 +727,12 @@ impl ToolsUi {
   fn follow_keys(self: &Rc<Self>) {
     let weak = Rc::downgrade(self);
     crate::keymap::live::on_change(move || {
-      if let Some(ui) = weak.upgrade() {
-        ui.edit_shows.borrow_mut().forget();
-        ui.refresh_edit_bar();
-      }
+      let Some(ui) = weak.upgrade() else {
+        return false;
+      };
+      ui.edit_shows.borrow_mut().forget();
+      ui.refresh_edit_bar();
+      true
     });
   }
 

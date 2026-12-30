@@ -70,9 +70,11 @@ impl ShortcutsPage {
     page.build();
     let weak = Rc::downgrade(&page);
     live::on_change(move || {
-      if let Some(page) = weak.upgrade() {
-        page.refresh();
-      }
+      let Some(page) = weak.upgrade() else {
+        return false;
+      };
+      page.refresh();
+      true
     });
     page
   }

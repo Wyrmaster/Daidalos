@@ -16,9 +16,11 @@ pub fn install(app: &adw::Application, store: &Rc<LayoutStore>) {
   set_accelerators(app);
   let weak = app.downgrade();
   live::on_change(move || {
-    if let Some(app) = weak.upgrade() {
-      set_accelerators(&app);
-    }
+    let Some(app) = weak.upgrade() else {
+      return false;
+    };
+    set_accelerators(&app);
+    true
   });
   store.watch_shortcuts(|changes| live::set(Keymap::from_stored(entries(), changes)));
   store.follow_outside_shortcut_changes();
@@ -40,9 +42,11 @@ pub fn follow(controller: &gtk::ShortcutController, build: impl Fn() -> Vec<gtk:
   refill(controller, &build);
   let weak = controller.downgrade();
   live::on_change(move || {
-    if let Some(controller) = weak.upgrade() {
-      refill(&controller, &build);
-    }
+    let Some(controller) = weak.upgrade() else {
+      return false;
+    };
+    refill(&controller, &build);
+    true
   });
 }
 

@@ -10,6 +10,8 @@ mod picks;
 mod rename;
 mod row_widget;
 pub mod rows;
+#[cfg(test)]
+mod tests_attack;
 mod tree;
 
 use std::cell::{Cell, RefCell};

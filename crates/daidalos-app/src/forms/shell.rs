@@ -7,6 +7,8 @@ use super::candidates;
 use super::editor::StepEditor;
 use super::expr::ExprKind;
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, face_anchor};
+use super::handles::HandleSpec;
 use super::helpers::{bodies_in, expression_field, expression_of, ref_field};
 use daidalos_kernel::MAX_SIZE;
 
@@ -99,6 +101,17 @@ impl StepEditor for ShellEditor {
       vec![FormProblem::on(FACES, "These faces belong to another body.")]
     } else {
       Vec::new()
+    }
+  }
+
+  /// One arrow into the body from the first open face drives the wall thickness (AC-26.4).
+  fn handles(&self, values: &FormValues, _: &Document, _: &HandleContext) -> Vec<HandleSpec> {
+    let anchor = faces_in(values).first().and_then(face_anchor);
+    match anchor {
+      Some((at, normal)) if normal != glam::Vec3::ZERO => {
+        vec![HandleSpec::arrow(THICKNESS, THICKNESS, (at, -normal), 1.0)]
+      }
+      _ => Vec::new(),
     }
   }
 

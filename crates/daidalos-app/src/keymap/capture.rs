@@ -24,6 +24,9 @@ pub fn capture(keyval: gdk::Key, state: gdk::ModifierType) -> Capture {
   if Chord::is_modifier_only(&name) {
     return Capture::Waiting;
   }
+  if !Chord::is_usable_key(&name) {
+    return Capture::Waiting;
+  }
   let mut chord = Chord::new(&name);
   chord.ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
   chord.alt = state.contains(gdk::ModifierType::ALT_MASK);

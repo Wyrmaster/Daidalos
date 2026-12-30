@@ -141,7 +141,7 @@ async fn extrude_dialog(shell: &Shell, input: &RealInput, report: &Report) -> Op
 
 /// Extrude 5 mm of the profile the last real click picked (AC-16.6: the plate is the result of the picks), then the
 /// dialog is done; the solid is measured.
-async fn make_plate(shell: &Shell, dialog: Dialog, report: &Report) -> bool {
+async fn make_plate(shell: &Shell, input: &RealInput, dialog: Dialog, report: &Report) -> bool {
   let held = field(&dialog, PROFILE);
   let ours = sketch_profile(shell).is_some_and(|profile| held == [profile]);
   report.borrow_mut().check(
@@ -151,6 +151,9 @@ async fn make_plate(shell: &Shell, dialog: Dialog, report: &Report) -> bool {
   dialog.0.set_select(PROFILE, false);
   dialog.1.set_text(DISTANCE, "5 mm");
   let preview = ready(&dialog.1).await;
+  crate::smoke_flow_handles::drag_the_arrow((shell, input, report), &dialog).await;
+  dialog.1.set_text(DISTANCE, "5 mm");
+  let preview = preview && ready(&dialog.1).await;
   let done = ours && preview && commit(shell, &dialog.0, "extrude").await;
   // Auto-fit view is off, so the plate does not bring the view: the owner's Fit command does.
   shell.viewport.fit_all(false);
@@ -256,7 +259,7 @@ async fn fillet_dialog(shell: &Shell, input: &RealInput, report: &Report) {
 
 pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   if let Some(dialog) = extrude_dialog(shell, input, report).await
-    && make_plate(shell, dialog, report).await
+    && make_plate(shell, input, dialog, report).await
   {
     fillet_dialog(shell, input, report).await;
   }

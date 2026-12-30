@@ -177,8 +177,8 @@ impl Keymap {
     }
   }
 
-  /// Gives `id` its default keys back. The defaults can be taken by now (another action was given one of them), so the
-  /// action that took it keeps it and `id` gets the free ones only; the first action keeps what it has.
+  /// Gives `id` its default keys back. The defaults can be taken by now (another action was given one of them); then the
+  /// whole reset is refused with the name of that action and nothing changes.
   pub fn reset(&mut self, id: &str) -> Result<(), Refusal> {
     let Some(entry) = self.entry(id).cloned() else {
       return Ok(());

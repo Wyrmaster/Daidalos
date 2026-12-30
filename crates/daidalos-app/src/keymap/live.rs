@@ -11,7 +11,7 @@ use super::table::SKETCH_PREFIX;
 
 thread_local! {
   static LIVE: RefCell<Keymap> = RefCell::new(Keymap::default());
-  static WATCHERS: RefCell<Vec<Rc<dyn Fn()>>> = const { RefCell::new(Vec::new()) };
+  static WATCHERS: RefCell<Vec<Rc<dyn Fn() -> bool>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Reads the keys in force.
@@ -22,13 +22,17 @@ pub fn with<R>(read: impl FnOnce(&Keymap) -> R) -> R {
 /// Puts `keymap` in force and tells everybody who follows the keys.
 pub fn set(keymap: Keymap) {
   LIVE.with_borrow_mut(|live| *live = keymap);
-  let watchers: Vec<Rc<dyn Fn()>> = WATCHERS.with_borrow(Clone::clone);
-  watchers.iter().for_each(|watcher| watcher());
+  let watchers: Vec<Rc<dyn Fn() -> bool>> = WATCHERS.with_borrow(Clone::clone);
+  // A watcher whose widget is gone says so by returning false, and is dropped.
+  let gone: Vec<_> = watchers.iter().filter(|watcher| !watcher()).collect();
+  if !gone.is_empty() {
+    WATCHERS.with_borrow_mut(|all| all.retain(|watcher| !gone.iter().any(|dead| Rc::ptr_eq(watcher, dead))));
+  }
 }
 
-/// Calls `follow` after every change of the keys in force. A watcher stays for the life of the process, so it must hold
-/// the widgets it touches weakly.
-pub fn on_change(follow: impl Fn() + 'static) {
+/// Calls `follow` after every change of the keys in force until it returns false (its widget is gone). It must hold the
+/// widgets it touches weakly.
+pub fn on_change(follow: impl Fn() -> bool + 'static) {
   WATCHERS.with_borrow_mut(|watchers| watchers.push(Rc::new(follow)));
 }
 
@@ -93,7 +97,23 @@ mod tests {
   fn a_watcher_hears_a_new_map() {
     let heard = Rc::new(std::cell::Cell::new(0));
     let count = Rc::clone(&heard);
-    on_change(move || count.set(count.get() + 1));
+    on_change(move || {
+      count.set(count.get() + 1);
+      true
+    });
+    set(Keymap::default());
+    assert_eq!(heard.get(), 1);
+  }
+
+  #[test]
+  fn a_watcher_that_says_it_is_gone_is_dropped() {
+    let heard = Rc::new(std::cell::Cell::new(0));
+    let count = Rc::clone(&heard);
+    on_change(move || {
+      count.set(count.get() + 1);
+      false
+    });
+    set(Keymap::default());
     set(Keymap::default());
     assert_eq!(heard.get(), 1);
   }

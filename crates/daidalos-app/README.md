@@ -843,6 +843,17 @@ only while that field is a plane. Fields: `docs/dev/axis-plane-fields.md`; real-
 Mesh bodies (`MeshData`) go through the same path. `--demo bracket` builds a small document in
 code (plate with rounded corners, two holes, a pocket, and a block as second body) and rebuilds it on a worker thread; `--demo block` is one 40 x 20 x 5 mm block with a spare parameter. Both load through the session (`session::drive::load_demo`).
 
+FR-26 (T-118, T-120 to T-122): handles for Extrude and Cut (shared dialog), Revolve (ring), the offset plane, Move (three axis arrows), Rotate (ring), Scale (one arrow, or three when not uniform; the arrow sets the factor through a reference length), Fillet, Chamfer, Shell, Hole depth and the spacings of a linear pattern (see docs/dev/handles-design.md for where each stands). A drag writes the field's own default unit. Base: on-canvas handles. A dialog's editor declares handles (`StepEditor::handles` returns
+`forms/handles.rs` `HandleSpec`s: an arrow along a line or a ring about an axis, the expression field it drives, and a
+`factor` between the field value and the handle's world value); `FormPanel` gives the viewport a `HandleHost`
+(`FormHandles`) and takes it back on `dispose`. `viewport/handles.rs` is pure (placing at constant screen size, hit test,
+drag to value, ring angle, snapping), `viewport/handle_view.rs` the viewport side (hover, press capture before the
+view cube, camera and every pick in `controls.rs`, drag, writes through `HandleHost::set_value`), `viewport/handle_paint.rs`
+the cairo drawing on a drawing area over the viewport. A drag writes a plain number into the field text through
+`FormSession::set_text`; a field that is not one plain number locks its handle (`forms/handles.rs` `is_plain_number`).
+Real-drag checks (Extrude, Move per axis, Rotate, Scale, with the committed step and the model): `smoke_flow_handles.rs`. Design: `docs/dev/handles-design.md`.
+Only the dialogs that have a base model (the tool dialogs that open on the model) have handles: the sketching, edit and pattern-path forms do not. In Edit mode the base model already holds the edited step, so the arrows of Move, Scale and the pattern stand where the bodies are after the step (the dragged value is still right). A drag past the field's range stays at the range (a factor never below 0.001, a radius, depth or thickness never below its minimum).
+
 ### Controls
 
 | Input | Action |

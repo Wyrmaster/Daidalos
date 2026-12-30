@@ -294,3 +294,19 @@ fn two_stored_changes_on_one_key_are_both_dropped() {
   let map = Keymap::from_stored(entries(), &stored);
   assert!(map.is_default("win.open") && map.is_default("win.new"));
 }
+
+#[test]
+fn stored_garbage_and_dead_keys_are_ignored() {
+  let stored: BTreeMap<String, String> = [
+    ("win.open", "<Primary>nonsense"),
+    ("win.new", "dead_acute"),
+    ("win.save", "Multi_key"),
+  ]
+  .into_iter()
+  .map(|(id, keys)| (id.to_string(), keys.to_string()))
+  .collect();
+  let map = Keymap::from_stored(entries(), &stored);
+  for id in ["win.open", "win.new", "win.save"] {
+    assert!(map.is_default(id), "{id}");
+  }
+}

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use daidalos_model::document::{BooleanOp, StepId, StepKind};
+use daidalos_model::document::{BodyId, BooleanOp, StepId, StepKind};
 
 use super::feature::FeatureTool;
 use super::registry::{Show, ToolDef, ToolRegistry};
@@ -15,6 +15,7 @@ use crate::forms::draft::DraftEditor;
 use crate::forms::dressup::DressUpEditor;
 use crate::forms::editor::StepEditor;
 use crate::forms::extrude::ExtrudeEditor;
+use crate::forms::field::RefValue;
 use crate::forms::hole::HoleEditor;
 use crate::forms::loft::LoftEditor;
 use crate::forms::mirror::MirrorEditor;
@@ -176,19 +177,42 @@ fn can_loft(snapshot: &Snapshot) -> bool {
   profiles_of(&snapshot.document).len() >= 2
 }
 
-/// A combine needs two solid bodies.
-fn can_combine(snapshot: &Snapshot) -> bool {
-  candidates::bodies(&snapshot.document).len() >= 2
+/// The solid bodies that exist in the built model: a body of a suppressed or rolled-back step stays in the document but
+/// is not built (the same rule as the browser and the viewport use).
+pub fn built_solids(snapshot: &Snapshot) -> Vec<BodyId> {
+  let Some(model) = &snapshot.model else {
+    return Vec::new();
+  };
+  candidates::bodies(&snapshot.document)
+    .into_iter()
+    .filter_map(|(_, value)| match value {
+      RefValue::Body(id) => Some(id),
+      _ => None,
+    })
+    .filter(|id| model.body(*id).is_some())
+    .collect()
 }
 
-/// The modification dialogs work on a solid body.
+/// A combine needs two built solid bodies.
+pub fn can_combine(snapshot: &Snapshot) -> bool {
+  built_solids(snapshot).len() >= 2
+}
+
+/// The modification dialogs work on a built solid body.
 fn has_solid(snapshot: &Snapshot) -> bool {
-  !candidates::bodies(&snapshot.document).is_empty()
+  !built_solids(snapshot).is_empty()
 }
 
-/// Move and scale also work on imported mesh bodies.
+/// Move and scale also work on built imported mesh bodies.
 fn has_body(snapshot: &Snapshot) -> bool {
-  !snapshot.document.bodies().is_empty()
+  let Some(model) = &snapshot.model else {
+    return false;
+  };
+  snapshot
+    .document
+    .bodies()
+    .iter()
+    .any(|body| model.body(body.id).is_some() || model.mesh(body.id).is_some())
 }
 
 fn always(_: &Snapshot) -> bool {

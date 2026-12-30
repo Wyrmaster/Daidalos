@@ -14,6 +14,8 @@ use super::candidates::{self, drill_points};
 use super::editor::StepEditor;
 use super::expr::ExprKind;
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, face_anchor};
+use super::handles::HandleSpec;
 use super::helpers::{choice_field, expression_field, expression_of, length_expression, ref_field};
 use daidalos_kernel::MAX_SIZE;
 
@@ -284,6 +286,22 @@ impl StepEditor for HoleEditor {
       .map(|message| FormProblem::on(SKETCH, message))
       .into_iter()
       .collect()
+  }
+
+  /// One arrow into the body from the middle of the face drives the depth (AC-26.4). The offsets of the hole are not
+  /// followed: the arrow stands at the middle of the face.
+  fn handles(&self, values: &FormValues, document: &Document, _: &HandleContext) -> Vec<HandleSpec> {
+    if values.choice(DEPTH_MODE) == THROUGH {
+      return Vec::new();
+    }
+    let face = match values.choice(POSITION) {
+      ON_FACE => face_in(values),
+      _ => sketch_in(values).and_then(|step| sketch_holes(document, step).ok().map(|(face, _)| face)),
+    };
+    match face.as_ref().and_then(face_anchor) {
+      Some((at, normal)) if normal != glam::Vec3::ZERO => vec![HandleSpec::arrow(DEPTH, DEPTH, (at, -normal), 1.0)],
+      _ => Vec::new(),
+    }
   }
 
   fn build(&self, values: &FormValues, document: &Document) -> Result<StepKind, FormProblem> {

@@ -40,21 +40,24 @@ impl LayoutStore {
     }
   }
 
-  /// Stores the changes and tells the watchers.
+  /// Stores the changes and tells the watchers (once: with settings the changed signal does it).
   pub fn set_shortcut_changes(&self, changes: &Changes) {
     match &self.settings {
       Some(settings) => {
+        // `follow_outside_shortcut_changes` tells the watchers when the value changed, so they hear it once.
         let _ = settings.set_value(KEY, &changes.to_variant());
         gio::Settings::sync();
       }
-      None => *self.shortcuts.memory.borrow_mut() = changes.clone(),
+      None => {
+        *self.shortcuts.memory.borrow_mut() = changes.clone();
+        self
+          .shortcuts
+          .watchers
+          .borrow()
+          .iter()
+          .for_each(|watcher| watcher(changes));
+      }
     }
-    self
-      .shortcuts
-      .watchers
-      .borrow()
-      .iter()
-      .for_each(|watcher| watcher(changes));
   }
 
   /// Calls `on_change` with the new changes whenever they are set, here or from outside (`gsettings set`).

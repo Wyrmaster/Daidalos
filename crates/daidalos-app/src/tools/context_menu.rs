@@ -11,9 +11,10 @@ use daidalos_model::document::BodyId;
 use glam::Vec2;
 use gtk::gio;
 
-use super::builtin::{COMBINE_CUT, COMBINE_INTERSECT, COMBINE_JOIN};
+use super::builtin::{COMBINE_CUT, COMBINE_INTERSECT, COMBINE_JOIN, built_solids};
 use super::event::DRAG_THRESHOLD;
 use super::ui::action_name;
+use crate::session::{Session, Snapshot};
 use crate::viewport::selection::SelectionItem;
 use crate::viewport::widget::Viewport;
 
@@ -30,9 +31,11 @@ pub fn selected_bodies(items: &[SelectionItem]) -> Vec<BodyId> {
   bodies
 }
 
-/// Whether Join, Cut and Intersect are offered: two or more bodies are selected (AC-21.3).
-pub fn combine_offered(bodies: &[BodyId]) -> bool {
-  bodies.len() >= 2
+/// Whether Join, Cut and Intersect are offered: two or more of the selected bodies are built solids, the bodies the
+/// Combine dialog accepts (AC-21.3). Mesh bodies and bodies of suppressed or rolled-back steps do not count.
+pub fn combine_offered(snapshot: &Snapshot, bodies: &[BodyId]) -> bool {
+  let solids = built_solids(snapshot);
+  bodies.iter().filter(|body| solids.contains(body)).count() >= 2
 }
 
 /// The three entries (AC-21.1): Join, Cut and Intersect, each the action of its Combine preset.
@@ -49,9 +52,9 @@ pub fn combine_section() -> gio::Menu {
 }
 
 /// The body under `at` when it is one of the selected bodies and there are two or more of them.
-fn offered_at(viewport: &Viewport, at: Vec2) -> bool {
+fn offered_at(viewport: &Viewport, session: &Session, at: Vec2) -> bool {
   let selected = selected_bodies(&viewport.selection().items());
-  if !combine_offered(&selected) || !viewport.mode().picks() {
+  if !combine_offered(&session.snapshot(), &selected) || !viewport.mode().picks() {
     return false;
   }
   viewport
@@ -61,7 +64,7 @@ fn offered_at(viewport: &Viewport, at: Vec2) -> bool {
 }
 
 /// Adds the secondary-click menu to the viewport.
-pub fn install(viewport: &Rc<Viewport>) {
+pub fn install(viewport: &Rc<Viewport>, session: &Rc<Session>) {
   let menu = gio::Menu::new();
   menu.append_section(None, &combine_section());
   let popover = gtk::PopoverMenu::from_model(Some(&menu));
@@ -78,13 +81,14 @@ pub fn install(viewport: &Rc<Viewport>) {
     move |_, _, x, y| pressed.set(Some(Vec2::new(x as f32, y as f32)))
   });
   let weak = Rc::downgrade(viewport);
+  let session = Rc::downgrade(session);
   click.connect_released(move |_, _, x, y| {
-    let (Some(viewport), Some(from)) = (weak.upgrade(), pressed.take()) else {
+    let (Some(viewport), Some(session), Some(from)) = (weak.upgrade(), session.upgrade(), pressed.take()) else {
       return;
     };
     let at = Vec2::new(x as f32, y as f32);
     // A right drag pans the view; only a click without a drag opens the menu.
-    if from.distance(at) < DRAG_THRESHOLD && offered_at(&viewport, at) {
+    if from.distance(at) < DRAG_THRESHOLD && offered_at(&viewport, &session, at) {
       popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
       popover.popup();
     }
@@ -108,12 +112,5 @@ mod tests {
       SelectionItem::Body(BodyId(3)),
     ];
     assert_eq!(selected_bodies(&items), [BodyId(1), BodyId(3)]);
-  }
-
-  #[test]
-  fn two_bodies_offer_combine_and_fewer_do_not() {
-    assert!(!combine_offered(&[]));
-    assert!(!combine_offered(&[BodyId(1)]));
-    assert!(combine_offered(&[BodyId(1), BodyId(2)]));
   }
 }

@@ -20,6 +20,8 @@ pub enum ChordError {
   Empty,
   UnknownModifier,
   NoKey,
+  /// Not a key GTK knows, or a dead or compose key that only builds a character.
+  UnknownKey,
 }
 
 /// The keys that only change a modifier; a press of one alone does not make a combination.
@@ -107,20 +109,29 @@ impl Chord {
     let mut chord = Self::new("");
     while let Some(inner) = rest.strip_prefix('<') {
       let (modifier, after) = inner.split_once('>').ok_or(ChordError::UnknownModifier)?;
-      match modifier.to_ascii_lowercase().as_str() {
-        "primary" | "control" | "ctrl" | "ctl" => chord.ctrl = true,
-        "shift" => chord.shift = true,
-        "alt" | "mod1" => chord.alt = true,
-        "super" | "meta" | "hyper" | "mod4" => chord.logo = true,
-        _ => return Err(ChordError::UnknownModifier),
-      }
+      chord.add_modifier(modifier)?;
       rest = after;
     }
     if rest.is_empty() || rest.contains(['<', '>']) {
       return Err(ChordError::NoKey);
     }
     chord.key = fold(rest);
+    if !Self::is_usable_key(&chord.key) {
+      return Err(ChordError::UnknownKey);
+    }
     Ok(chord)
+  }
+
+  /// Switches on the modifier named `name` (`Primary`, `Shift`, ...).
+  fn add_modifier(&mut self, name: &str) -> Result<(), ChordError> {
+    match name.to_ascii_lowercase().as_str() {
+      "primary" | "control" | "ctrl" | "ctl" => self.ctrl = true,
+      "shift" => self.shift = true,
+      "alt" | "mod1" => self.alt = true,
+      "super" | "meta" | "hyper" | "mod4" => self.logo = true,
+      _ => return Err(ChordError::UnknownModifier),
+    }
+    Ok(())
   }
 
   /// The accelerator text GTK reads (`<Primary><Shift><Alt>` order, then the key).
@@ -173,6 +184,11 @@ impl Chord {
   }
 
   /// True for a key that only changes a modifier (Shift, Ctrl, Alt, Caps Lock ...).
+  /// Whether `key` is a key name GTK knows and a shortcut can use (no dead or compose keys).
+  pub fn is_usable_key(key: &str) -> bool {
+    !key.starts_with("dead_") && key != "Multi_key" && gtk::gdk::Key::from_name(key).is_some()
+  }
+
   pub fn is_modifier_only(key: &str) -> bool {
     MODIFIER_KEYS.contains(&key)
   }
@@ -247,6 +263,14 @@ mod tests {
     assert_eq!(label("<Primary>KP_1"), "Ctrl+Numpad 1");
     assert_eq!(label("KP_Decimal"), "Numpad .");
     assert_eq!(label("F1"), "F1");
+  }
+
+  #[test]
+  fn unknown_dead_and_compose_keys_are_refused() {
+    assert_eq!(Chord::parse("<Primary>nonsense"), Err(ChordError::UnknownKey));
+    assert_eq!(Chord::parse("dead_acute"), Err(ChordError::UnknownKey));
+    assert_eq!(Chord::parse("Multi_key"), Err(ChordError::UnknownKey));
+    assert!(Chord::parse("<Primary>comma").is_ok());
   }
 
   #[test]
