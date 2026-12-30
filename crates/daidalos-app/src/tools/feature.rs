@@ -13,6 +13,7 @@ use super::event::ToolEvent;
 use super::overlay::{Anchor, OverlayItem, Stroke};
 use super::tool::{Tool, ToolHost, ToolState};
 use crate::forms::editor::StepEditor;
+use crate::forms::field::RefKind;
 use crate::forms::picker::waiting_hint;
 use crate::forms::preview::PreviewStatus;
 use crate::forms::session::{FormMode, FormSession, Request};
@@ -95,6 +96,16 @@ impl Tool for FeatureTool {
         self.editor.title()
       ),
     }
+  }
+
+  /// The origin plane quads are shown while a field of the dialog asks for a plane (FR-27); the dialog's picker takes
+  /// the click.
+  fn origin_planes(&self) -> bool {
+    self
+      .form
+      .as_deref()
+      .and_then(FormSession::asked)
+      .is_some_and(|(_, kind)| kind == RefKind::Plane)
   }
 
   /// A feature dialog keeps picking: faces and edges are chosen in the viewport.

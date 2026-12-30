@@ -11,6 +11,8 @@ pub mod expand;
 pub mod geometry;
 pub mod gl;
 pub mod job;
+pub mod origin;
+pub mod origin_pick;
 pub mod picking;
 pub mod pose;
 pub mod probe;

@@ -29,6 +29,7 @@ mod smoke_flow;
 mod smoke_flow_attack;
 mod smoke_flow_measure;
 mod smoke_flow_modify;
+mod smoke_flow_origin;
 mod smoke_flow_picks;
 mod smoke_flow_settings;
 mod smoke_flow_sketches;

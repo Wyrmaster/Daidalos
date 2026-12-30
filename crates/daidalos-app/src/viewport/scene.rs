@@ -71,6 +71,8 @@ pub struct DisplayOptions {
   pub grid: bool,
   /// The three origin plane quads: only while a new sketch waits for its plane (FR-18).
   pub planes: bool,
+  /// The origin axis or plane under the pointer while a dialog field asks for one (FR-27): drawn highlighted.
+  pub origin_hover: Option<super::origin::OriginPick>,
 }
 
 impl Default for DisplayOptions {
@@ -79,6 +81,7 @@ impl Default for DisplayOptions {
       shading: ShadingMode::ShadedEdges,
       grid: true,
       planes: false,
+      origin_hover: None,
     }
   }
 }

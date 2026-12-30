@@ -104,6 +104,8 @@ pub struct FormSession {
   state: RefCell<State>,
   /// A face or edge field is in select mode: the viewport shows the real model so that picks resolve against it.
   picking: Cell<bool>,
+  /// The reference field whose "Select" toggle is on (set by the picker).
+  selecting: Cell<Option<(&'static str, RefKind)>>,
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
@@ -212,6 +214,7 @@ impl FormSession {
       }),
       observers: RefCell::default(),
       picking: Cell::new(false),
+      selecting: Cell::new(None),
     }))
   }
 
@@ -438,6 +441,17 @@ impl FormSession {
     if self.picking.replace(on) != on {
       self.notify();
     }
+  }
+
+  /// The field whose "Select" toggle is on, or none (the picker says).
+  pub fn set_selecting(&self, field: Option<(&'static str, RefKind)>) {
+    self.selecting.set(field);
+  }
+
+  /// The reference field that asks for a pick now: the one in select mode, else the first required one that is still
+  /// empty (`waiting`). The origin axes and planes are pickable for an axis or plane field (FR-27).
+  pub fn asked(&self) -> Option<(&'static str, RefKind)> {
+    self.selecting.get().or_else(|| self.waiting())
   }
 
   pub fn is_picking(&self) -> bool {

@@ -626,6 +626,60 @@ fn the_viewport_is_told_what_each_dialog_waits_for_and_stops_when_it_has_it() {
   );
 }
 
+// ----- FR-27: origin axes and planes are asked for by the field that waits -----
+
+#[test]
+fn a_mirror_dialog_asks_for_a_plane_and_says_so() {
+  use super::capture::origin_wanted;
+  use super::picker::waiting_hint;
+  let (kit, ..) = one_block();
+  let form = fake(MirrorEditor, &kit.document);
+  let (id, kind) = form.asked().expect("the mirror plane is asked for");
+  assert_eq!((id, kind), (mirror::PLANE, RefKind::Plane));
+  assert!(origin_wanted(kind).planes && !origin_wanted(kind).axes);
+  assert_eq!(waiting_hint(&form).as_deref(), Some("Pick a plane in the viewport."));
+  form.set_refs(
+    mirror::PLANE,
+    vec![RefValue::Plane(PlaneRef::Origin { plane: OriginPlane::Yz })],
+  );
+  assert_eq!(form.asked(), None, "a filled field asks for nothing");
+}
+
+#[test]
+fn a_rotating_move_asks_for_an_axis_and_a_field_in_select_mode_asks_before_the_waiting_one() {
+  use super::capture::{origin_value, origin_wanted};
+  use super::picker::waiting_hint;
+  use crate::viewport::origin::OriginPick;
+  let (kit, ..) = one_block();
+  let form = fake(MoveEditor, &kit.document);
+  form.set_bool(transform::ROTATE, true);
+  form.set_refs(transform::BODIES, vec![RefValue::Body(BodyId(1))]);
+  let (id, kind) = form.asked().expect("the axis is asked for");
+  assert_eq!((id, kind), (transform::AXIS, RefKind::Axis));
+  assert!(origin_wanted(kind).axes);
+  assert_eq!(waiting_hint(&form).as_deref(), Some("Pick an axis in the viewport."));
+  let axis = OriginPick::Axis(daidalos_model::document::OriginAxis::Z);
+  form.set_refs(transform::AXIS, vec![origin_value(kind, axis).unwrap()]);
+  assert_eq!(form.asked(), None);
+  form.set_selecting(Some((transform::AXIS, RefKind::Axis)));
+  assert_eq!(
+    form.asked(),
+    Some((transform::AXIS, RefKind::Axis)),
+    "select mode of a filled field"
+  );
+  form.set_selecting(None);
+  assert_eq!(form.asked(), None);
+}
+
+#[test]
+fn a_dialog_without_an_axis_or_plane_field_asks_for_no_origin_pick() {
+  use super::capture::origin_wanted;
+  let (kit, ..) = one_block();
+  let form = fake(DressUpEditor::fillet(), &kit.document);
+  let (_, kind) = form.asked().expect("edges are asked for");
+  assert!(!origin_wanted(kind).any());
+}
+
 #[test]
 fn a_sketch_selected_in_the_browser_shows_the_properties_of_its_step() {
   use crate::properties::data::{Subject, subject_of};

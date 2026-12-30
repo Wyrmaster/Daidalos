@@ -8,11 +8,13 @@ use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
 
-use super::capture::{Expander, expand_item, filter_for, filter_with, from_selection};
+use super::capture::{Expander, expand_item, filter_for, filter_with, from_selection, origin_value, origin_wanted};
 use super::field::{RefKind, RefValue};
 use super::pickset::PickSet;
 use super::route::{Router, plural};
 use super::session::FormSession;
+use crate::viewport::origin::OriginPick;
+use crate::viewport::origin_pick::OriginHandler;
 use crate::viewport::selection::{ObserverId, PickFilter, SelectionEvent, SelectionItem, SelectionStore};
 use crate::viewport::widget::{ItemReference, Viewport};
 
@@ -62,6 +64,8 @@ pub struct Picker {
   retry: Cell<u8>,
   /// Whether the picker listens (the scene observer of the viewport cannot be taken away).
   live: Cell<bool>,
+  /// The handler this picker gave the viewport for clicks on origin axes and planes.
+  origin_handler: RefCell<Option<OriginHandler>>,
 }
 
 /// The viewport's expansions of a pick, and the closed profiles of a sketch of the form's document.
@@ -97,6 +101,7 @@ impl Picker {
       observer: Cell::new(None),
       retry: Cell::new(0),
       live: Cell::new(false),
+      origin_handler: RefCell::default(),
     })
   }
 
@@ -129,6 +134,14 @@ impl Picker {
       }
     });
     self.viewport.set_additive_clicks(self.form.wants_additive());
+    let origin: Weak<Self> = Rc::downgrade(self);
+    let handler: OriginHandler = Rc::new(move |pick| {
+      if let Some(picker) = origin.upgrade().filter(|picker| picker.live.get()) {
+        picker.origin_picked(pick);
+      }
+    });
+    self.viewport.set_origin_handler(Rc::clone(&handler));
+    *self.origin_handler.borrow_mut() = Some(handler);
     self.selection_changed();
     self.sync_filter();
   }
@@ -139,9 +152,12 @@ impl Picker {
     if let Some(id) = self.observer.take() {
       self.viewport.selection().disconnect(id);
     }
-    self.selecting.set(None);
+    self.set_selecting(None);
     self.release_filters();
     self.viewport.set_additive_clicks(false);
+    if let Some(handler) = self.origin_handler.take() {
+      self.viewport.clear_origin_handler(&handler);
+    }
     self.form.set_picking(false);
   }
 
@@ -152,6 +168,35 @@ impl Picker {
       self.retry.set(pending - 1);
       self.viewport.repeat_click();
     }
+  }
+
+  /// The field whose "Select" toggle is on changed: the form and the viewport follow what is asked for.
+  fn set_selecting(&self, id: Option<&'static str>) {
+    self.selecting.set(id);
+    let field = id.and_then(|id| self.field(id).map(|(spec, _)| (id, spec.kind)));
+    self.form.set_selecting(field);
+    self.publish_ask();
+  }
+
+  /// Tells the viewport whether a field asks for an axis: the origin axes are pickable only then (FR-27). The quads are
+  /// shown by the tool while a field asks for a plane (`FeatureTool::origin_planes`).
+  fn publish_ask(&self) {
+    let wanted = self
+      .form
+      .asked()
+      .map_or_else(Default::default, |(_, kind)| origin_wanted(kind));
+    self.viewport.set_origin_axes(wanted.axes);
+  }
+
+  /// A click on an origin axis or plane in the viewport fills the field that asks for it, like its list choice.
+  fn origin_picked(&self, pick: OriginPick) {
+    let Some((id, kind)) = self.form.asked() else {
+      return;
+    };
+    let (Some(value), Some((spec, _))) = (origin_value(kind, pick), self.field(id)) else {
+      return;
+    };
+    self.fill_one(id, spec, vec![value]);
   }
 
   fn release_filters(&self) {
@@ -198,12 +243,12 @@ impl Picker {
       self.viewport.set_additive_clicks(true);
     }
     // Faces and edges are referenced in the real model: the preview is hidden while this is on.
-    self.selecting.set(Some(id));
+    self.set_selecting(Some(id));
     self.form.set_picking(spec.kind.needs_base_model());
   }
 
   fn disarm(&self, _spec: RefSpec) {
-    self.selecting.set(None);
+    self.set_selecting(None);
     self.form.set_picking(false);
     self.viewport.set_additive_clicks(self.form.wants_additive());
     if self.pushed.replace(false) {
@@ -220,7 +265,7 @@ impl Picker {
       .iter()
       .find(|field| field.id == id)
       .and_then(|field| field.toggle.as_ref().and_then(|toggle| toggle.upgrade()));
-    self.selecting.set(None);
+    self.set_selecting(None);
     if self.pushed.replace(false) {
       self.viewport.pop_pick_filter();
     }
@@ -237,6 +282,7 @@ impl Picker {
 
   /// The pick filter and the hint follow what the form waits for (while no toggle is on).
   pub fn sync_filter(&self) {
+    self.publish_ask();
     if self.selecting.get().is_some() {
       return;
     }
@@ -475,5 +521,9 @@ fn describe(items: &[SelectionItem]) -> String {
 pub fn waiting_hint(form: &FormSession) -> Option<String> {
   let (_, kind) = form.waiting()?;
   filter_for(kind)?;
-  Some(format!("Pick {} in the viewport.", plural(kind)))
+  match kind {
+    RefKind::Axis => Some("Pick an axis in the viewport.".to_string()),
+    RefKind::Plane => Some("Pick a plane in the viewport.".to_string()),
+    _ => Some(format!("Pick {} in the viewport.", plural(kind))),
+  }
 }
