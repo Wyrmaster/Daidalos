@@ -7,7 +7,8 @@ use super::super::error::{StepError, StepResult};
 use super::super::params::Count;
 use super::path::sample;
 use super::profile::path_curves;
-use super::transform::{apply_copies, feature_tool, unique_bodies};
+use super::transform::{apply_copies, feature_tool};
+use crate::document::unique_bodies;
 use crate::document::{AxisRef, Expression, PathRef, PatternKind, PatternStep};
 
 /// A pattern with every number evaluated.

@@ -5,7 +5,7 @@ use daidalos_kernel::BooleanOp as KernelOp;
 use super::super::context::Exec;
 use super::super::error::{StepError, StepResult};
 use super::feature::combine_into;
-use super::transform::unique_bodies;
+use crate::document::unique_bodies;
 use crate::document::{BooleanOp, CombineStep};
 
 fn check(step: &CombineStep) -> StepResult<()> {

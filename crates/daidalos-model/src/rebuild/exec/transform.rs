@@ -1,6 +1,5 @@
 //! Mirror, move (and copy) and scale.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use daidalos_kernel::{BooleanOp, Plane, Rotation, Shape};
@@ -11,13 +10,7 @@ use super::super::context::Exec;
 use super::super::error::{StepError, StepResult};
 use super::super::model::ToolRecord;
 use super::feature::{boolean_of, combine_into};
-use crate::document::{BodyId, MirrorStep, MoveStep, Operation, ScaleCentre, ScaleStep, StepId};
-
-/// The bodies of a step without repeats, in the order of their first mention: a body listed twice is processed once.
-pub fn unique_bodies(bodies: &[BodyId]) -> Vec<BodyId> {
-  let mut seen = BTreeSet::new();
-  bodies.iter().copied().filter(|body| seen.insert(*body)).collect()
-}
+use crate::document::{BodyId, MirrorStep, MoveStep, Operation, ScaleCentre, ScaleStep, StepId, unique_bodies};
 
 /// The tool of an earlier feature step: the solid and what was done with it.
 pub fn feature_tool(cx: &Exec, step: StepId) -> StepResult<(Arc<Shape>, Operation)> {
@@ -206,7 +199,7 @@ fn common_centre(cx: &Exec, bodies: &[BodyId]) -> StepResult<[f64; 3]> {
 fn scale_centre(cx: &Exec, step: &ScaleStep) -> StepResult<[f64; 3]> {
   match &step.centre {
     ScaleCentre::Origin => Ok([0.0; 3]),
-    ScaleCentre::BodyCentre => common_centre(cx, &step.bodies),
+    ScaleCentre::BodyCentre => common_centre(cx, &unique_bodies(&step.bodies)),
     ScaleCentre::Point { point } => cx.eval.point(point).map_err(|error| error.context("scale about")),
     ScaleCentre::Face { face } => {
       let body = face.body.or_else(|| step.bodies.first().copied());
@@ -244,16 +237,4 @@ pub fn scale(cx: &mut Exec, step: &ScaleStep) -> StepResult<()> {
     scale_body(cx, *body, centre, factors)?;
   }
   Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn unique_bodies_keeps_the_first_mention_in_order() {
-    let ids = [BodyId(3), BodyId(1), BodyId(3), BodyId(2), BodyId(1)];
-    assert_eq!(unique_bodies(&ids), vec![BodyId(3), BodyId(1), BodyId(2)]);
-    assert!(unique_bodies(&[]).is_empty());
-  }
 }

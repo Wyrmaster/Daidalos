@@ -35,13 +35,13 @@ fn new_body(document: &mut Document, step: StepId) -> BodyId {
 fn a_body_listed_twice_is_moved_once() {
   let mut plate = plate();
   let start = min_x(&rebuild(&Engine::new(), &plate.document), plate.body);
-  let step = plate
+  plate
     .document
     .add_step(None, move_kind(vec![plate.body, plate.body], false))
     .unwrap();
   let model = rebuild(&Engine::new(), &plate.document);
   built(&model);
-  assert!((min_x(&model, plate.body) - start - 5.0).abs() < 1e-6, "{step:?}");
+  assert!((min_x(&model, plate.body) - start - 5.0).abs() < 1e-6);
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn a_body_listed_twice_is_mirrored_once() {
 #[test]
 fn a_body_listed_twice_is_repeated_once() {
   let mut plate = plate();
-  let step = plate
+  plate
     .document
     .add_step(
       None,
@@ -106,7 +106,7 @@ fn a_body_listed_twice_is_repeated_once() {
     .unwrap();
   let model = rebuild(&Engine::new(), &plate.document);
   built(&model);
-  assert!((volume(&model, plate.body) - 24000.0).abs() < 1e-6, "{step:?}");
+  assert!((volume(&model, plate.body) - 24000.0).abs() < 1e-6);
 }
 
 #[test]
