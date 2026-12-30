@@ -46,6 +46,7 @@ fi
 if [[ "${DAIDALOS_REAL_INPUT:-}" == 1 ]]; then
   flow="$(DAIDALOS_REAL_INPUT_FLATPAK="$app" timeout 900 "$repo/packaging/ci/real-input.sh" - flow 2>&1 || true)"
   printf '%s\n' "$flow" | grep -E '^(FAIL|smoke:)' | tail -n 8
-  if printf '%s\n' "$flow" | grep -q 'smoke: PASSED'; then result flow-real-input PASS; else result flow-real-input FAIL; fi
+  if printf '%s\n' "$flow" | grep -q 'flow: skipped'; then result flow-real-input 'FAIL (the flow part was skipped)'
+  elif printf '%s\n' "$flow" | grep -q 'smoke: PASSED'; then result flow-real-input PASS; else result flow-real-input FAIL; fi
 fi
 exit "$status"

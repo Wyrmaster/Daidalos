@@ -28,13 +28,38 @@ const MOTION_WAIT_MS: u64 = 1500;
 /// The name of the Wayland display that `packaging/ci/real-input.sh` gives its private compositor.
 const PRIVATE_DISPLAY: &str = "daidalos-real-input-";
 
-/// Whether the run asked for real input and is in the private compositor of `real-input.sh`: the service moves the real
-/// pointer, so the display name is checked as well and the owner's own session is never driven.
-pub fn requested() -> bool {
+/// What a run does about real input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+  /// Real input was not asked for: the real-input checks are skipped.
+  Skipped,
+  /// Real input was asked for and the run is in the private compositor and bus of `real-input.sh`.
+  Real,
+  /// Real input was asked for but the guard is not satisfied (not the private display or bus): that is a failure, never a skip.
+  Refused,
+}
+
+/// The decision from what was asked and where the run is.
+pub const fn decide(asked: bool, private_display: bool, private_bus: bool) -> Mode {
+  match (asked, private_display && private_bus) {
+    (false, _) => Mode::Skipped,
+    (true, true) => Mode::Real,
+    (true, false) => Mode::Refused,
+  }
+}
+
+/// The mode of this run: the service moves the real pointer, so the display name is checked as well and the owner's own
+/// session is never driven.
+pub fn mode() -> Mode {
   let asked = std::env::var("DAIDALOS_SMOKE_INPUT").is_ok_and(|value| value == "remote-desktop");
   let private_display = std::env::var("WAYLAND_DISPLAY").is_ok_and(|name| name.starts_with(PRIVATE_DISPLAY));
   let private_bus = std::env::var("DAIDALOS_REAL_INPUT_INNER").is_ok_and(|value| value == "1");
-  asked && private_display && private_bus
+  decide(asked, private_display, private_bus)
+}
+
+/// Whether real input is used in this run.
+pub fn requested() -> bool {
+  mode() == Mode::Real
 }
 
 /// The pointer as the window saw it last: how many motions arrived, and the position in window coordinates.
@@ -345,4 +370,19 @@ pub fn class_mapped(shell: &Shell, class: &str) -> bool {
 /// The first mapped widget with this style class (a timeline chip, for example).
 pub fn with_class(shell: &Shell, class: &str) -> Option<gtk::Widget> {
   find(shell.window.upcast_ref(), &|widget| widget.has_css_class(class))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn real_input_asked_for_but_not_guarded_is_refused_not_skipped() {
+    assert_eq!(decide(false, false, false), Mode::Skipped);
+    assert_eq!(decide(false, true, true), Mode::Skipped);
+    assert_eq!(decide(true, true, true), Mode::Real);
+    assert_eq!(decide(true, false, true), Mode::Refused);
+    assert_eq!(decide(true, true, false), Mode::Refused);
+    assert_eq!(decide(true, false, false), Mode::Refused);
+  }
 }

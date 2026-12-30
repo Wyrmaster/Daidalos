@@ -373,12 +373,23 @@ async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
 }
 
 pub async fn run(shell: &Shell, report: &Report) {
-  if !smoke_input::requested() {
-    report.borrow_mut().check(
-      "flow: skipped (needs DAIDALOS_SMOKE_INPUT=remote-desktop in a private compositor, packaging/ci/real-input.sh)",
-      true,
-    );
-    return;
+  match smoke_input::mode() {
+    smoke_input::Mode::Real => {}
+    smoke_input::Mode::Skipped => {
+      report.borrow_mut().check(
+        "flow: skipped (needs DAIDALOS_SMOKE_INPUT=remote-desktop in a private compositor, packaging/ci/real-input.sh)",
+        true,
+      );
+      return;
+    }
+    smoke_input::Mode::Refused => {
+      report.borrow_mut().check(
+        "flow: real input was asked for but this is not the private compositor and bus of packaging/ci/real-input.sh \
+        (WAYLAND_DISPLAY daidalos-real-input-*, DAIDALOS_REAL_INPUT_INNER=1), so nothing was driven",
+        false,
+      );
+      return;
+    }
   }
   let Some(input) = RealInput::start(shell).await else {
     report

@@ -45,18 +45,35 @@ done
 
 # GSETTINGS_BACKEND=memory: the run must not write the owner's settings; GTK_A11Y=none: no accessibility bus here.
 watchdog="${DAIDALOS_SMOKE_WATCHDOG:-900}"
-if [[ -n "$flatpak_app" ]]; then
-  # The sandbox sees the private compositor (--socket=wayland uses WAYLAND_DISPLAY) and the private session bus, which the
-  # RemoteDesktop session of the private mutter needs; the settings stay in memory.
-  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland flatpak run --socket=wayland --socket=session-bus \
-    --env=GSETTINGS_BACKEND=memory --env=GTK_A11Y=none --env=DAIDALOS_SMOKE_WATCHDOG="$watchdog" \
-    --env=DAIDALOS_SMOKE_INPUT=remote-desktop "$flatpak_app" --smoke-part "$parts"
-elif [[ "$parts" == --* ]]; then
-  # Raw arguments instead of smoke parts (for example `--screenshots <dir>`): the images are rendered from the
-  # application's own widgets in the private compositor, never from a desktop.
-  read -r -a args <<< "$parts"
-  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none "$binary" "${args[@]}"
-else
-  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none \
-    DAIDALOS_SMOKE_WATCHDOG="$watchdog" DAIDALOS_SMOKE_INPUT=remote-desktop "$binary" --smoke-part "$parts"
+log="$(mktemp)"
+trap 'kill "$compositor" 2>/dev/null || true; rm -f "$log"' EXIT
+set +e
+{
+  if [[ -n "$flatpak_app" ]]; then
+    # The sandbox sees the private compositor (--socket=wayland uses WAYLAND_DISPLAY) and the private session bus, which the
+    # RemoteDesktop session of the private mutter needs; the settings stay in memory. The sandbox always names the socket
+    # wayland-0, so the application is started through a link that carries the private display's name (the application
+    # refuses real input on any other display).
+    env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland flatpak run --socket=wayland --socket=session-bus \
+      --env=GSETTINGS_BACKEND=memory --env=GTK_A11Y=none --env=DAIDALOS_SMOKE_WATCHDOG="$watchdog" \
+      --env=DAIDALOS_SMOKE_INPUT=remote-desktop --env=DAIDALOS_REAL_INPUT_INNER=1 --command=sh "$flatpak_app" -c \
+      'ln -s wayland-0 "$XDG_RUNTIME_DIR/$1" && WAYLAND_DISPLAY="$1" exec daidalos --smoke-part "$2"' sh "$display" "$parts"
+  elif [[ "$parts" == --* ]]; then
+    # Raw arguments instead of smoke parts (for example `--screenshots <dir>`): the images are rendered from the
+    # application's own widgets in the private compositor, never from a desktop.
+    read -r -a args <<< "$parts"
+    env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none "$binary" "${args[@]}"
+  else
+    env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none \
+      DAIDALOS_SMOKE_WATCHDOG="$watchdog" DAIDALOS_SMOKE_INPUT=remote-desktop "$binary" --smoke-part "$parts"
+  fi
+} 2>&1 | tee "$log"
+status="${PIPESTATUS[0]}"
+set -e
+# A run that asked for real input must not have skipped it (the application fails on a refused guard itself; this catches
+# an older binary or a changed script).
+if [[ "$parts" != --* ]] && grep -q 'flow: skipped' "$log"; then
+  echo "real-input.sh: the flow part was skipped, so no real input was driven: FAILED" >&2
+  exit 1
 fi
+exit "$status"
