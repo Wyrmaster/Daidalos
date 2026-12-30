@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 107 / 131
+Status: In progress. Progress: 112 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -155,12 +155,12 @@ Progress: 16 / 16
 - [x] [T-127](tasks.md#t-127) The Scale dialog gets the "Uniform" switch and three factors
 - [x] [T-92](tasks.md#t-92) Review, tester pass and acceptance
 
-## Create/Edit bar and Combine in the context menu  (0 / 6)
-- [ ] [T-93](tasks.md#t-93) "Create" becomes "Create/Edit"
-- [ ] [T-94](tasks.md#t-94) Join, Cut and Intersect open the Combine dialog already set and filled from the selection
-- [ ] [T-95](tasks.md#t-95) A bar with every Create/Edit tool at one click, opening the usual dialog
-- [ ] [T-96](tasks.md#t-96) Right click with two or more bodies selected offers Join, Cut and Intersect
-- [ ] [T-97](tasks.md#t-97) A smoke run clicks the bar and the context menu
+## Create/Edit bar and Combine in the context menu  (5 / 6)
+- [x] [T-93](tasks.md#t-93) "Create" becomes "Create/Edit"
+- [x] [T-94](tasks.md#t-94) Join, Cut and Intersect open the Combine dialog already set and filled from the selection
+- [x] [T-95](tasks.md#t-95) A bar with every Create/Edit tool at one click, opening the usual dialog
+- [x] [T-96](tasks.md#t-96) Right click with two or more bodies selected offers Join, Cut and Intersect
+- [x] [T-97](tasks.md#t-97) A smoke run clicks the bar and the context menu
 - [ ] [T-98](tasks.md#t-98) Review, tester pass and acceptance
 
 ## Colour scheme of the work area  (4 / 4)
