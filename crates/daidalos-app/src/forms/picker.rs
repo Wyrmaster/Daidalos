@@ -282,6 +282,10 @@ impl Picker {
 
   /// The pick filter and the hint follow what the form waits for (while no toggle is on).
   pub fn sync_filter(&self) {
+    // A form that was closed still tells its panel about changes (a preview that finishes late): nothing is pushed then.
+    if !self.live.get() {
+      return;
+    }
     self.publish_ask();
     if self.selecting.get().is_some() {
       return;

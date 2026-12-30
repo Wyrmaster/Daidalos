@@ -52,10 +52,26 @@ pub fn buttons(
     .collect()
 }
 
+/// "Shift+Ctrl+X" (GTK's order) as "Ctrl+Shift+X", the order of the manual: Ctrl, Shift, Alt, Super, then the key.
+pub fn normalise_shortcut(label: &str) -> String {
+  let rank = |part: &str| match part {
+    "Ctrl" => 0,
+    "Shift" => 1,
+    "Alt" => 2,
+    "Super" => 3,
+    _ => 4,
+  };
+  let mut parts: Vec<&str> = label.split('+').collect();
+  parts.sort_by_key(|part| rank(part));
+  parts.join("+")
+}
+
 /// What the bar shows: nothing known yet, hidden, or these buttons.
 #[derive(Debug, Default)]
 pub struct EditBarState {
   shown: Option<Option<Vec<EditButton>>>,
+  /// The document (by identity) the buttons were worked out for.
+  document: Option<usize>,
 }
 
 impl EditBarState {
@@ -64,8 +80,14 @@ impl EditBarState {
     self.shown.as_ref() != Some(wanted)
   }
 
-  pub fn set(&mut self, shown: Option<Vec<EditButton>>) {
+  /// Whether the buttons have to be worked out again: `document` is the document of a visible bar (`None`: hidden).
+  pub fn needs_work(&self, document: Option<usize>) -> bool {
+    self.shown.is_none() || self.document != document
+  }
+
+  pub fn set(&mut self, shown: Option<Vec<EditButton>>, document: Option<usize>) {
     self.shown = Some(shown);
+    self.document = document;
   }
 
   /// The buttons on screen, when the bar is shown.
@@ -160,12 +182,30 @@ mod tests {
     let shown = Some(buttons(&registry, &empty(), &keys));
     let mut state = EditBarState::default();
     assert!(state.needs_update(&shown) && state.needs_update(&None));
-    state.set(shown.clone());
+    state.set(shown.clone(), Some(1));
     assert!(!state.needs_update(&shown));
     assert!(state.needs_update(&None));
     assert_eq!(state.buttons().map(<[EditButton]>::len), shown.as_ref().map(Vec::len));
-    state.set(None);
+    state.set(None, None);
     assert!(!state.needs_update(&None) && state.buttons().is_none());
     assert!(state.needs_update(&shown));
+  }
+
+  #[test]
+  fn the_buttons_are_worked_out_again_only_for_another_document() {
+    let mut state = EditBarState::default();
+    assert!(state.needs_work(Some(1)) && state.needs_work(None));
+    state.set(Some(Vec::new()), Some(1));
+    assert!(!state.needs_work(Some(1)));
+    assert!(state.needs_work(Some(2)) && state.needs_work(None));
+    state.set(None, None);
+    assert!(!state.needs_work(None) && state.needs_work(Some(1)));
+  }
+
+  #[test]
+  fn a_shortcut_label_is_in_the_order_of_the_manual() {
+    assert_eq!(normalise_shortcut("Shift+Ctrl+X"), "Ctrl+Shift+X");
+    assert_eq!(normalise_shortcut("Alt+Ctrl+M"), "Ctrl+Alt+M");
+    assert_eq!(normalise_shortcut("F1"), "F1");
   }
 }

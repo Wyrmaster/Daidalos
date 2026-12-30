@@ -120,7 +120,7 @@ impl Tool for FeatureTool {
     let mut items = form.overlay();
     if let PreviewStatus::Failed(message) = form.preview_status() {
       items.push(OverlayItem::Label {
-        at: Anchor::Screen(Vec2::new(16.0, 28.0)),
+        at: Anchor::Screen(Vec2::new(16.0, 64.0)),
         text: message,
         stroke: Stroke::Error,
       });

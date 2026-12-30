@@ -26,16 +26,17 @@ fn check(report: &Report, text: &str, passed: bool) {
   report.borrow_mut().check(&format!("flow: {text}"), passed);
 }
 
-/// The mapped button of the bar with this tooltip.
-fn bar_widget(shell: &Shell, tip: &str) -> Option<gtk::Widget> {
+/// The mapped button of the bar of the tool `id` (found by the widget name the bar gives it).
+fn bar_widget(shell: &Shell, id: &str) -> Option<gtk::Widget> {
+  let name = format!("edit-bar-{id}");
   find(shell.window.upcast_ref(), &|widget| {
-    widget.is::<gtk::Button>() && widget.tooltip_text().is_some_and(|text| text == tip)
+    widget.is::<gtk::Button>() && widget.widget_name() == name
   })
 }
 
 /// A button of the bar, its centre in window coordinates.
 fn bar_centre(shell: &Shell, button: &EditButton) -> Option<(f64, f64)> {
-  bar_widget(shell, &button.tip).and_then(|widget| centre(shell, &widget))
+  bar_widget(shell, button.id).and_then(|widget| centre(shell, &widget))
 }
 
 /// The mapped entry of a menu popover with this text.
@@ -138,6 +139,8 @@ async fn every_button(ctx: Ctx<'_>, buttons: &[EditButton]) {
     } else {
       failed.push(button.id);
     }
+    // The dialog's picker starts a moment after the panel is shown; closing before that leaves its pick filter behind.
+    sleep(400).await;
     close(shell, input).await;
   }
   check(
@@ -204,7 +207,7 @@ fn bar_states(ctx: Ctx<'_>, buttons: &[EditButton]) {
   );
   let on_screen = buttons
     .iter()
-    .all(|button| bar_widget(shell, &button.tip).is_some_and(|widget| widget.is_sensitive() == button.enabled));
+    .all(|button| bar_widget(shell, button.id).is_some_and(|widget| widget.is_sensitive() == button.enabled));
   check(
     report,
     "the bar: every button is on the screen with its tooltip, disabled ones greyed out",
@@ -246,6 +249,37 @@ async fn combine_buttons(ctx: Ctx<'_>, buttons: &[EditButton]) {
   let before = steps(shell);
   click_bar(ctx, buttons, COMBINE_JOIN).await;
   confirm_join(ctx, "the bar, Join", before).await;
+}
+
+/// Waits for Join to start or the "Discard changes?" question to appear, and answers Discard.
+async fn answer_discard_question(shell: &Shell, input: &RealInput) -> bool {
+  let asked = wait_for(|| {
+    shell.tools.active_tool() == Some(COMBINE_JOIN) || crate::smoke_input::button_labelled(shell, "Discard").is_some()
+  })
+  .await;
+  if crate::smoke_flow::press_button(shell, input, "Discard").await {
+    wait_for(|| shell.tools.active_tool() == Some(COMBINE_JOIN)).await;
+  }
+  asked
+}
+
+/// A dialog is open and two bodies are selected: Join replaces it, after the discard question when the dialog had changes
+/// (the selection may have filled a field of the open dialog).
+async fn join_over_open_dialog(ctx: Ctx<'_>, buttons: &[EditButton]) {
+  let (shell, input, report) = ctx;
+  select_both(ctx).await;
+  click_bar(ctx, buttons, "extrude").await;
+  wait_for(|| shell.tools.active_tool() == Some("extrude") && shell.tools.form_panel().is_some()).await;
+  sleep(300).await;
+  click_bar(ctx, buttons, COMBINE_JOIN).await;
+  let asked = answer_discard_question(shell, input).await;
+  let opened = shell.tools.active_tool() == Some(COMBINE_JOIN);
+  check(
+    report,
+    &format!("the bar: Join with another dialog open asks first or replaces it (answered {asked}, Join open {opened})"),
+    asked && opened,
+  );
+  close(shell, input).await;
 }
 
 /// The bar leaves while a sketch is open and comes back (AC-20.4).
@@ -373,6 +407,7 @@ pub(crate) async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   bar_contents(ctx, &buttons);
   every_button(ctx, &buttons).await;
   combine_buttons(ctx, &buttons).await;
+  join_over_open_dialog(ctx, &buttons).await;
   hidden_in_sketch(ctx, &buttons).await;
   viewport_menu(ctx).await;
   viewport_menu_single(ctx).await;

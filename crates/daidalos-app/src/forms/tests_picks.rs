@@ -331,6 +331,21 @@ fn two_bodies_selected_before_the_dialog_fill_the_target_and_the_tools() {
 }
 
 #[test]
+fn three_bodies_selected_before_the_dialog_make_the_first_the_target_and_the_other_two_the_tools() {
+  let (mut kit, step, first, second) = two_blocks();
+  let (_, _, third) = kit.block(XY, (100.0, 0.0), (10.0, 10.0), "10 mm", "Third");
+  let mut probe = Probe::new(fake(CombineEditor::default(), &kit.document), Some((&kit, step, first)));
+  probe.form.set_refs(combine::TARGET, Vec::new());
+  let items = [first, second, third].map(SelectionItem::Body);
+  probe.select(&items, None);
+  assert_eq!(probe.field(combine::TARGET), vec![RefValue::Body(first)]);
+  assert_eq!(
+    probe.field(combine::TOOLS),
+    vec![RefValue::Body(second), RefValue::Body(third)]
+  );
+}
+
+#[test]
 fn a_click_on_the_face_of_a_body_is_a_click_on_the_body_for_a_body_field() {
   let (kit, step, first, _) = two_blocks();
   let mut probe = Probe::new(fake(MirrorEditor, &kit.document), Some((&kit, step, first)));
