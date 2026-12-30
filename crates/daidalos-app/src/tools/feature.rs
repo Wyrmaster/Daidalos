@@ -137,6 +137,7 @@ impl Tool for FeatureTool {
     );
     match created {
       Ok(form) => {
+        form.set_base_model(host.model());
         form.take_profiles(&host.selection());
         host.present_form(Rc::clone(&form));
         self.form = Some(form);

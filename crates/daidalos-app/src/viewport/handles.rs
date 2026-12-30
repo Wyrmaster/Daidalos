@@ -44,7 +44,6 @@ pub enum HandleShape {
   /// The grip is at `origin + direction * value`; `direction` is a unit vector.
   Arrow { origin: Vec3, direction: Vec3 },
   /// A circle about the axis through `center`; the grip is at the angle `value` from a fixed reference direction.
-  #[cfg_attr(not(test), expect(dead_code, reason = "first made by the Rotate handle (T-121)"))]
   Ring { center: Vec3, axis: Vec3 },
 }
 

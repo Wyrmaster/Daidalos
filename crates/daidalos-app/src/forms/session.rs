@@ -15,6 +15,7 @@ use daidalos_model::rebuild::Model;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::HandleContext;
 use super::handles::{self, HandleSpec};
 use super::preview::{PreviewBackend, PreviewController, PreviewStatus};
 use super::route::Target;
@@ -110,6 +111,7 @@ pub struct FormSession {
   /// The reference field whose "Select" toggle is on (set by the picker).
   selecting: Cell<Option<(&'static str, RefKind)>>,
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
+  base_model: RefCell<Option<Arc<Model>>>,
 }
 
 fn note_of(notes: &[(Option<&'static str>, String)], field: Option<&'static str>) -> Option<String> {
@@ -218,6 +220,7 @@ impl FormSession {
       observers: RefCell::default(),
       picking: Cell::new(false),
       selecting: Cell::new(None),
+      base_model: RefCell::default(),
     }))
   }
 
@@ -682,9 +685,22 @@ impl FormSession {
 
   // ----- handles (FR-26) -----
 
+  /// The model that is on screen when the dialog opens: handles of Move, Scale and the like sit on the bodies as they were.
+  pub fn set_base_model(&self, model: Option<Arc<Model>>) {
+    *self.base_model.borrow_mut() = model;
+    self.notify();
+  }
+
   fn handle_specs(&self) -> Vec<HandleSpec> {
     let values = self.values();
-    self.with_preview(|preview| self.editor.handles(&values, &self.base, preview))
+    let base = self.base_model.borrow().clone();
+    self.with_preview(|preview| {
+      let context = HandleContext {
+        preview,
+        base: base.as_deref(),
+      };
+      self.editor.handles(&values, &self.base, &context)
+    })
   }
 
   /// The handles for the viewport, from the field texts now (a handle follows what is typed in the field).

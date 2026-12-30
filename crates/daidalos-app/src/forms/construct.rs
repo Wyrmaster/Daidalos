@@ -15,6 +15,8 @@ use super::candidates;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, plane_origin_normal};
+use super::handles::HandleSpec;
 use super::helpers::{
   axis_in, choice_field, expression_field, expression_of, plane_in, point_expressions, point_in, ref_field,
 };
@@ -201,6 +203,17 @@ impl StepEditor for PlaneEditor {
       },
     };
     Ok(StepKind::ConstructionPlane(ConstructionPlaneStep { definition }))
+  }
+
+  /// An arrow on the base plane's normal drives the offset distance (AC-26.4).
+  fn handles(&self, values: &FormValues, _: &Document, context: &HandleContext) -> Vec<HandleSpec> {
+    let base = match values.refs(BASE).first() {
+      Some(RefValue::Plane(plane)) if values.choice(TYPE) == OFFSET => plane,
+      _ => return Vec::new(),
+    };
+    plane_origin_normal(base, context.latest())
+      .map(|anchor| vec![HandleSpec::arrow(DISTANCE, DISTANCE, anchor, 1.0)])
+      .unwrap_or_default()
   }
 
   /// The plane as it is, drawn from the preview model (the quad is the size of a small plate; the plane goes on forever).

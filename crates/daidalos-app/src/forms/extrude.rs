@@ -9,6 +9,7 @@ use super::candidates;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::HandleContext;
 use super::handles::HandleSpec;
 use super::operation;
 use super::profiles::{find, framed, profiles_of};
@@ -304,11 +305,11 @@ impl StepEditor for ExtrudeEditor {
 
   /// One arrow on the profile normal at the profile's centre drives the distance (AC-26.2). The grip sits at the end of the
   /// extrusion: flipped it is on the other side, symmetric at half of the distance.
-  fn handles(&self, values: &FormValues, document: &Document, preview: Option<(&Model, StepId)>) -> Vec<HandleSpec> {
+  fn handles(&self, values: &FormValues, document: &Document, context: &HandleContext) -> Vec<HandleSpec> {
     if values.choice(EXTENT) != DISTANCE_EXTENT {
       return Vec::new();
     }
-    let Some(info) = first_profile(values, document, preview) else {
+    let Some(info) = first_profile(values, document, context.preview) else {
       return Vec::new();
     };
     let Some(frame) = info.frame else {
@@ -356,7 +357,7 @@ impl StepEditor for ExtrudeEditor {
 }
 
 /// The first selected profile with its frame, from the preview model when the sketch needs one.
-fn first_profile(
+pub(super) fn first_profile(
   values: &FormValues,
   document: &Document,
   preview: Option<(&Model, StepId)>,

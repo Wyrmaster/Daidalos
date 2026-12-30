@@ -166,3 +166,74 @@ fn a_pointer_drag_goes_through_snapping_into_the_field_and_the_committed_step() 
   };
   assert_eq!(distance.as_str(), "17.75 mm");
 }
+
+// ----- Revolve and the offset plane (T-120) -----
+
+mod revolve_and_plane {
+  use daidalos_model::document::{AxisRef, OriginAxis, OriginPlane, PlaneRef};
+
+  use super::*;
+  use crate::forms::construct::{BASE, PlaneEditor};
+  use crate::forms::field::RefValue;
+  use crate::forms::revolve::{self, RevolveEditor};
+
+  fn revolve_form() -> Rc<FormSession> {
+    let form = real_form(RevolveEditor, sketch_document(), FormMode::Create);
+    form.set_refs(
+      revolve::AXIS,
+      vec![RefValue::Axis(AxisRef::Origin { axis: OriginAxis::Y })],
+    );
+    form
+  }
+
+  #[test]
+  fn a_full_turn_has_no_ring_and_an_angle_has_one_about_the_axis() {
+    let form = revolve_form();
+    let host = FormHandles::host(&form);
+    assert!(host.handles().is_empty(), "a full turn is the default");
+    form.set_bool(revolve::FULL, false);
+    let ring = only(&host);
+    let HandleShape::Ring { center, axis } = ring.shape else {
+      panic!("a ring expected");
+    };
+    assert!((axis - Vec3::Y).length() < 1e-5);
+    assert!(
+      center.x.abs() < 1e-4 && center.z.abs() < 1e-4,
+      "on the axis: {center:?}"
+    );
+    assert!(
+      (ring.value - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+      "90 degrees: {}",
+      ring.value
+    );
+  }
+
+  #[test]
+  fn dragging_the_ring_writes_degrees_and_a_formula_locks_it() {
+    let form = revolve_form();
+    form.set_bool(revolve::FULL, false);
+    let host = FormHandles::host(&form);
+    host.set_value(revolve::ANGLE, std::f64::consts::PI);
+    assert_eq!(form.values().text(revolve::ANGLE), "180 deg");
+    form.set_text(revolve::ANGLE, "45 deg + 45 deg");
+    assert!(only(&host).locked.is_some());
+    host.set_value(revolve::ANGLE, 1.0);
+    assert_eq!(form.values().text(revolve::ANGLE), "45 deg + 45 deg");
+  }
+
+  #[test]
+  fn the_offset_plane_arrow_follows_the_base_plane_normal() {
+    let form = real_form(PlaneEditor, sketch_document(), FormMode::Create);
+    let host = FormHandles::host(&form);
+    assert!(host.handles().is_empty(), "no base plane yet");
+    form.set_refs(BASE, vec![RefValue::Plane(PlaneRef::Origin { plane: OriginPlane::Xy })]);
+    let arrow = only(&host);
+    let HandleShape::Arrow { origin, direction } = arrow.shape else {
+      panic!("an arrow expected");
+    };
+    assert!(origin.length() < 1e-5 && (direction - Vec3::Z).length() < 1e-5);
+    assert_eq!(arrow.value, 10.0);
+    host.set_value("distance", -3.5);
+    assert_eq!(form.values().text("distance"), "-3.5 mm");
+  }
+}

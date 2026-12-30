@@ -21,6 +21,7 @@ pub mod editor;
 pub mod expr;
 pub mod extrude;
 pub mod field;
+pub mod handle_geometry;
 pub mod handles;
 pub mod helpers;
 pub mod hole;

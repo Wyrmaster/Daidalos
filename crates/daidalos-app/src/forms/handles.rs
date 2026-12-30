@@ -11,7 +11,7 @@ use glam::Vec3;
 use super::expr::{ExprKind, ExprStatus, check_expression, shown};
 use super::session::FormSession;
 use crate::viewport::handle_core::HandleHost;
-use crate::viewport::handles::{HandleId, HandleModel, HandleShape, HandleUnit};
+use crate::viewport::handles::{HandleId, HandleModel, HandleShape, HandleUnit, snap};
 
 /// Why a handle cannot be dragged.
 pub const LOCKED_BY_FORMULA: &str =
@@ -49,7 +49,6 @@ impl HandleSpec {
   }
 
   /// A ring about `axis` through `center` that drives an angle field.
-  #[cfg_attr(not(test), expect(dead_code, reason = "first used by the Rotate handle (T-121)"))]
   pub fn ring(id: HandleId, field: &'static str, (center, axis): (Vec3, Vec3), factor: f64) -> Self {
     Self {
       id,
@@ -99,7 +98,18 @@ pub fn model_of(spec: &HandleSpec, text: &str, document: &Document) -> Option<Ha
 /// The text a drag writes for a handle value: the field's number in its unit (`12.5 mm`, `45 deg`); `None` when the handle
 /// has no scale or the value is not a number.
 pub fn text_for(spec: &HandleSpec, world: f64) -> Option<String> {
-  (spec.factor != 0.0 && world.is_finite()).then(|| shown(spec.kind, world / spec.factor))
+  (spec.factor != 0.0 && world.is_finite()).then(|| {
+    let base = world / spec.factor;
+    // A factor goes in hundredths; the grid of a length means nothing for it.
+    shown(
+      spec.kind,
+      if spec.kind == ExprKind::Number {
+        snap(base, 0.01)
+      } else {
+        base
+      },
+    )
+  })
 }
 
 /// The handles of a form for the viewport.
