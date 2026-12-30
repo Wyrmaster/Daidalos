@@ -43,6 +43,7 @@ pub use reference::{
 };
 pub use references::{Collector, References, StepNeed, StepPayload};
 pub use step::{DELETED_BODY_DEPENDENCY, DELETED_DEPENDENCY, Step, StepKind, StepState, StepVisitor};
+pub use step_bodies::unique_bodies;
 pub use validate::MAX_ERROR_MESSAGE_CHARS;
 
 use crate::parameters::{Parameter, ParameterTable};

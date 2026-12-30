@@ -17,6 +17,7 @@ mod projection;
 mod rebuild;
 mod rebuild_kinds;
 mod rebuild_support;
+mod repeated_bodies;
 mod scale;
 mod scale_attack;
 mod step_bodies;
