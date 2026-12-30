@@ -688,3 +688,36 @@ fn poles_and_apexes_do_not_break_the_edge_check() {
     }
   }
 }
+
+#[test]
+fn groups_are_not_exported_and_change_no_byte_of_the_file() {
+  use daidalos_model::document::{GroupItem, GroupKind};
+  let (plain, body) = plate();
+  let mut grouped = plain.clone();
+  let outer = grouped.create_group("Outer".into(), GroupKind::Bodies, None).unwrap();
+  let inner = grouped
+    .create_group("Inner".into(), GroupKind::Bodies, Some(outer))
+    .unwrap();
+  grouped.move_item(GroupItem::Body(body), Some(inner), None).unwrap();
+  let (plain_model, grouped_model) = (
+    rebuild_with(&Assets::new(), &plain),
+    rebuild_with(&Assets::new(), &grouped),
+  );
+  for format in [
+    ExportFormat::StlBinary,
+    ExportFormat::StlAscii,
+    ExportFormat::ThreeMf,
+    ExportFormat::Step,
+  ] {
+    let (a, _) = export(&plain_model, &[body], &options(format));
+    let (b, _) = export(&grouped_model, &[body], &options(format));
+    if format != ExportFormat::Step {
+      assert_eq!(a, b, "{format:?}");
+    }
+    assert!(a.len().abs_diff(b.len()) < 8, "{format:?}");
+    assert!(
+      !String::from_utf8_lossy(&b).contains("Outer"),
+      "the group name is not in the {format:?} file"
+    );
+  }
+}

@@ -30,6 +30,7 @@ impl Document {
       }
     }
     self.bodies.retain(|body| !made.contains(&body.id));
+    self.prune_groups();
     Ok(made)
   }
 }

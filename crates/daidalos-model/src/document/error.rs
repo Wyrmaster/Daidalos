@@ -1,6 +1,6 @@
 //! Errors of the document model.
 
-use super::ids::{BodyId, StepId};
+use super::ids::{BodyId, GroupId, StepId};
 use crate::expr::ExprError;
 
 /// Why a document or an edit of it was refused.
@@ -71,6 +71,12 @@ pub enum DocumentError {
     /// A step that uses it.
     user: StepId,
   },
+  /// A group is not in the document.
+  #[error("there is no group {0}")]
+  UnknownGroup(GroupId),
+  /// The groups break a rule (a cycle, the wrong kind, an item in two groups, a member that does not exist).
+  #[error("the groups are not valid: {0}")]
+  BadGroup(String),
   /// A parameter is not in the document.
   #[error("there is no parameter '{0}'")]
   UnknownParameter(String),

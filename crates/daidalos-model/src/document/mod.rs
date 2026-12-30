@@ -10,6 +10,8 @@ mod error;
 mod expression;
 mod feature;
 mod format;
+mod group;
+mod groups;
 mod ids;
 mod imports;
 mod names;
@@ -32,7 +34,9 @@ pub use error::{DocumentError, DocumentResult};
 pub use expression::Expression;
 pub use feature::*;
 pub use format::{FORMAT_VERSION, MAX_JSON_BYTES, from_json, from_json_with, peek_version, to_json};
-pub use ids::{BodyId, StepId};
+pub use group::{Group, GroupEntry, GroupItem, GroupKind};
+pub use groups::MAX_GROUPS;
+pub use ids::{BodyId, GroupId, StepId};
 pub use names::{MAX_ASSET_CHARS, MAX_NAME_CHARS, check_asset_name, check_name, unique_name};
 pub use reference::{
   AxisRef, EdgeRef, FaceRef, GeometryHint, GeometryKind, OriginAxis, OriginPlane, PathRef, PlaneRef, ProfileRef,
@@ -74,6 +78,18 @@ struct RawDocument {
   next_body_id: u64,
   #[serde(default)]
   rollback: Option<StepId>,
+  #[serde(default)]
+  groups: Vec<Group>,
+  #[serde(default = "first_group_id")]
+  next_group_id: u64,
+}
+
+fn first_group_id() -> u64 {
+  1
+}
+
+fn is_first_group_id(id: &u64) -> bool {
+  *id == 1
 }
 
 impl TryFrom<RawDocument> for Document {
@@ -87,6 +103,8 @@ impl TryFrom<RawDocument> for Document {
       next_step_id: raw.next_step_id,
       next_body_id: raw.next_body_id,
       rollback: raw.rollback,
+      groups: raw.groups,
+      next_group_id: raw.next_group_id,
     };
     document.validate()?;
     Ok(document)
@@ -104,6 +122,10 @@ pub struct Document {
   next_step_id: u64,
   next_body_id: u64,
   rollback: Option<StepId>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  groups: Vec<Group>,
+  #[serde(default = "first_group_id", skip_serializing_if = "is_first_group_id")]
+  next_group_id: u64,
 }
 
 impl Default for Document {
@@ -122,6 +144,8 @@ impl Document {
       next_step_id: 1,
       next_body_id: 1,
       rollback: None,
+      groups: Vec::new(),
+      next_group_id: 1,
     }
   }
 

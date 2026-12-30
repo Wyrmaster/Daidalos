@@ -54,7 +54,7 @@ impl Document {
     check_parameters(&self.parameters)?;
     self.check_bodies()?;
     self.check_steps()?;
-    self.check_body_creators()?;
+    self.check_links()?;
     match self.rollback {
       Some(marker) if self.step_index(marker).is_none() => Err(DocumentError::UnknownStep(marker)),
       _ => Ok(()),
@@ -112,6 +112,11 @@ impl Document {
       earlier.insert(step.id, &step.kind);
     }
     Ok(())
+  }
+
+  fn check_links(&self) -> DocumentResult<()> {
+    self.check_body_creators()?;
+    self.check_groups()
   }
 
   fn check_body_creators(&self) -> DocumentResult<()> {

@@ -82,6 +82,7 @@ impl Document {
         let users = self.body_users(id);
         let message = format!("{DELETED_BODY_DEPENDENCY} '{}'", body.name);
         self.bodies.retain(|body| body.id != id);
+        self.prune_groups();
         flag(&mut self.timeline, &users, &message);
         Ok(users)
       }
