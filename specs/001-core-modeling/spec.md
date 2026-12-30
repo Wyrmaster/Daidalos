@@ -214,7 +214,7 @@ Draft (faces), Hole (a face and a point), Combine, Mirror, Pattern, Transform (b
 and sections), the construction tools (planes, axes, points) and the measure tool. Today the owner cannot select an edge
 for Fillet either.
 
-- [ ] <a id="ac-17-1"></a>**AC-17.1** For every tool and dialog that has a pick field, a click in the viewport on a matching item (edge, face, body, vertex, sketch, profile, plane or axis) fills the field, the item is highlighted, and the preview updates
+- [x] <a id="ac-17-1"></a>**AC-17.1** For every tool and dialog that has a pick field, a click in the viewport on a matching item (edge, face, body, vertex, sketch or profile) fills the field, the item is highlighted, and the preview updates. A planar face stands for a plane and a straight edge for an axis; origin planes, origin axes and construction planes are chosen in the dialog's list (owner decision 2026-12-30)
 - [x] <a id="ac-17-2"></a>**AC-17.2** A selection made before the tool is started is taken over by the tool when it fits the field; items that do not fit are ignored with a note, never silently dropped
 - [x] <a id="ac-17-3"></a>**AC-17.3** Ctrl+click adds to a field that takes several items and removes an item that is already in it; a click on empty space does not clear the field
 - [x] <a id="ac-17-4"></a>**AC-17.4** While a field waits for a pick the viewport says what is wanted (for example "Pick edges") and only matching items highlight on hover

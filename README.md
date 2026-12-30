@@ -207,6 +207,16 @@ cargo test --workspace
 `check-complexity.sh` needs `rust-code-analysis-cli` (`cargo install rust-code-analysis-cli`) and fails when a function
 has a cyclomatic complexity above 11. Clippy enforces a cognitive complexity of at most 10.
 
+The real-input smoke parts and the manual images run in a private headless compositor, never on your desktop:
+
+```
+packaging/ci/real-input.sh target/debug/daidalos flow
+packaging/ci/real-input.sh target/debug/daidalos "--screenshots /path/to/dir"
+```
+
+The first drives the application with real pointer and key events (one or more smoke parts, comma separated); the second
+renders the images of the manual (`docs/manual/images`) from the application's own widgets.
+
 ---
 
 ## Documentation

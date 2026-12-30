@@ -1,6 +1,6 @@
-//! The sketch picks of the flow part (T-79, T-83, AC-16.1, AC-17.5): a click on one profile picks only that profile and a
-//! click on the sketch's curve takes all of them, a Sweep along a path and a Loft between two sketches, all picked with real
-//! pointer clicks.
+//! The sketch picks of the flow part (T-79, T-83, AC-16.1, AC-17.5): a click on one profile picks only that profile
+//! and a click on the sketch's curve takes all of them, a Sweep along a path and a Loft between two sketches, all
+//! picked with real pointer clicks.
 
 use glam::Vec3;
 

@@ -171,7 +171,7 @@ Today you cannot pick the sketch for Extrude. After this, you click a finished s
 
 **Every tool takes what you pick** ([FR-17](spec.md#fr-17-every-tool-takes-what-the-owner-picks))
 You found that it is not only Extrude: you cannot select an edge for Fillet either. After this, every tool with a pick field takes a click in the viewport: Fillet and Chamfer (edges), Shell and Draft (faces), Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, the construction tools and Measure.
-- [ ] [AC-17.1](spec.md#ac-17-1) A click on a matching item fills the field, highlights it and updates the preview
+- [x] [AC-17.1](spec.md#ac-17-1) A click on a matching item fills the field, highlights it and updates the preview; a planar face stands for a plane and a straight edge for an axis, and origin planes and axes are chosen from the list
 - [x] [AC-17.2](spec.md#ac-17-2) A selection made before the tool starts is taken over; items that do not fit are named, not dropped silently
 - [x] [AC-17.3](spec.md#ac-17-3) Ctrl+click adds or removes; clicking empty space does not clear the field
 - [x] [AC-17.4](spec.md#ac-17-4) The viewport says what to pick and highlights only matching items

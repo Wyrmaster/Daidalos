@@ -54,8 +54,8 @@ if [[ -n "$flatpak_app" ]]; then
 elif [[ "$parts" == --* ]]; then
   # Raw arguments instead of smoke parts (for example `--screenshots <dir>`): the images are rendered from the
   # application's own widgets in the private compositor, never from a desktop.
-  # shellcheck disable=SC2086
-  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none "$binary" $parts
+  read -r -a args <<< "$parts"
+  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none "$binary" "${args[@]}"
 else
   env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none \
     DAIDALOS_SMOKE_WATCHDOG="$watchdog" DAIDALOS_SMOKE_INPUT=remote-desktop "$binary" --smoke-part "$parts"

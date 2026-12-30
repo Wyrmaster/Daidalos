@@ -427,4 +427,12 @@ pub(crate) async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   transform_dialog(ctx, ("scale", (&ALT_CTRL, KEY_C))).await;
   measure_faces(ctx).await;
   plane_dialog(ctx).await;
+  let left = solids(shell);
+  report.borrow_mut().check(
+    &format!(
+      "flow: after every tool was undone the model holds the plate and the block again ({})",
+      describe(&left)
+    ),
+    left.len() == 2 && has_volume(&left, 4000.0) && has_volume(&left, 1000.0),
+  );
 }

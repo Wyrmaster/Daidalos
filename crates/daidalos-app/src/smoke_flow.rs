@@ -369,6 +369,7 @@ async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
   crate::smoke_flow_tools::run(shell, input, report).await;
   crate::smoke_flow_settings::run(shell, input, report).await;
   crate::smoke_flow_modify::run(shell, input, report).await;
+  crate::smoke_flow_attack::run(shell, input, report).await;
 }
 
 pub async fn run(shell: &Shell, report: &Report) {

@@ -104,7 +104,7 @@ sketch with the Finish Sketch button at the bottom right, with `Enter` when noth
 (the first `Esc` only asks: "Press Esc again or Enter to finish the sketch."). Finishing always does something: the
 normal 3D view comes back with the palette gone, and the sketch is a step in the timeline and a row in the Browser. A
 sketch with nothing drawn leaves no step. Every finished piece is stored at once as its own undo step ("Sketch: Line",
-"Constrain: Fix", and so on), so leaving never loses anything. A finished sketch can be picked in the 3D view: its
+"Constrain: Fix", and so on), so leaving never loses anything. With a line half drawn, `Esc` first steps back the pending point and the next `Esc` leaves the drawing tool; then two `Esc` end the sketch. A finished sketch can be picked in the 3D view: its
 corners, curves and shaded regions highlight under the pointer and can be selected and measured (see
 [Picking](#how-the-tools-work) and [Measure](#measure)).
 

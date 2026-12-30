@@ -424,4 +424,46 @@ mod tests {
     let hits = sketch_hits(&model, &[step], (&project, &camera.ray(inside)), inside);
     assert!(hits.profile.is_some(), "the disk is a profile");
   }
+
+  /// Tester (T-84 attack): the hover of a dense finished sketch (1600 circles) must not freeze the pointer (debug
+  /// build: ~25 ms; release is far less).
+  #[test]
+  fn hover_on_a_dense_sketch_stays_fast() {
+    use crate::viewport::demo::rebuild;
+    use daidalos_model::document::{Document, OriginPlane, PlaneRef, SketchStep, StepKind};
+    use daidalos_model::rebuild::Engine;
+    use daidalos_sketch::Sketch;
+    use std::time::Instant;
+    let mut sketch = Sketch::new();
+    for i in 0..40 {
+      for j in 0..40 {
+        let centre = sketch.add_point(f64::from(i) * 5.0, f64::from(j) * 5.0).unwrap();
+        sketch.add_circle(centre, 1.5).unwrap();
+      }
+    }
+    let mut builder = Document::builder();
+    let step = StepKind::Sketch(SketchStep {
+      plane: PlaneRef::Origin { plane: OriginPlane::Xy },
+      sketch: sketch.to_data(),
+      bindings: Vec::new(),
+      projected_edges: Vec::new(),
+    });
+    let id = builder.step(Some("dense".into()), step).unwrap();
+    let engine = Engine::new();
+    let model = rebuild(&engine, &builder.snapshot().unwrap());
+    let (_, output) = model.sketch_outputs().next().unwrap();
+    let frame = SketchFrame::from_plane(&output.plane);
+    let mut camera = Camera::default();
+    camera.set_size(400.0, 300.0);
+    camera.set_orientation(frame.view_orientation());
+    let project = camera.projector(None);
+    let at = Vec2::new(200.0, 150.0);
+    let started = Instant::now();
+    for _ in 0..20 {
+      let _ = sketch_hits(&model, &[id], (&project, &camera.ray(at)), at);
+    }
+    let each = started.elapsed() / 20;
+    eprintln!("dense hover: {each:?} per pointer move");
+    assert!(each.as_millis() < 250, "{each:?}");
+  }
 }
