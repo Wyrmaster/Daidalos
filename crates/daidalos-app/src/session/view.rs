@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use daidalos_model::document::{BodyId, StepId};
+use daidalos_model::document::{BodyId, GroupId, StepId};
 
 /// The four groups of the browser, in the order they are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,20 +34,21 @@ impl Group {
   }
 }
 
-/// The identity of a row (and of what it stands for). A group header, a body, a step (sketch, plane, axis) or a
-/// parameter (by name: names are unique).
+/// The identity of a row (and of what it stands for). A section header, a group of the owner (FR-24), a body, a step
+/// (sketch, plane, axis) or a parameter (by name: names are unique).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RowKey {
   Group(Group),
+  UserGroup(GroupId),
   Body(BodyId),
   Step(StepId),
   Parameter(String),
 }
 
 impl RowKey {
-  /// Whether the row has an eye (bodies, sketches and construction geometry; a parameter has no shape to show).
+  /// Whether the row has an eye (bodies, sketches, construction geometry and groups; a parameter has no shape to show).
   pub fn has_eye(&self) -> bool {
-    matches!(self, Self::Body(_) | Self::Step(_))
+    matches!(self, Self::Body(_) | Self::Step(_) | Self::UserGroup(_))
   }
 
   /// Whether the view state keeps the visibility of the row: sketches and construction steps (a body's flag is in the

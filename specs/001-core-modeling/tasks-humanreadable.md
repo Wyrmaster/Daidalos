@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 103 / 131
+Status: In progress. Progress: 107 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -176,14 +176,14 @@ Progress: 16 / 16
 - [ ] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
 - [ ] [T-107](tasks.md#t-107) Review, tester pass and acceptance
 
-## Named groups in the browser  (3 / 8)
+## Named groups in the browser  (7 / 8)
 - [x] [T-108](tasks.md#t-108) Groups exist in the document and are saved
 - [x] [T-109](tasks.md#t-109) New bodies land in the right group
-- [ ] [T-110](tasks.md#t-110) Groups show as a tree you can rename, fold, hide and select
-- [ ] [T-111](tasks.md#t-111) Make groups by button, menu or drag and drop
-- [ ] [T-112](tasks.md#t-112) Operations on a group apply to every body in it
+- [x] [T-110](tasks.md#t-110) Groups show as a tree you can rename, fold, hide and select
+- [x] [T-111](tasks.md#t-111) Make groups by button, menu or drag and drop
+- [x] [T-112](tasks.md#t-112) Operations on a group apply to every body in it
 - [x] [T-113](tasks.md#t-113) Groups change nothing in export or measuring
-- [ ] [T-114](tasks.md#t-114) A smoke run covers groups end to end
+- [x] [T-114](tasks.md#t-114) A smoke run covers groups end to end
 - [ ] [T-115](tasks.md#t-115) Review, tester pass and acceptance
 
 ## Manual, code map and release check  (0 / 2)

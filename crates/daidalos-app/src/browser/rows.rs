@@ -3,9 +3,12 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use daidalos_model::document::{Body, BodyKind, Document, Step, StepId, StepState};
+use daidalos_model::document::{
+  Body, BodyId, BodyKind, Document, GroupEntry, GroupId, GroupItem, GroupKind, Step, StepId, StepState,
+};
 use daidalos_model::rebuild::{Model, StepReport, StepStatus};
 
+use super::tree::{self, Listed};
 use crate::measure::format::format_value;
 use crate::session::edit::{is_construction, is_sketch};
 use crate::session::{Group, RowKey, Snapshot};
@@ -52,12 +55,12 @@ pub struct Row {
   /// Secondary text: the count of a group, `expression = value` of a parameter.
   pub detail: Option<String>,
   pub icon: &'static str,
-  /// Indentation level: 0 for a group header, 1 for its items.
+  /// Indentation level: 0 for a section header, 1 for its items, one more per level of the groups of the owner.
   pub depth: u8,
   /// `Some(visible)` for rows with an eye.
   pub eye: Option<bool>,
   pub badge: Option<Badge>,
-  /// `Some(expanded)` for group headers.
+  /// `Some(expanded)` for section headers and groups of the owner.
   pub expanded: Option<bool>,
 }
 
@@ -83,6 +86,8 @@ fn badge_of_state(state: &StepState) -> Option<Badge> {
 /// row.
 struct Lookup<'a> {
   steps: HashMap<StepId, &'a Step>,
+  bodies: HashMap<BodyId, &'a Body>,
+  groups: HashMap<GroupId, &'a daidalos_model::document::Group>,
   reports: HashMap<StepId, &'a StepReport>,
   model: Option<&'a Model>,
 }
@@ -91,6 +96,8 @@ impl<'a> Lookup<'a> {
   fn new(document: &'a Document, model: Option<&'a Model>) -> Self {
     Self {
       steps: document.timeline().iter().map(|step| (step.id, &**step)).collect(),
+      bodies: document.bodies().iter().map(|body| (body.id, body)).collect(),
+      groups: document.groups().iter().map(|group| (group.id, group)).collect(),
       reports: model
         .map(|model| model.reports().iter().map(|report| (report.id, report)).collect())
         .unwrap_or_default(),
@@ -147,51 +154,90 @@ fn header(group: Group, count: usize, collapsed: &BTreeSet<Group>) -> Row {
   }
 }
 
-fn body_rows(snapshot: &Snapshot, lookup: &Lookup) -> Vec<Row> {
-  snapshot
-    .document
-    .bodies()
+/// What is collapsed: sections and groups of the owner.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Collapsed {
+  pub sections: BTreeSet<Group>,
+  pub groups: BTreeSet<GroupId>,
+}
+
+fn body_row(lookup: &Lookup, body: &Body, depth: u8) -> Row {
+  let key = RowKey::Body(body.id);
+  Row {
+    eye: Some(body.visible),
+    key,
+    title: body.name.clone(),
+    detail: None,
+    icon: Group::Bodies.icon(),
+    depth,
+    badge: lookup.body_badge(body),
+    expanded: None,
+  }
+}
+
+fn step_row(snapshot: &Snapshot, lookup: &Lookup, step: &Step, group: Group, depth: u8) -> Row {
+  let key = RowKey::Step(step.id);
+  Row {
+    eye: Some(snapshot.is_visible(&key)),
+    key,
+    title: step.name.clone(),
+    detail: None,
+    icon: group.icon(),
+    depth,
+    badge: lookup.step_badge(step.id),
+    expanded: None,
+  }
+}
+
+fn group_row(lookup: &Lookup, listed: &Listed, id: GroupId, collapsed: &Collapsed) -> Option<Row> {
+  let group = lookup.groups.get(&id)?;
+  let totals = listed.totals.unwrap_or_default();
+  Some(Row {
+    key: RowKey::UserGroup(id),
+    title: group.name.clone(),
+    detail: Some(totals.items.to_string()),
+    icon: "folder-symbolic",
+    depth: listed.depth,
+    eye: Some(totals.shown),
+    badge: None,
+    expanded: Some(!collapsed.groups.contains(&id)),
+  })
+}
+
+fn item_visible(snapshot: &Snapshot, lookup: &Lookup, item: GroupItem) -> bool {
+  match item {
+    GroupItem::Body(id) => lookup.bodies.get(&id).is_none_or(|body| body.visible),
+    GroupItem::Sketch(id) => snapshot.view.is_visible(&RowKey::Step(id)),
+  }
+}
+
+/// The rows of the Bodies or Sketches section: the tree of groups and items (FR-24) with the number of items in it.
+fn tree_rows(snapshot: &Snapshot, lookup: &Lookup, kind: GroupKind, collapsed: &Collapsed) -> Vec<Row> {
+  let shown = |item| item_visible(snapshot, lookup, item);
+  let listed = tree::list(&snapshot.document, kind, &collapsed.groups, &shown);
+  let section = match kind {
+    GroupKind::Bodies => Group::Bodies,
+    GroupKind::Sketches => Group::Sketches,
+  };
+  listed
     .iter()
-    .map(|body| {
-      let key = RowKey::Body(body.id);
-      Row {
-        eye: Some(snapshot.is_visible(&key)),
-        key,
-        title: body.name.clone(),
-        detail: None,
-        icon: Group::Bodies.icon(),
-        depth: 1,
-        badge: lookup.body_badge(body),
-        expanded: None,
+    .filter_map(|row| match row.entry {
+      GroupEntry::Group(id) => group_row(lookup, row, id, collapsed),
+      GroupEntry::Item(GroupItem::Body(id)) => Some(body_row(lookup, lookup.bodies.get(&id)?, row.depth)),
+      GroupEntry::Item(GroupItem::Sketch(id)) => {
+        Some(step_row(snapshot, lookup, lookup.steps.get(&id)?, section, row.depth))
       }
     })
     .collect()
 }
 
-fn step_rows(
-  snapshot: &Snapshot,
-  lookup: &Lookup,
-  group: Group,
-  wanted: fn(&daidalos_model::document::StepKind) -> bool,
-) -> Vec<Row> {
+fn construction_rows(snapshot: &Snapshot, lookup: &Lookup) -> Vec<Row> {
   snapshot
     .document
     .timeline()
     .iter()
-    .filter(|step| wanted(&step.kind))
-    .map(|step| {
-      let key = RowKey::Step(step.id);
-      Row {
-        eye: Some(snapshot.is_visible(&key)),
-        key,
-        title: step.name.clone(),
-        detail: None,
-        icon: group.icon(),
-        depth: 1,
-        badge: lookup.step_badge(step.id),
-        expanded: None,
-      }
-    })
+    .filter(|step| is_construction(&step.kind))
+    .map(|step| step_row(snapshot, lookup, step, Group::Construction, 1))
     .collect()
 }
 
@@ -235,26 +281,45 @@ fn parameter_rows(snapshot: &Snapshot) -> Vec<Row> {
     .collect()
 }
 
-/// The rows, group by group (a group without items is left out; a collapsed one keeps only its header). Empty when the
-/// document has nothing to list.
-pub fn build_rows(snapshot: &Snapshot, collapsed: &BTreeSet<Group>) -> Vec<Row> {
+/// The number of every section's items: the sum over the whole tree, so collapsing a group does not change it.
+fn item_count(snapshot: &Snapshot, kind: GroupKind) -> usize {
+  match kind {
+    GroupKind::Bodies => snapshot.document.bodies().len(),
+    GroupKind::Sketches => snapshot
+      .document
+      .timeline()
+      .iter()
+      .filter(|step| is_sketch(&step.kind))
+      .count(),
+  }
+}
+
+/// The rows, section by section (a section without items or groups is left out; a collapsed one keeps only its
+/// header). Empty when the document has nothing to list.
+pub fn build_rows(snapshot: &Snapshot, collapsed: &Collapsed) -> Vec<Row> {
   let lookup = Lookup::new(&snapshot.document, snapshot.model.as_deref());
+  let bodies = tree_rows(snapshot, &lookup, GroupKind::Bodies, collapsed);
+  let sketches = tree_rows(snapshot, &lookup, GroupKind::Sketches, collapsed);
+  let counts = [
+    item_count(snapshot, GroupKind::Bodies),
+    item_count(snapshot, GroupKind::Sketches),
+  ];
   let groups = [
-    (Group::Bodies, body_rows(snapshot, &lookup)),
-    (
-      Group::Sketches,
-      step_rows(snapshot, &lookup, Group::Sketches, is_sketch),
-    ),
-    (
-      Group::Construction,
-      step_rows(snapshot, &lookup, Group::Construction, is_construction),
-    ),
+    (Group::Bodies, bodies, counts[0]),
+    (Group::Sketches, sketches, counts[1]),
+  ];
+  let others = [
+    (Group::Construction, construction_rows(snapshot, &lookup)),
     (Group::Parameters, parameter_rows(snapshot)),
   ];
   let mut rows = Vec::new();
-  for (group, items) in groups.into_iter().filter(|(_, items)| !items.is_empty()) {
-    rows.push(header(group, items.len(), collapsed));
-    if !collapsed.contains(&group) {
+  let sections = groups.into_iter().chain(others.into_iter().map(|(group, items)| {
+    let count = items.len();
+    (group, items, count)
+  }));
+  for (group, items, count) in sections.filter(|(_, items, _)| !items.is_empty()) {
+    rows.push(header(group, count, &collapsed.sections));
+    if !collapsed.sections.contains(&group) {
       rows.extend(items);
     }
   }
@@ -286,7 +351,7 @@ mod tests {
 
   #[test]
   fn the_block_is_listed_in_four_groups_in_document_order() {
-    let rows = build_rows(&snapshot_of("block"), &BTreeSet::new());
+    let rows = build_rows(&snapshot_of("block"), &Collapsed::default());
     assert_eq!(
       titles(&rows),
       [
@@ -307,7 +372,7 @@ mod tests {
 
   #[test]
   fn parameters_show_expression_and_value() {
-    let rows = build_rows(&snapshot_of("block"), &BTreeSet::new());
+    let rows = build_rows(&snapshot_of("block"), &Collapsed::default());
     let height = rows.iter().find(|row| row.title == "height").unwrap();
     assert_eq!(
       height.detail.as_deref(),
@@ -333,7 +398,7 @@ mod tests {
       model: None,
       view: ViewState::default(),
     };
-    let rows = build_rows(&snapshot, &BTreeSet::new());
+    let rows = build_rows(&snapshot, &Collapsed::default());
     let detail = |title: &str| {
       rows
         .iter()
@@ -347,7 +412,7 @@ mod tests {
 
   #[test]
   fn the_bracket_has_two_bodies_and_two_sketches() {
-    let rows = build_rows(&snapshot_of("bracket"), &BTreeSet::new());
+    let rows = build_rows(&snapshot_of("bracket"), &Collapsed::default());
     let count = |group: Group| {
       rows
         .iter()
@@ -362,7 +427,10 @@ mod tests {
 
   #[test]
   fn a_collapsed_group_keeps_only_its_header() {
-    let collapsed = BTreeSet::from([Group::Bodies, Group::Parameters]);
+    let collapsed = Collapsed {
+      sections: BTreeSet::from([Group::Bodies, Group::Parameters]),
+      groups: BTreeSet::new(),
+    };
     let rows = build_rows(&snapshot_of("block"), &collapsed);
     assert_eq!(titles(&rows), ["Bodies", "Sketches", "Block sketch", "Parameters"]);
     assert_eq!(rows[0].expanded, Some(false));
@@ -376,7 +444,7 @@ mod tests {
     snapshot.document = Arc::new(document);
     let sketch = snapshot.document.timeline()[0].id;
     snapshot.view.set_visible(RowKey::Step(sketch), false);
-    let rows = build_rows(&snapshot, &BTreeSet::new());
+    let rows = build_rows(&snapshot, &Collapsed::default());
     assert_eq!(rows[1].eye, Some(false), "a body by the flag of the document");
     assert_eq!(rows[3].eye, Some(false), "a sketch by the view state");
   }
@@ -388,7 +456,7 @@ mod tests {
       model: None,
       view: ViewState::default(),
     };
-    assert!(build_rows(&snapshot, &BTreeSet::new()).is_empty());
+    assert!(build_rows(&snapshot, &Collapsed::default()).is_empty());
   }
 
   #[test]
@@ -405,7 +473,7 @@ mod tests {
       model: None,
       view: ViewState::default(),
     };
-    let rows = build_rows(&snapshot, &BTreeSet::new());
+    let rows = build_rows(&snapshot, &Collapsed::default());
     let body = rows.iter().find(|row| row.title == "Block").unwrap();
     let badge = body.badge.as_ref().unwrap();
     assert_eq!((badge.kind, badge.message.as_str()), (BadgeKind::Error, "no profile"));
@@ -435,8 +503,99 @@ mod tests {
       model: Some(model),
       view: ViewState::default(),
     };
-    let rows = build_rows(&snapshot, &BTreeSet::new());
+    let rows = build_rows(&snapshot, &Collapsed::default());
     let body = rows.iter().find(|row| row.title == "Block").unwrap();
     assert_eq!(body.badge.as_ref().map(|badge| badge.kind), Some(BadgeKind::Suppressed));
+  }
+
+  fn snapshot_with(document: Document) -> Snapshot {
+    Snapshot {
+      document: Arc::new(document),
+      model: None,
+      view: ViewState::default(),
+    }
+  }
+
+  fn two_groups() -> (
+    Document,
+    daidalos_model::document::GroupId,
+    daidalos_model::document::GroupId,
+  ) {
+    let mut document = Document::clone(&snapshot_of("bracket").document);
+    let outer = document.create_group("Frame".into(), GroupKind::Bodies, None).unwrap();
+    let inner = document
+      .create_group("Arm".into(), GroupKind::Bodies, Some(outer))
+      .unwrap();
+    let ids: Vec<BodyId> = document.bodies().iter().map(|body| body.id).collect();
+    document.move_item(GroupItem::Body(ids[0]), Some(outer), None).unwrap();
+    document.move_item(GroupItem::Body(ids[1]), Some(inner), None).unwrap();
+    (document, outer, inner)
+  }
+
+  #[test]
+  fn groups_are_rows_with_their_depth_count_and_eye_inside_the_bodies_section() {
+    let (document, outer, inner) = two_groups();
+    let rows = build_rows(&snapshot_with(document), &Collapsed::default());
+    let shape: Vec<(&str, u8)> = rows.iter().take(4).map(|row| (row.title.as_str(), row.depth)).collect();
+    assert_eq!(rows[0].key, RowKey::Group(Group::Bodies));
+    assert_eq!(
+      rows[0].detail.as_deref(),
+      Some("2"),
+      "the section counts bodies, not groups"
+    );
+    assert_eq!(shape[1], ("Frame", 1));
+    assert_eq!(shape[2], ("Arm", 2));
+    assert_eq!(shape[3].1, 3, "the body inside the inner group");
+    assert_eq!(rows[1].key, RowKey::UserGroup(outer));
+    assert_eq!(rows[1].detail.as_deref(), Some("2"), "nested items count");
+    assert_eq!(rows[2].key, RowKey::UserGroup(inner));
+    assert_eq!(rows[1].expanded, Some(true));
+    assert_eq!(rows[1].eye, Some(true));
+  }
+
+  #[test]
+  fn a_collapsed_group_keeps_only_its_row_and_a_hidden_content_closes_its_eye() {
+    let (mut document, outer, _) = two_groups();
+    let collapsed = Collapsed {
+      sections: BTreeSet::new(),
+      groups: BTreeSet::from([outer]),
+    };
+    let rows = build_rows(&snapshot_with(document.clone()), &collapsed);
+    assert_eq!(rows[1].expanded, Some(false));
+    assert!(
+      rows
+        .iter()
+        .all(|row| row.depth <= 1 || !matches!(row.key, RowKey::Body(_)))
+    );
+    assert_eq!(rows[0].detail.as_deref(), Some("2"));
+    for id in document.bodies().iter().map(|body| body.id).collect::<Vec<_>>() {
+      document.set_body_visible(id, false).unwrap();
+    }
+    let rows = build_rows(&snapshot_with(document), &collapsed);
+    assert_eq!(rows[1].eye, Some(false));
+  }
+
+  #[test]
+  fn an_empty_group_still_gets_its_section_and_a_group_of_sketches_sits_in_the_sketches() {
+    let mut document = Document::new();
+    document.create_group("Later".into(), GroupKind::Bodies, None).unwrap();
+    let rows = build_rows(&snapshot_with(document), &Collapsed::default());
+    assert_eq!(titles(&rows), ["Bodies", "Later"]);
+    assert_eq!(rows[0].detail.as_deref(), Some("0"));
+    assert_eq!(rows[1].detail.as_deref(), Some("0"));
+    let mut document = Document::clone(&snapshot_of("block").document);
+    let sketch = document.timeline()[0].id;
+    let group = document
+      .create_group("Drawings".into(), GroupKind::Sketches, None)
+      .unwrap();
+    document
+      .move_item(GroupItem::Sketch(sketch), Some(group), None)
+      .unwrap();
+    let rows = build_rows(&snapshot_with(document), &Collapsed::default());
+    assert_eq!(
+      titles(&rows)[..5],
+      ["Bodies", "Block", "Sketches", "Drawings", "Block sketch"]
+    );
+    assert_eq!(rows[4].depth, 2);
   }
 }

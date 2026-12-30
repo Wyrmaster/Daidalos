@@ -28,6 +28,7 @@ mod smoke_files;
 mod smoke_flow;
 mod smoke_flow_attack;
 mod smoke_flow_edit;
+mod smoke_flow_groups;
 mod smoke_flow_measure;
 mod smoke_flow_modify;
 mod smoke_flow_origin;
