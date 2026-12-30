@@ -13,7 +13,7 @@ use super::field::{RefKind, RefValue};
 use super::pickset::PickSet;
 use super::route::{Router, plural};
 use super::session::FormSession;
-use crate::viewport::origin::OriginPick;
+use crate::viewport::origin::{OriginPick, OriginWanted};
 use crate::viewport::origin_pick::OriginHandler;
 use crate::viewport::selection::{ObserverId, PickFilter, SelectionEvent, SelectionItem, SelectionStore};
 use crate::viewport::widget::{ItemReference, Viewport};
@@ -38,6 +38,34 @@ pub const NOT_BEFORE_THE_STEP: &str = "That comes after this feature in the time
 
 /// How many scene updates a click that came while the preview showed waits for the real model.
 const RETRIES: u8 = 4;
+
+/// What `sync_filter` does to the viewport's filter stack.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct FilterPlan {
+  /// The filter this picker pushed before is popped.
+  pub pop: bool,
+  /// The filter to push.
+  pub push: Option<PickFilter>,
+}
+
+/// Which filter changes a picker makes when the form asks for `wanted` (pure). A picker that was stopped (`live` is false:
+/// its form was closed, and a preview that finishes late still tells the panel) changes nothing, so it can never push a
+/// filter that nobody pops again.
+pub fn plan_filter(live: bool, pushed: Option<PickFilter>, wanted: Option<PickFilter>) -> FilterPlan {
+  if !live || wanted == pushed {
+    return FilterPlan::default();
+  }
+  FilterPlan {
+    pop: pushed.is_some(),
+    push: wanted,
+  }
+}
+
+/// What the viewport is told about the origin axes and planes (FR-27): only a live picker asks for them, a stopped one
+/// asks for nothing (which is also how `stop` switches them off again).
+pub fn origin_ask(live: bool, asked: Option<RefKind>) -> OriginWanted {
+  asked.filter(|_| live).map_or_else(Default::default, origin_wanted)
+}
 
 /// A reference field the picker fills.
 struct PickField {
@@ -181,10 +209,7 @@ impl Picker {
   /// Tells the viewport whether a field asks for an axis: the origin axes are pickable only then (FR-27). The quads are
   /// shown by the tool while a field asks for a plane (`FeatureTool::origin_planes`).
   fn publish_ask(&self) {
-    let wanted = self
-      .form
-      .asked()
-      .map_or_else(Default::default, |(_, kind)| origin_wanted(kind));
+    let wanted = origin_ask(self.live.get(), self.form.asked().map(|(_, kind)| kind));
     self.viewport.set_origin_axes(wanted.axes);
   }
 
@@ -282,6 +307,10 @@ impl Picker {
 
   /// The pick filter and the hint follow what the form waits for (while no toggle is on).
   pub fn sync_filter(&self) {
+    // A form that was closed still tells its panel about changes (a preview that finishes late): nothing is pushed then.
+    if !self.live.get() {
+      return;
+    }
     self.publish_ask();
     if self.selecting.get().is_some() {
       return;
@@ -295,13 +324,12 @@ impl Picker {
     let wanted = waiting
       .or_else(|| self.form.collecting())
       .and_then(|(id, kind)| filter_with(kind, self.form.pick_rules(id)));
-    if wanted == self.waiting_filter.get() {
-      return;
-    }
-    if self.waiting_filter.take().is_some() {
+    let plan = plan_filter(self.live.get(), self.waiting_filter.get(), wanted);
+    if plan.pop {
+      self.waiting_filter.set(None);
       self.viewport.pop_pick_filter();
     }
-    if let Some(filter) = wanted {
+    if let Some(filter) = plan.push {
       self.viewport.push_pick_filter(filter);
       self.waiting_filter.set(Some(filter));
     }
@@ -525,5 +553,84 @@ pub fn waiting_hint(form: &FormSession) -> Option<String> {
     RefKind::Axis => Some("Pick an axis in the viewport.".to_string()),
     RefKind::Plane => Some("Pick a plane in the viewport.".to_string()),
     _ => Some(format!("Pick {} in the viewport.", plural(kind))),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// The viewport's filter stack as `sync_filter` and `stop` drive it.
+  #[derive(Default)]
+  struct Stack {
+    filters: Vec<PickFilter>,
+    pushed: Option<PickFilter>,
+  }
+
+  impl Stack {
+    fn sync(&mut self, live: bool, wanted: Option<PickFilter>) {
+      let plan = plan_filter(live, self.pushed, wanted);
+      if plan.pop {
+        self.pushed = None;
+        self.filters.pop();
+      }
+      if let Some(filter) = plan.push {
+        self.filters.push(filter);
+        self.pushed = Some(filter);
+      }
+    }
+
+    /// `stop`: what the picker pushed is popped.
+    fn stop(&mut self) {
+      if self.pushed.take().is_some() {
+        self.filters.pop();
+      }
+    }
+  }
+
+  #[test]
+  fn a_stopped_picker_pushes_no_filter_for_faces_edges_or_vertices() {
+    // Hole asks for a face, Pattern for edges, an axis field for vertices or edges: the filters the leak showed.
+    for kind in [
+      RefKind::Face,
+      RefKind::Edge,
+      RefKind::Point,
+      RefKind::Axis,
+      RefKind::Plane,
+    ] {
+      let wanted = filter_with(kind, Default::default());
+      let mut stack = Stack::default();
+      stack.sync(true, wanted);
+      assert_eq!(stack.filters.len(), 1, "{kind:?} is pushed while the picker is live");
+      stack.stop();
+      assert!(stack.filters.is_empty());
+      stack.sync(false, wanted);
+      stack.sync(false, None);
+      assert!(
+        stack.filters.is_empty(),
+        "{kind:?}: a late form update after stop pushed a filter"
+      );
+    }
+  }
+
+  #[test]
+  fn a_live_picker_replaces_its_filter_and_keeps_it_when_nothing_changes() {
+    let mut stack = Stack::default();
+    stack.sync(true, Some(PickFilter::Faces));
+    stack.sync(true, Some(PickFilter::Faces));
+    assert_eq!(stack.filters, [PickFilter::Faces]);
+    stack.sync(true, Some(PickFilter::Edges));
+    assert_eq!(stack.filters, [PickFilter::Edges]);
+    stack.sync(true, None);
+    assert!(stack.filters.is_empty());
+  }
+
+  #[test]
+  fn only_a_live_picker_asks_for_the_origin_axes_and_planes() {
+    assert!(origin_ask(true, Some(RefKind::Axis)).axes);
+    assert!(origin_ask(true, Some(RefKind::Plane)).planes);
+    assert_eq!(origin_ask(false, Some(RefKind::Axis)), OriginWanted::default());
+    assert_eq!(origin_ask(false, Some(RefKind::Plane)), OriginWanted::default());
+    assert_eq!(origin_ask(true, None), OriginWanted::default());
   }
 }

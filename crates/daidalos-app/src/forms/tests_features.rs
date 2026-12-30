@@ -685,7 +685,7 @@ fn overlapping() -> (Kit, BodyId, BodyId) {
 }
 
 fn combine_form(kit: &Kit, target: BodyId, tools: &[BodyId], operation: usize) -> Rc<FormSession> {
-  let form = real_form(CombineEditor, kit.shared(), FormMode::Create);
+  let form = real_form(CombineEditor::default(), kit.shared(), FormMode::Create);
   form.set_refs(combine::TARGET, vec![RefValue::Body(target)]);
   form.set_refs(combine::TOOLS, tools.iter().map(|body| RefValue::Body(*body)).collect());
   form.set_choice(combine::OPERATION, operation);
@@ -698,6 +698,18 @@ fn combine_joins_cuts_and_intersects_with_the_analytic_volumes() {
   near(preview_volume(&combine_form(&kit, a, &[b], 0)), 12000.0);
   near(preview_volume(&combine_form(&kit, a, &[b], 1)), 4000.0);
   near(preview_volume(&combine_form(&kit, a, &[b], 2)), 4000.0);
+}
+
+#[test]
+fn a_combine_preset_starts_with_its_operation_and_the_dialog_still_offers_all_three() {
+  use daidalos_model::document::BooleanOp;
+  let (kit, _, _) = overlapping();
+  for (operation, index) in [(BooleanOp::Join, 0), (BooleanOp::Cut, 1), (BooleanOp::Intersect, 2)] {
+    let form = fake(CombineEditor::new(operation), &kit.document, FormMode::Create);
+    assert_eq!(form.values().choice(combine::OPERATION), index);
+  }
+  let form = fake(CombineEditor::default(), &kit.document, FormMode::Create);
+  assert_eq!(form.values().choice(combine::OPERATION), 0);
 }
 
 #[test]
@@ -716,7 +728,7 @@ fn keeping_the_tools_keeps_their_bodies() {
 #[test]
 fn the_target_cannot_be_a_tool_and_the_pickers_leave_each_other_out() {
   let (kit, a, b) = overlapping();
-  let form = fake(CombineEditor, &kit.document, FormMode::Create);
+  let form = fake(CombineEditor::default(), &kit.document, FormMode::Create);
   assert!(matches!(status(&form, combine::TARGET), FieldStatus::Missing(_)));
   assert!(matches!(status(&form, combine::TOOLS), FieldStatus::Missing(_)));
   form.set_refs(combine::TARGET, vec![RefValue::Body(a)]);
@@ -743,7 +755,7 @@ fn the_target_cannot_be_a_tool_and_the_pickers_leave_each_other_out() {
 fn a_combine_commits_one_undo_step_loads_back_and_a_miss_is_an_error() {
   let (kit, a, b) = overlapping();
   let session = session_of(&kit.document);
-  let form = real_form(CombineEditor, session.document(), FormMode::Create);
+  let form = real_form(CombineEditor::default(), session.document(), FormMode::Create);
   form.set_refs(combine::TARGET, vec![RefValue::Body(a)]);
   form.set_refs(combine::TOOLS, vec![RefValue::Body(b)]);
   form.set_choice(combine::OPERATION, 1);
@@ -752,7 +764,7 @@ fn a_combine_commits_one_undo_step_loads_back_and_a_miss_is_an_error() {
   wait_idle(&session);
   near(volumes(&session.model().unwrap())[0], 4000.0);
   let step = session.document().timeline().last().unwrap().id;
-  let edit = real_form(CombineEditor, session.document(), FormMode::Edit(step));
+  let edit = real_form(CombineEditor::default(), session.document(), FormMode::Edit(step));
   assert_eq!(edit.values().choice(combine::OPERATION), 1);
   edit.set_choice(combine::OPERATION, 0);
   edit.confirm().unwrap().execute(&session).unwrap();
@@ -785,7 +797,7 @@ fn a_combine_commits_one_undo_step_loads_back_and_a_miss_is_an_error() {
 #[test]
 fn a_problem_of_a_field_is_shown_on_that_field_and_a_general_one_on_the_form() {
   let (kit, a, _) = overlapping();
-  let form = fake(CombineEditor, &kit.document, FormMode::Create);
+  let form = fake(CombineEditor::default(), &kit.document, FormMode::Create);
   form.set_refs(combine::TARGET, vec![RefValue::Body(a)]);
   form.set_refs(combine::TOOLS, vec![RefValue::Body(a)]);
   let view = form.view();
@@ -848,14 +860,14 @@ fn a_body_that_an_earlier_combine_used_up_is_not_offered_unless_its_tools_were_k
     })
   };
   let step = kit.add(combine_step(false), "Combine");
-  let creating = real_form(CombineEditor, kit.shared(), FormMode::Create);
+  let creating = real_form(CombineEditor::default(), kit.shared(), FormMode::Create);
   let offered: Vec<_> = creating
     .candidates(combine::TARGET, super::field::RefKind::Body)
     .into_iter()
     .map(|(_, value)| value)
     .collect();
   assert_eq!(offered, vec![RefValue::Body(a)], "the used-up tool is gone");
-  let editing = real_form(CombineEditor, kit.shared(), FormMode::Edit(step));
+  let editing = real_form(CombineEditor::default(), kit.shared(), FormMode::Edit(step));
   assert!(
     editing.is_available(&RefValue::Body(b)),
     "the combine itself can keep using its own tools"
@@ -866,7 +878,7 @@ fn a_body_that_an_earlier_combine_used_up_is_not_offered_unless_its_tools_were_k
     .document
     .edit_step(step, |found| found.kind = combine_step(true))
     .unwrap();
-  let creating = real_form(CombineEditor, kept.shared(), FormMode::Create);
+  let creating = real_form(CombineEditor::default(), kept.shared(), FormMode::Create);
   assert_eq!(
     creating.candidates(combine::TARGET, super::field::RefKind::Body).len(),
     2

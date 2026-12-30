@@ -145,7 +145,7 @@ fn table_rows(page: &str, head: &[&str]) -> Vec<Vec<String>> {
     .collect()
 }
 
-/// The dialogs and tools that are not in the Create menu but have an entry in the tool reference.
+/// The dialogs and tools that are not in the Create/Edit menu but have an entry in the tool reference.
 const UTILITIES: [&str; 6] = ["parameters", "measure", "browser", "timeline", "export", "import"];
 
 #[test]
@@ -155,7 +155,7 @@ fn every_registered_tool_has_an_entry_in_the_tool_reference_and_the_reverse() {
     .map(|row| (row[0].clone(), row[1].clone()))
     .collect();
   let registry = crate::tools::builtin::registry();
-  let mut expected: Vec<String> = registry.defs().iter().map(|def| def.id.to_string()).collect();
+  let mut expected: Vec<String> = registry.menu_defs().map(|def| def.id.to_string()).collect();
   expected.extend(UTILITIES.iter().map(ToString::to_string));
   let mut ids: Vec<String> = documented.iter().map(|(_, id)| id.clone()).collect();
   let (mut expected_sorted, mut ids_sorted) = (expected.clone(), ids.clone());
@@ -165,7 +165,7 @@ fn every_registered_tool_has_an_entry_in_the_tool_reference_and_the_reverse() {
   ids.sort();
   ids.dedup();
   assert_eq!(ids.len(), documented.len(), "a tool is listed twice");
-  for def in registry.defs() {
+  for def in registry.menu_defs() {
     let entry = documented.iter().find(|(_, id)| *id == def.id);
     assert_eq!(entry.map(|(name, _)| name.as_str()), Some(def.label), "{}", def.id);
   }

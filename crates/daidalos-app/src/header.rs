@@ -81,8 +81,8 @@ fn recent_button(recent: &gio::Menu) -> gtk::MenuButton {
 fn create_menu_button(menu: &gio::Menu) -> gtk::MenuButton {
   let button = gtk::MenuButton::new();
   button.set_icon_name("list-add-symbolic");
-  button.set_tooltip_text(Some("Create"));
-  button.update_property(&[gtk::accessible::Property::Label("Create")]);
+  button.set_tooltip_text(Some("Create/Edit"));
+  button.update_property(&[gtk::accessible::Property::Label("Create/Edit")]);
   button.set_menu_model(Some(menu));
   button
 }

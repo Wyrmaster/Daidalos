@@ -224,6 +224,31 @@ fn collapsed_splits(audit: &Audit, collapsed: bool) -> bool {
     .all(|split| split.is_collapsed() == collapsed)
 }
 
+/// In the narrow window every button of the Create/Edit bar is mapped, the bar lies inside the viewport and stays clear of
+/// the view cube (AC-20.2; the bar scrolls instead of reaching it).
+async fn small_window_bar(audit: &Audit) {
+  let viewport = audit.probe.viewport();
+  let buttons: Vec<gtk::Button> = super::widgets::all_of::<gtk::Button>(&audit.window)
+    .into_iter()
+    .filter(|button| button.widget_name().starts_with("edit-bar-"))
+    .collect();
+  let wanted = crate::tools::builtin::registry().bar_defs().count();
+  let scroll = buttons
+    .first()
+    .and_then(|button| button.ancestor(gtk::ScrolledWindow::static_type()));
+  let bounds = scroll
+    .as_ref()
+    .and_then(|scroll| scroll.compute_bounds(&viewport.widget));
+  let width = viewport.widget.width() as f32;
+  let (cube, _) = crate::viewport::cube::cube_rect(glam::Vec2::new(width, viewport.widget.height() as f32));
+  let clear = bounds.is_some_and(|rect| rect.x() >= 0.0 && rect.x() + rect.width() <= cube.x && rect.y() >= 0.0);
+  audit.ran(
+    "state.narrow-bar",
+    "in a narrow window all bar buttons are mapped and the bar lies inside the viewport, clear of the view cube",
+    buttons.len() == wanted && buttons.iter().all(|button| button.is_mapped()) && clear,
+  );
+}
+
 /// A narrow window (the panels become overlays): a dialog that is started is still shown, and closing it hides the overlay.
 async fn narrow_window(audit: &Audit) {
   let tools = audit.probe.tools();
@@ -237,6 +262,7 @@ async fn narrow_window(audit: &Audit) {
     );
     return;
   }
+  small_window_bar(audit).await;
   audit.act("win.tool-extrude", None);
   let opened = wait_for(|| tools.form_panel().is_some()).await;
   let shown = wait_for(|| dialog_on_screen(audit)).await;

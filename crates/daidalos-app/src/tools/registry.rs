@@ -1,5 +1,5 @@
 //! The tool registry: every tool the user can start, with its id, label, symbolic icon, accelerator and a predicate
-//! that says whether it can be started now. The window builds the `win.tool-<id>` actions and the Create menu from it,
+//! that says whether it can be started now. The window builds the `win.tool-<id>` actions and the Create/Edit menu from it,
 //! so a later task adds a tool by registering one more `ToolDef` (see `builtin.rs`).
 
 use daidalos_model::document::{StepId, StepKind};
@@ -10,6 +10,16 @@ use crate::session::Snapshot;
 /// Makes the tool that edits a step of the given kind, or none when the tool does not own that kind.
 pub type EditTool = fn(&StepKind, StepId) -> Option<Box<dyn Tool>>;
 
+/// Where a tool is offered: the Create/Edit menu, the Create/Edit bar, or both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Show {
+  Both,
+  /// The menu only (Combine: the bar has its Join, Cut and Intersect presets instead).
+  Menu,
+  /// The bar only (the Combine presets).
+  Bar,
+}
+
 pub struct ToolDef {
   /// Used in the action name `win.tool-<id>`.
   pub id: &'static str,
@@ -18,8 +28,12 @@ pub struct ToolDef {
   pub icon: &'static str,
   /// An application accelerator in GTK syntax; every one carries a modifier because plain keys belong to text fields.
   pub accel: Option<&'static str>,
-  /// The heading of its group in the Create menu.
+  /// The heading of its group in the Create/Edit menu.
   pub section: &'static str,
+  /// Where the tool is offered.
+  pub show: Show,
+  /// What the tool needs, said in the tooltip of its bar button when `enabled` is false ("Needs a solid body").
+  pub needs: &'static str,
   /// Whether the tool can be started with this document (a feature needs a profile, for example).
   pub enabled: fn(&Snapshot) -> bool,
   pub create: fn() -> Box<dyn Tool>,
@@ -47,6 +61,16 @@ impl ToolRegistry {
     &self.defs
   }
 
+  /// The tools of the Create/Edit menu.
+  pub fn menu_defs(&self) -> impl Iterator<Item = &ToolDef> {
+    self.defs.iter().filter(|def| def.show != Show::Bar)
+  }
+
+  /// The tools of the Create/Edit bar, in the order of the menu with the Combine presets in place of Combine.
+  pub fn bar_defs(&self) -> impl Iterator<Item = &ToolDef> {
+    self.defs.iter().filter(|def| def.show != Show::Menu)
+  }
+
   pub fn get(&self, id: &str) -> Option<&ToolDef> {
     self.defs.iter().find(|def| def.id == id)
   }
@@ -62,7 +86,7 @@ impl ToolRegistry {
   /// The ids of the sections in the order they first appear.
   pub fn sections(&self) -> Vec<&'static str> {
     let mut sections: Vec<&'static str> = Vec::new();
-    for def in &self.defs {
+    for def in self.menu_defs() {
       if !sections.contains(&def.section) {
         sections.push(def.section);
       }
@@ -83,6 +107,8 @@ mod tests {
       icon: "list-add-symbolic",
       accel: None,
       section,
+      show: Show::Both,
+      needs: "",
       enabled: |_| true,
       create: || builtin::extrude_tool(),
       edit: None,
@@ -127,6 +153,36 @@ mod tests {
       registry.get("extrude").and_then(|def| def.accel),
       Some("<Ctrl><Shift>x")
     );
+  }
+
+  #[test]
+  fn the_menu_keeps_one_combine_and_the_bar_has_its_three_presets() {
+    let registry = builtin::registry();
+    let menu: Vec<&str> = registry.menu_defs().map(|def| def.id).collect();
+    let bar: Vec<&str> = registry.bar_defs().map(|def| def.id).collect();
+    assert!(menu.contains(&"combine") && !bar.contains(&"combine"));
+    for preset in ["combine-join", "combine-cut", "combine-intersect"] {
+      assert!(bar.contains(&preset) && !menu.contains(&preset), "{preset}");
+      let def = registry.get(preset).unwrap();
+      assert!(def.accel.is_none() && def.edit.is_none());
+      assert_eq!(def.needs, "Needs two solid bodies");
+    }
+    assert_eq!(
+      registry.sections(),
+      ["Sketch", "Solid", "Modify", "Transform", "Construct"]
+    );
+  }
+
+  #[test]
+  fn every_tool_that_needs_something_says_what() {
+    let registry = builtin::registry();
+    for def in registry
+      .defs()
+      .iter()
+      .filter(|def| def.id != "sketch" && def.id != "plane" && def.id != "axis")
+    {
+      assert!(def.needs.starts_with("Needs"), "{} says {:?}", def.id, def.needs);
+    }
   }
 
   #[test]

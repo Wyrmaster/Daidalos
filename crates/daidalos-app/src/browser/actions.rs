@@ -137,6 +137,7 @@ impl Browser {
     menu.append_section(None, &edit);
     self.append_edit_feature(&menu, key);
     self.append_group_entries(&menu, key);
+    self.append_combine(&menu);
     if key.has_eye() && !matches!(key, RowKey::UserGroup(_)) {
       let show = gio::Menu::new();
       menu_item(&show, "Show _Only", "show-only");
@@ -156,6 +157,18 @@ impl Browser {
     menu_item(&delete, "_Delete\u{2026}", "delete");
     menu.append_section(None, &delete);
     menu
+  }
+
+  /// Join, Cut and Intersect (FR-21) when two or more bodies are selected.
+  fn append_combine(&self, menu: &gio::Menu) {
+    let bodies = self
+      .selected_keys()
+      .iter()
+      .filter(|key| matches!(key, RowKey::Body(_)))
+      .count();
+    if bodies >= 2 {
+      menu.append_section(None, &crate::tools::context_menu::combine_section());
+    }
   }
 
   /// "Group" and "Move to group" for rows that can be moved, "Ungroup" for a group (FR-24).

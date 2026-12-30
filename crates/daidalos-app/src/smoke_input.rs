@@ -20,6 +20,7 @@ use crate::window::Shell;
 const SERVICE: &str = "org.gnome.Mutter.RemoteDesktop";
 const SESSION_INTERFACE: &str = "org.gnome.Mutter.RemoteDesktop.Session";
 const BUTTON_LEFT: i32 = 272;
+const BUTTON_RIGHT: i32 = 273;
 /// How close (logical pixels) the pointer has to be to the target.
 const TOLERANCE: f64 = 0.6;
 /// The most the compositor may take to deliver the motion that a move caused.
@@ -249,6 +250,47 @@ impl RealInput {
       sleep(60).await;
     }
     sleep(200).await;
+    arrived
+  }
+
+  /// A left click on something in a popover. A popover is a surface of its own, so the window sees no motion over it and
+  /// `move_to` could not tell where the pointer is: one relative move from the last place the window saw, then the click.
+  pub async fn click_in_popup(&self, target: (f64, f64)) {
+    let (x, y) = self.pointer();
+    self.relative(target.0 - x, target.1 - y).await;
+    sleep(250).await;
+    self.button(BUTTON_LEFT, true).await;
+    sleep(60).await;
+    self.button(BUTTON_LEFT, false).await;
+    sleep(200).await;
+  }
+
+  /// A right click (the context menu).
+  pub async fn right_click(&self, target: (f64, f64)) -> bool {
+    let arrived = self.move_to(target).await;
+    sleep(40).await;
+    self.button(BUTTON_RIGHT, true).await;
+    sleep(60).await;
+    self.button(BUTTON_RIGHT, false).await;
+    sleep(200).await;
+    arrived
+  }
+
+  /// A click with several keys held (Ctrl and Shift together pick a whole body and toggle it).
+  pub async fn click_with_all(&self, target: (f64, f64), modifiers: &[u32]) -> bool {
+    for modifier in modifiers {
+      self
+        .call("NotifyKeyboardKeysym", Some((*modifier, true).to_variant()))
+        .await;
+    }
+    sleep(150).await;
+    let arrived = self.click(target).await;
+    for modifier in modifiers.iter().rev() {
+      self
+        .call("NotifyKeyboardKeysym", Some((*modifier, false).to_variant()))
+        .await;
+    }
+    sleep(80).await;
     arrived
   }
 

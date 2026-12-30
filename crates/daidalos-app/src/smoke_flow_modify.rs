@@ -367,6 +367,7 @@ pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
 async fn every_tool(shell: &Shell, input: &RealInput, report: &Report) {
   crate::smoke_flow_sweeps::profile_picks((shell, input, report)).await;
   crate::smoke_flow_picks::run(shell, input, report).await;
+  crate::smoke_flow_edit::run(shell, input, report).await;
   crate::smoke_flow_origin::run(shell, input, report).await;
   crate::smoke_flow_handles::run(shell, input, report).await;
   crate::smoke_flow_sweeps::sweep_and_loft((shell, input, report)).await;

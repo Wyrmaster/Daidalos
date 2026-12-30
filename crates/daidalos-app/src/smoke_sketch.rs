@@ -87,7 +87,7 @@ async fn shots(shell: &Shell, report: &Report) {
   adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 }
 
-/// The Create menu's New Sketch with nothing selected: the plane buttons appear, and a plane button starts the sketch.
+/// The Create/Edit menu's New Sketch with nothing selected: the plane buttons appear, and a plane button starts the sketch.
 async fn start_from_menu(shell: &Shell, report: &Report) {
   shell.viewport.selection().set([]);
   ActionGroupExt::activate_action(&shell.window, "tool-sketch", None);

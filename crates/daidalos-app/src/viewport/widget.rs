@@ -584,6 +584,11 @@ impl Viewport {
     self.notify_scene_changed();
   }
 
+  /// Calls `observer` with the new width whenever the 3D area is resized.
+  pub fn connect_resized(&self, observer: impl Fn(i32) + 'static) {
+    self.area.connect_resize(move |_, width, _| observer(width));
+  }
+
   /// Calls `observer` after every update of the scene's geometry (a body arrived, the layout changed).
   pub fn connect_scene_changed(&self, observer: impl Fn() + 'static) {
     self.scene_observers.borrow_mut().push(Rc::new(observer));
