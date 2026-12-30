@@ -808,6 +808,15 @@ stale updates). Old geometry keeps showing until the new one arrives. The camera
 `Viewport::set_auto_fit`) every model whose extent changed is fitted. The origin plane quads are drawn only while a
 new sketch waits for its plane (`Tool::origin_planes`, `Viewport::set_origin_planes`); a click on a quad
 (`picking::origin_plane_at`, `Viewport::connect_plane_click`) sends the action of the plane's button.
+FR-27 (T-128 to T-130): a dialog field that asks for an axis or a plane also takes the origin ones by a click in the
+viewport. `viewport/origin.rs` has the pure hit tests (`origin_axis_at`: screen distance to the three drawn half axes,
+also edge-on; `origin_pick_at`: the quad ray test of FR-18, an axis wins over the quad it lies in, a body face in front
+wins over both), `viewport/origin_pick.rs` the viewport side (`set_origin_handler`, `set_origin_axes`, `origin_target`;
+hover highlight in `DisplayOptions::origin_hover` drawn by `gl/passes.rs`, tooltip "Pick an axis" / "Pick a plane";
+`click_at` hands the click to the handler instead of changing selection or camera). The `Picker` (`forms/picker.rs`)
+is that handler and fills the asking field (`forms/capture.rs` `origin_wanted`, `origin_value`); `FormSession::asked`
+(the field in select mode, else the first empty required one) decides, `FeatureTool::origin_planes` shows the quads
+only while that field is a plane. Fields: `docs/dev/axis-plane-fields.md`; real-click checks: `smoke_flow_origin.rs`.
 Mesh bodies (`MeshData`) go through the same path. `--demo bracket` builds a small document in
 code (plate with rounded corners, two holes, a pocket, and a block as second body) and rebuilds it on a worker thread; `--demo block` is one 40 x 20 x 5 mm block with a spare parameter. Both load through the session (`session::drive::load_demo`).
 

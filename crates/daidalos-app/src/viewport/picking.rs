@@ -488,6 +488,11 @@ pub fn pick_cpu(scene: &Scene, camera: &Camera, request: CpuPick) -> Candidates 
 /// The origin plane quad a ray goes through, the nearest one in front of the eye: the quads are squares of side
 /// `2 * half` around the origin (FR-18, the picker for a new sketch's plane).
 pub fn origin_plane_at(ray: &Ray, half: f32) -> Option<OriginPlane> {
+  origin_plane_hit(ray, half).map(|(plane, _)| plane)
+}
+
+/// The origin plane quad a ray goes through and how far along the ray it is (FR-27 compares that with the bodies).
+pub fn origin_plane_hit(ray: &Ray, half: f32) -> Option<(OriginPlane, f32)> {
   let planes = [
     (OriginPlane::Xy, Vec3::X, Vec3::Y),
     (OriginPlane::Xz, Vec3::X, Vec3::Z),
@@ -503,10 +508,9 @@ pub fn origin_plane_at(ray: &Ray, half: f32) -> Option<OriginPlane> {
       }
       let t = -ray.origin.dot(normal) / denominator;
       let at = ray.origin + ray.direction * t;
-      (t > 0.0 && at.dot(u).abs() <= half && at.dot(v).abs() <= half).then_some((t, plane))
+      (t > 0.0 && at.dot(u).abs() <= half && at.dot(v).abs() <= half).then_some((plane, t))
     })
-    .min_by(|a, b| a.0.total_cmp(&b.0))
-    .map(|(_, plane)| plane)
+    .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 #[cfg(test)]

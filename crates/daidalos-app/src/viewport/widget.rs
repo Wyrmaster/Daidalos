@@ -117,6 +117,8 @@ pub struct Viewport {
   additive: Cell<bool>,
   /// The last click that picked, to be made again (see `repeat_click`).
   last_click: Cell<Option<(Vec2, ClickMode, bool)>>,
+  /// What a dialog field that asks for an origin axis or plane gave (FR-27, `origin_pick.rs`).
+  pub(super) origin: super::origin_pick::OriginState,
 }
 
 /// The reference a tool stores in a step for a selected face or edge.
@@ -184,6 +186,7 @@ impl Viewport {
       previewing: Cell::new(false),
       additive: Cell::new(false),
       last_click: Cell::new(None),
+      origin: Default::default(),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
@@ -470,6 +473,9 @@ impl Viewport {
   pub fn set_origin_planes(&self, shown: bool) {
     if self.options().planes != shown {
       self.set_option(|options| options.planes = shown);
+    }
+    if !shown {
+      self.set_origin_hover(None);
     }
   }
 
@@ -880,7 +886,12 @@ impl Viewport {
     }
     self.last_click.set(Some((at, mode, whole_body)));
     let item = self.item_at(at, whole_body);
-    let plane = item.is_none().then(|| self.origin_plane_at(at)).flatten();
+    if self.take_origin_click(at, item.as_ref()) {
+      return false;
+    }
+    let plane = super::origin_pick::observers_get_plane(self.has_origin_handler(), item.as_ref())
+      .then(|| self.origin_plane_at(at))
+      .flatten();
     let changed = self.selection.click(mode, item);
     if let Some(plane) = plane {
       let observers: Vec<PlaneObserver> = self.plane_observers.borrow().clone();
@@ -903,7 +914,11 @@ impl Viewport {
     let item = at
       .filter(|_| self.mode().picks())
       .and_then(|at| self.item_at(at, false));
-    self.selection.set_hover(item);
+    let origin = at
+      .filter(|_| self.mode().picks())
+      .and_then(|at| self.origin_target(at, item.as_ref()));
+    self.set_origin_hover(origin);
+    self.selection.set_hover(item.filter(|_| origin.is_none()));
   }
 
   /// The model reference (`FaceRef` / `EdgeRef`) of a selected face or edge, for a tool that makes a step from the

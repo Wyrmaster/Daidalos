@@ -6,6 +6,12 @@ use super::body::BodyKind;
 use super::error::{DocumentError, DocumentResult};
 use super::ids::{BodyId, StepId};
 
+/// The bodies of a step without repeats, in the order of their first mention: a body listed twice is processed once.
+pub fn unique_bodies(bodies: &[BodyId]) -> Vec<BodyId> {
+  let mut seen = std::collections::BTreeSet::new();
+  bodies.iter().copied().filter(|body| seen.insert(*body)).collect()
+}
+
 impl Document {
   /// The solid bodies `step` made, in the order of the records.
   pub fn bodies_created_by(&self, step: StepId) -> Vec<BodyId> {
@@ -32,5 +38,17 @@ impl Document {
     self.bodies.retain(|body| !made.contains(&body.id));
     self.prune_groups();
     Ok(made)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn unique_bodies_keeps_the_first_mention_in_order() {
+    let ids = [BodyId(3), BodyId(1), BodyId(3), BodyId(2), BodyId(1)];
+    assert_eq!(unique_bodies(&ids), vec![BodyId(3), BodyId(1), BodyId(2)]);
+    assert!(unique_bodies(&[]).is_empty());
   }
 }

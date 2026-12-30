@@ -62,7 +62,9 @@ with its Select button off or on. Click the item and the field that fits it take
 face to a face or plane field, a click on a body's face to a body field); the picks are listed under the field as chips
 with a remove button, and the item is highlighted. The Select button forces one field: switch it on and every click goes
 to that field. While a field waits for a pick, the line under the dialog says what is wanted ("Pick edges in the viewport.")
-and only matching items light up under the pointer.
+and only matching items light up under the pointer. The X, Y and Z axes and the three origin planes can be clicked too while
+a field asks for an axis or a plane (the planes appear only then); a field that already holds a value is replaced by a click
+in the 3D view only while its Select button is on.
 
 - A selection made before the tool is started is taken over by the dialog when it fits a field. An item that fits no field
   is not dropped silently: the dialog says so in a note.
