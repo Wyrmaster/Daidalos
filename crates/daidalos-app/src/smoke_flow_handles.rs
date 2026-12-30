@@ -18,13 +18,13 @@ use crate::viewport::handles::{ScreenHandle, line_parameter};
 use crate::viewport::pose::Pose;
 use crate::window::Shell;
 
-type Context<'a> = (&'a Shell, &'a RealInput, &'a Report);
+pub(crate) type Context<'a> = (&'a Shell, &'a RealInput, &'a Report);
 
 const DISTANCE: &str = crate::forms::extrude::DISTANCE;
 const ARROW: &str = "distance";
 
 /// The window position of a point `along` pixels from the grip along the arrow, and its place in the viewport.
-fn on_arrow(shell: &Shell, id: &'static str, along: f32) -> Option<((f64, f64), Vec2)> {
+pub(crate) fn on_arrow(shell: &Shell, id: &'static str, along: f32) -> Option<((f64, f64), Vec2)> {
   let ScreenHandle::Arrow(arrow) = shell.viewport.handle_screen(id)? else {
     return None;
   };
@@ -33,7 +33,7 @@ fn on_arrow(shell: &Shell, id: &'static str, along: f32) -> Option<((f64, f64), 
   Some((window, at))
 }
 
-fn pose(shell: &Shell) -> Pose {
+pub(crate) fn pose(shell: &Shell) -> Pose {
   shell.viewport.settle_camera();
   shell.viewport.camera().pose()
 }
@@ -122,7 +122,7 @@ pub async fn drag_the_arrow(ctx: Context<'_>, dialog: &Dialog) {
 // ----- Move, Rotate and Scale: one real drag per handle, then OK -----
 
 const ALT_CTRL: [u32; 2] = [crate::smoke_flow::CTRL, 0xffe9];
-const KEY_M: u32 = 0x6d;
+pub(crate) const KEY_M: u32 = 0x6d;
 const KEY_C: u32 = 0x63;
 
 /// A real drag of the arrow `id`, 40 pixels along it from a point on its shaft where the pointer is on that arrow and no
@@ -263,7 +263,10 @@ async fn commit_and_compare(
 }
 
 /// Opens `tool` and takes the block with a real click.
-async fn open_on_block(ctx: Context<'_>, tool: (&'static str, &'static str, u32)) -> Option<(Dialog, usize)> {
+pub(crate) async fn open_on_block(
+  ctx: Context<'_>,
+  tool: (&'static str, &'static str, u32),
+) -> Option<(Dialog, usize)> {
   let (shell, input, _) = ctx;
   shell.viewport.selection().clear();
   let dialog = open_with(shell, input, tool.0, (&ALT_CTRL, tool.2)).await?;

@@ -51,6 +51,8 @@ mod tests_features;
 #[cfg(test)]
 mod tests_handles;
 #[cfg(test)]
+mod tests_handles_attack;
+#[cfg(test)]
 mod tests_modify;
 #[cfg(test)]
 mod tests_picks;

@@ -370,6 +370,7 @@ async fn every_tool(shell: &Shell, input: &RealInput, report: &Report) {
   crate::smoke_flow_edit::run(shell, input, report).await;
   crate::smoke_flow_origin::run(shell, input, report).await;
   crate::smoke_flow_handles::run(shell, input, report).await;
+  crate::smoke_flow_attack_handles::run(shell, input, report).await;
   crate::smoke_flow_sweeps::sweep_and_loft((shell, input, report)).await;
   crate::smoke_flow_groups::run(shell, input, report).await;
 }
