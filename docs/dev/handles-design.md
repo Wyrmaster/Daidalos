@@ -171,8 +171,8 @@ box (the kernel may be busy with the preview; the handle must not flicker). Help
 | Hole | arrow | at the middle of the face (offsets are not followed), into the body, `depth` (none for through all) |
 | Linear pattern | arrows | along each direction axis at the bodies' centre, `spacing_a` and `spacing_b` (second direction) |
 
-Mirror and Combine have none. Known limits: when an existing step is edited, the base model already contains the step, so
-the arrows of Move, Scale and the pattern sit at the bodies as they are after it (the values still drag correctly); a
+Mirror and Combine have none. Values are clamped to the field's own range after snapping (a factor stays at 0.001 or above, a size, depth or thickness at its minimum; an Extrude distance may go negative). The Scale reference runs to the corner of the box farthest from the fixed point. Known limits: when an existing step is edited, the base model already contains the step, so
+the arrows of Move, Scale and the pattern sit at the bodies as they are after it (the values still drag correctly; a model without the edited step is not available to the dialog, a follow-up); a
 pattern or move whose bodies are not yet in the base model has no arrow; edge and face handles need the hint of the
 reference; an axis that is an edge only has its hint (its place when it was picked).
 

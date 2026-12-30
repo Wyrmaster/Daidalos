@@ -11,7 +11,7 @@ use crate::forms::field::RefValue;
 use crate::forms::transform;
 use crate::smoke_features::{Dialog, ready};
 use crate::smoke_flow::selected;
-use crate::smoke_flow_picks::{block_top, click_into, press_ok, quiet, steps, undo_to};
+use crate::smoke_flow_picks::{Solid, block_top, click_into, press_ok, quiet, solids, steps, total, undo_to};
 use crate::smoke_flow_tools::open_with;
 use crate::smoke_input::{RealInput, in_window, viewport_area};
 use crate::viewport::handles::{ScreenHandle, line_parameter};
@@ -126,20 +126,23 @@ const KEY_M: u32 = 0x6d;
 const KEY_C: u32 = 0x63;
 
 /// A real drag of the arrow `id`, 40 pixels along it from a point on its shaft where the pointer is on that arrow and no
-/// other (the three arrows of Move start at one point). `false` when there is no such point.
-async fn drag_arrow(ctx: Context<'_>, id: &'static str) -> bool {
+/// other (the three arrows of Move start at one point). Gives the world value the drag must leave (the value at the grab
+/// plus the way the pointer moved along the line, as for the Extrude arrow), `None` when there is no such point.
+async fn drag_arrow(ctx: Context<'_>, id: &'static str) -> Option<f64> {
   let (shell, input, _) = ctx;
   crate::smoke_panels::wait_for(|| shell.viewport.handle_screen(id).is_some()).await;
   for along in [26.0, 36.0, 16.0, 6.0] {
-    let (Some((grab, _)), Some((target, _))) = (on_arrow(shell, id, along), on_arrow(shell, id, along + 40.0)) else {
-      return false;
-    };
+    let ((grab, grab_at), (target, target_at)) = on_arrow(shell, id, along).zip(on_arrow(shell, id, along + 40.0))?;
     input.move_to(grab).await;
     if crate::smoke_panels::wait_for(|| shell.viewport.handle_hover() == Some(id)).await {
-      return input.drag(grab, target).await;
+      let line = shell.viewport.handle_line(id);
+      return input
+        .drag(grab, target)
+        .await
+        .then(|| expected(shell, line, (grab_at, target_at)));
     }
   }
-  false
+  None
 }
 
 /// The text of a field of the dialog.
@@ -147,9 +150,11 @@ fn text(dialog: &Dialog, id: &str) -> String {
   dialog.1.values().text(id).to_string()
 }
 
-/// Whether `text` is a plain number that differs from `before`.
-fn changed(text: &str, before: &str) -> bool {
-  number(text).is_some() && text != before
+/// Whether the field text is a number within `tolerance` of `wanted`.
+fn close(text: &str, wanted: Option<f64>, tolerance: f64) -> bool {
+  number(text)
+    .zip(wanted)
+    .is_some_and(|(value, wanted)| (value - wanted).abs() <= tolerance)
 }
 
 /// The last step of the document.
@@ -157,22 +162,33 @@ fn last_step(shell: &Shell) -> Option<StepKind> {
   shell.session.document().timeline().last().map(|step| step.kind.clone())
 }
 
-/// Each axis arrow of Move changes only its own field.
+/// The solid of the model that holds the point `at` (the block that the tools take with a click).
+fn block_solid(shell: &Shell) -> Option<Solid> {
+  let at = block_top();
+  let inside = |solid: &Solid| {
+    (0..3).all(|axis| solid.min[axis] - 1e-3 <= f64::from(at[axis]) && f64::from(at[axis]) <= solid.max[axis] + 1e-3)
+  };
+  solids(shell).into_iter().find(inside)
+}
+
+/// Each axis arrow of Move changes only its own field, to the value that the pointer's way along the axis gives.
 async fn move_axes(ctx: Context<'_>, dialog: &Dialog) -> [String; 3] {
   let (shell, _, report) = ctx;
   let camera = pose(shell);
   for (index, id) in ["x", "y", "z"].into_iter().enumerate() {
     let before = ["x", "y", "z"].map(|axis| text(dialog, axis));
-    let dragged = drag_arrow(ctx, id).await;
+    let wanted = drag_arrow(ctx, id).await;
     sleep(200).await;
     let after = ["x", "y", "z"].map(|axis| text(dialog, axis));
-    let only_own = (0..3).all(|other| (other == index) == changed(&after[other], &before[other]));
+    let only_own = (0..3)
+      .filter(|other| *other != index)
+      .all(|other| after[other] == before[other]);
     report.borrow_mut().check(
       &format!(
-        "flow: Move, a real drag of the {id} arrow changes only the {id} field (dragged {dragged}, before {before:?}, \
-        after {after:?})"
+        "flow: Move, a real drag of the {id} arrow sets the {id} field to the pointer's value and leaves the others \
+        (wanted about {wanted:?}, before {before:?}, after {after:?})"
       ),
-      dragged && only_own,
+      only_own && close(&after[index], wanted, 0.6),
     );
   }
   report.borrow_mut().check(
@@ -193,7 +209,8 @@ fn ring_ends(shell: &Shell) -> Option<((f64, f64), (f64, f64))> {
   window(*around.get(2)?).zip(window(*around.get(14)?))
 }
 
-/// Rotate: the ring about the chosen axis changes the angle.
+/// Rotate: the ring about the chosen axis; the drag runs the way the ring's line is drawn (the positive way), so the angle
+/// must grow, and by less than a half turn.
 async fn rotate_ring(ctx: Context<'_>, dialog: &Dialog) -> String {
   let (shell, input, report) = ctx;
   dialog.1.set_bool(transform::ROTATE, true);
@@ -209,9 +226,15 @@ async fn rotate_ring(ctx: Context<'_>, dialog: &Dialog) -> String {
   };
   sleep(200).await;
   let after = text(dialog, transform::ANGLE);
+  let turned = number(&after)
+    .zip(number(&before))
+    .map(|(after, before)| after - before);
   report.borrow_mut().check(
-    &format!("flow: Rotate, a real drag along the ring changes the angle (ring {found}, dragged {moved}, {before:?} -> {after:?})"),
-    found && moved && changed(&after, &before),
+    &format!(
+      "flow: Rotate, a real drag along the ring raises the angle by a part of a turn (ring {found}, dragged {moved}, \
+      {before:?} -> {after:?}, turned {turned:?} deg)"
+    ),
+    found && moved && turned.is_some_and(|turned| (5.0..180.0).contains(&turned)),
   );
   after
 }
@@ -220,85 +243,128 @@ async fn rotate_ring(ctx: Context<'_>, dialog: &Dialog) -> String {
 async fn commit_and_compare(
   ctx: Context<'_>,
   dialog: &Dialog,
-  (tool, before): (&'static str, usize),
+  (tool, label, before): (&'static str, &str, usize),
   wanted: &dyn Fn(&StepKind) -> bool,
-) {
+) -> bool {
   let (shell, input, report) = ctx;
   let shown = ready(&dialog.1).await;
   let done = shown && press_ok(shell, input, tool).await;
   let step = last_step(shell);
+  let right = done && steps(shell) == before + 1 && step.as_ref().is_some_and(wanted);
   report.borrow_mut().check(
     &format!(
-      "flow: {tool}, the preview follows the drags and OK commits the dragged numbers (preview {shown}, committed {done}, \
+      "flow: {label}, the preview follows the drags and OK commits the dragged numbers (preview {shown}, committed {done}, \
       steps {before} -> {})",
       steps(shell)
     ),
-    done && steps(shell) == before + 1 && step.as_ref().is_some_and(wanted),
+    right,
   );
+  right
 }
 
-async fn move_and_rotate(ctx: Context<'_>) {
+/// Opens `tool` and takes the block with a real click.
+async fn open_on_block(ctx: Context<'_>, tool: (&'static str, &'static str, u32)) -> Option<(Dialog, usize)> {
   let (shell, input, _) = ctx;
   shell.viewport.selection().clear();
-  let Some(dialog) = open_with(shell, input, "move", (&ALT_CTRL, KEY_M)).await else {
-    return;
-  };
+  let dialog = open_with(shell, input, tool.0, (&ALT_CTRL, tool.2)).await?;
   sleep(300).await;
   let before = steps(shell);
   click_into(
     ctx,
     &dialog,
-    ("Move", transform::BODIES),
+    (tool.1, transform::BODIES),
     ("a real click takes the body", block_top(), 1),
   )
   .await;
   quiet(&dialog).await;
+  Some((dialog, before))
+}
+
+/// Move: the three arrows; the committed step has the numbers and the block stands where they put it.
+async fn move_arrows(ctx: Context<'_>) {
+  let (shell, _, report) = ctx;
+  let Some((dialog, before)) = open_on_block(ctx, ("move", "Move", KEY_M)).await else {
+    return;
+  };
+  let block = block_solid(shell);
   let moved = move_axes(ctx, &dialog).await;
-  let angle = rotate_ring(ctx, &dialog).await;
   let wanted = |kind: &StepKind| match kind {
-    StepKind::Move(step) => {
-      step
-        .translation
-        .iter()
-        .map(|value| value.as_str())
-        .eq(moved.iter().map(String::as_str))
-        && step
-          .rotation
-          .as_ref()
-          .is_some_and(|rotation| rotation.angle.as_str() == angle)
-    }
+    StepKind::Move(step) => step
+      .translation
+      .iter()
+      .map(|value| value.as_str())
+      .eq(moved.iter().map(String::as_str)),
     _ => false,
   };
-  commit_and_compare(ctx, &dialog, ("move", before), &wanted).await;
+  commit_and_compare(ctx, &dialog, ("move", "move", before), &wanted).await;
+  let after = block_solid(shell);
+  let shift: Vec<Option<f64>> = moved.iter().map(|text| number(text)).collect();
+  let there = block.zip(after).is_some_and(|(block, after)| {
+    (0..3).all(|axis| shift[axis].is_some_and(|by| (after.min[axis] - block.min[axis] - by).abs() < 0.01))
+  });
+  report.borrow_mut().check(
+    &format!("flow: Move, the block of the model is where the three dragged numbers {moved:?} put it"),
+    there,
+  );
   undo_to(shell, before).await;
 }
 
-async fn scale_arrow(ctx: Context<'_>) {
-  let (shell, input, report) = ctx;
-  shell.viewport.selection().clear();
-  let Some(dialog) = open_with(shell, input, "scale", (&ALT_CTRL, KEY_C)).await else {
+/// Rotate: the ring; the committed step has the dragged angle and the block keeps its volume.
+async fn rotate_ring_step(ctx: Context<'_>) {
+  let (shell, _, report) = ctx;
+  let Some((dialog, before)) = open_on_block(ctx, ("move", "Rotate", KEY_M)).await else {
     return;
   };
-  sleep(300).await;
-  let before = steps(shell);
-  click_into(
-    ctx,
-    &dialog,
-    ("Scale", transform::BODIES),
-    ("a real click takes the body", block_top(), 1),
-  )
-  .await;
-  quiet(&dialog).await;
+  let volume = Some(total(&solids(shell)));
+  let angle = rotate_ring(ctx, &dialog).await;
+  let wanted = |kind: &StepKind| match kind {
+    StepKind::Move(step) => step
+      .rotation
+      .as_ref()
+      .is_some_and(|rotation| rotation.angle.as_str() == angle),
+    _ => false,
+  };
+  commit_and_compare(ctx, &dialog, ("move", "rotate", before), &wanted).await;
+  let kept = Some(total(&solids(shell)));
+  report.borrow_mut().check(
+    &format!("flow: Rotate, the turned block keeps its volume ({volume:?} -> {kept:?})"),
+    volume.zip(kept).is_some_and(|(a, b)| (a - b).abs() < 0.01 * a),
+  );
+  undo_to(shell, before).await;
+}
+
+/// Scale: the factor the drag gives is the pointer's value over the reference length (the value at the grab over the
+/// factor at the grab); the committed step has it and the block's volume is its cube times the old one.
+async fn scale_arrow(ctx: Context<'_>) {
+  let (shell, _, report) = ctx;
+  let Some((dialog, before)) = open_on_block(ctx, ("scale", "Scale", KEY_C)).await else {
+    return;
+  };
+  let volume = block_solid(shell).map(|solid| solid.volume);
   let factor = text(&dialog, transform::FACTOR);
-  let dragged = drag_arrow(ctx, transform::FACTOR).await;
+  let at_grab = shell.viewport.handle_line(transform::FACTOR);
+  let wanted = drag_arrow(ctx, transform::FACTOR).await;
+  // The reference length is the world value of the arrow over its factor.
+  let reference = at_grab
+    .zip(number(&factor))
+    .map(|((_, _, value), factor)| value / factor);
+  let wanted = wanted.zip(reference).map(|(world, reference)| world / reference);
   sleep(200).await;
   let after = text(&dialog, transform::FACTOR);
   report.borrow_mut().check(
-    &format!("flow: Scale, a real drag of the arrow sets the factor (dragged {dragged}, {factor:?} -> {after:?})"),
-    dragged && changed(&after, &factor),
+    &format!(
+      "flow: Scale, a real drag of the arrow sets the factor ({factor:?} -> {after:?}, wanted about {wanted:?})"
+    ),
+    close(&after, wanted, 0.03),
   );
-  let wanted = |kind: &StepKind| matches!(kind, StepKind::Scale(step) if step.factor.as_str() == after);
-  commit_and_compare(ctx, &dialog, ("scale", before), &wanted).await;
+  let right = |kind: &StepKind| matches!(kind, StepKind::Scale(step) if step.factor.as_str() == after);
+  commit_and_compare(ctx, &dialog, ("scale", "scale", before), &right).await;
+  let scaled = block_solid(shell).map(|solid| solid.volume);
+  let cube = number(&after).map(|factor| factor.powi(3));
+  report.borrow_mut().check(
+    &format!("flow: Scale, the scaled block's volume is the cube of the factor times the old ({volume:?} -> {scaled:?}, factor {after:?})"),
+    volume.zip(scaled).zip(cube).is_some_and(|((old, new), cube)| (new - old * cube).abs() < 0.01 * new),
+  );
   undo_to(shell, before).await;
 }
 
@@ -310,7 +376,8 @@ pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
     .viewport
     .show_view_fitted(crate::viewport::pose::StandardView::Isometric, false);
   shell.viewport.settle_camera();
-  move_and_rotate((shell, input, report)).await;
+  move_arrows((shell, input, report)).await;
+  rotate_ring_step((shell, input, report)).await;
   scale_arrow((shell, input, report)).await;
   // The next parts of the flow expect the view they had.
   shell.viewport.jump_to_pose(before);

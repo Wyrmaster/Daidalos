@@ -106,18 +106,18 @@ pub fn model_of(spec: &HandleSpec, text: &str, document: &Document) -> Option<Ha
 
 /// The text a drag writes for a handle value: the field's number in its unit (`12.5 mm`, `45 deg`); `None` when the handle
 /// has no scale or the value is not a number.
-pub fn text_for(spec: &HandleSpec, world: f64) -> Option<String> {
+/// The value is clamped to the field's `range` (base units) after the snapping, so a drag through zero stays at the nearest
+/// value the field accepts instead of writing one the preview rejects.
+pub fn text_for(spec: &HandleSpec, world: f64, range: Option<(f64, f64)>) -> Option<String> {
   (spec.factor != 0.0 && world.is_finite()).then(|| {
     let base = world / spec.factor;
     // A factor goes in hundredths; the grid of a length means nothing for it.
-    shown(
-      spec.kind,
-      if spec.kind == ExprKind::Number {
-        snap(base, 0.01)
-      } else {
-        base
-      },
-    )
+    let base = if spec.kind == ExprKind::Number {
+      snap(base, 0.01)
+    } else {
+      base
+    };
+    shown(spec.kind, range.map_or(base, |(low, high)| base.clamp(low, high)))
   })
 }
 
@@ -210,13 +210,28 @@ mod tests {
 
   #[test]
   fn the_text_a_drag_writes_is_the_field_value_in_its_unit() {
-    assert_eq!(text_for(&spec(1.0), 12.5).as_deref(), Some("12.5 mm"));
-    assert_eq!(text_for(&spec(-0.5), 5.0).as_deref(), Some("-10 mm"));
-    assert_eq!(text_for(&spec(1.0), 0.0).as_deref(), Some("0 mm"));
-    assert_eq!(text_for(&spec(0.0), 5.0), None);
-    assert_eq!(text_for(&spec(1.0), f64::NAN), None);
+    assert_eq!(text_for(&spec(1.0), 12.5, None).as_deref(), Some("12.5 mm"));
+    assert_eq!(text_for(&spec(-0.5), 5.0, None).as_deref(), Some("-10 mm"));
+    assert_eq!(text_for(&spec(1.0), 0.0, None).as_deref(), Some("0 mm"));
+    assert_eq!(
+      text_for(&spec(1.0), -3.0, Some((0.001, 100.0))).as_deref(),
+      Some("0.001 mm")
+    );
+    assert_eq!(
+      text_for(&spec(1.0), 300.0, Some((0.001, 100.0))).as_deref(),
+      Some("100 mm")
+    );
+    assert_eq!(
+      text_for(&spec(1.0), -3.0, Some((-100.0, 100.0))).as_deref(),
+      Some("-3 mm")
+    );
+    assert_eq!(text_for(&spec(0.0), 5.0, None), None);
+    assert_eq!(text_for(&spec(1.0), f64::NAN, None), None);
     let ring = HandleSpec::ring("angle", "angle", (Vec3::ZERO, Vec3::Z), 1.0);
-    assert_eq!(text_for(&ring, std::f64::consts::FRAC_PI_2).as_deref(), Some("90 deg"));
+    assert_eq!(
+      text_for(&ring, std::f64::consts::FRAC_PI_2, None).as_deref(),
+      Some("90 deg")
+    );
     assert_eq!(ring.unit(), HandleUnit::Angle);
   }
 }

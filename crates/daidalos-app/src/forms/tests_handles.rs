@@ -432,8 +432,48 @@ mod the_rest {
   fn the_scale_arrow_starts_at_the_chosen_fixed_point() {
     let (form, host) = scale_form();
     form.set_choice(transform::ABOUT, 1);
-    let (origin, _) = arrow_of(&only(&host));
+    let arrow = only(&host);
+    let (origin, _) = arrow_of(&arrow);
     assert!(origin.length() < 1e-5, "the coordinate origin: {origin:?}");
+    // The reference is the farthest corner (50, 20, 10), not the one nearest the origin: factor 2 is twice its distance.
+    let far = Vec3::new(50.0, 20.0, 10.0).length();
+    assert!((arrow.value - 2.0 * f64::from(far)).abs() < 1e-2, "{}", arrow.value);
+  }
+
+  #[test]
+  fn handles_never_write_a_value_the_field_refuses() {
+    let (form, host) = scale_form();
+    host.set_value("factor", 0.0);
+    assert_eq!(
+      form.values().text("factor"),
+      "0.001",
+      "the range of the factor starts at 0.001"
+    );
+    host.set_value("factor", -50.0);
+    assert_eq!(form.values().text("factor"), "0.001");
+
+    let (kit, model, step, body) = block();
+    let edge = edges_where(&model, body, step, |hint| (hint.centroid[2] - 10.0).abs() < 1e-6);
+    let fillet = real_form(DressUpEditor::fillet(), kit.shared(), FormMode::Create);
+    fillet.set_refs(dressup::EDGES, edge);
+    FormHandles::host(&fillet).set_value("size", -4.0);
+    assert!(!fillet.values().text(dressup::SIZE).starts_with('-'));
+
+    let top = faces_where(&model, body, step, |hint| {
+      hint.normal.is_some_and(|normal| normal[2] > 0.999)
+    });
+    let hole = real_form(HoleEditor, kit.shared(), FormMode::Create);
+    hole.set_refs(hole::FACE, top.clone());
+    FormHandles::host(&hole).set_value("depth", -2.0);
+    assert!(
+      !hole.values().text(hole::DEPTH).starts_with('-'),
+      "{}",
+      hole.values().text(hole::DEPTH)
+    );
+    let shell = real_form(ShellEditor, kit.shared(), FormMode::Create);
+    shell.set_refs(shell::FACES, top);
+    FormHandles::host(&shell).set_value("thickness", -1.0);
+    assert!(!shell.values().text(shell::THICKNESS).starts_with('-'));
   }
 
   #[test]

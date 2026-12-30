@@ -737,7 +737,14 @@ impl FormSession {
       .handle_specs()
       .into_iter()
       .find(|spec| spec.id == id && handles::is_plain_number(values.text(spec.field)))
-      .and_then(|spec| handles::text_for(&spec, world).map(|text| (spec.field, text)));
+      .and_then(|spec| {
+        let range = self
+          .descs()
+          .iter()
+          .find(|desc| desc.id == spec.field)
+          .and_then(|desc| desc.range);
+        handles::text_for(&spec, world, range).map(|text| (spec.field, text))
+      });
     if let Some((field, text)) = written {
       self.set_text(field, &text);
     }

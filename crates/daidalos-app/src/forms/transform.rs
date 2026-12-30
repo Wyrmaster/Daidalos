@@ -314,6 +314,18 @@ fn body_centre(bodies: &[daidalos_model::document::BodyId], model: &Model) -> Op
     .then(|| std::array::from_fn(|axis| (min[axis] + max[axis]) / 2.0))
 }
 
+/// The corner of the box that is farthest from `from`.
+fn far_corner(bounds: &Bounds, from: Vec3) -> Vec3 {
+  Vec3::from_array(std::array::from_fn(|axis| {
+    let (low, high) = (bounds.0[axis] as f32, bounds.1[axis] as f32);
+    if (high - from[axis]).abs() >= (low - from[axis]).abs() {
+      high
+    } else {
+      low
+    }
+  }))
+}
+
 impl StepEditor for ScaleEditor {
   fn title(&self) -> &'static str {
     "Scale"
@@ -448,7 +460,9 @@ impl StepEditor for ScaleEditor {
     let Some(fixed) = Self::fixed_in(values, &bounds) else {
       return Vec::new();
     };
-    let reach = to_vec(bounds.1) - fixed;
+    // The corner of the box farthest from the fixed point: the reference does not collapse when the fixed point is a
+    // corner or the origin.
+    let reach = far_corner(&bounds, fixed) - fixed;
     if values.flag(UNIFORM) {
       let length = reach.length();
       let (direction, reference) = if length > 1e-6 {
