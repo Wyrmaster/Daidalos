@@ -688,3 +688,47 @@ fn poles_and_apexes_do_not_break_the_edge_check() {
     }
   }
 }
+
+#[test]
+fn groups_are_not_exported_and_change_no_byte_of_the_file() {
+  use daidalos_model::document::{GroupItem, GroupKind};
+  let (plain, body) = plate();
+  let mut grouped = plain.clone();
+  let outer = grouped.create_group("Outer".into(), GroupKind::Bodies, None).unwrap();
+  let inner = grouped
+    .create_group("Inner".into(), GroupKind::Bodies, Some(outer))
+    .unwrap();
+  grouped.move_item(GroupItem::Body(body), Some(inner), None).unwrap();
+  let (plain_model, grouped_model) = (
+    rebuild_with(&Assets::new(), &plain),
+    rebuild_with(&Assets::new(), &grouped),
+  );
+  for format in [
+    ExportFormat::StlBinary,
+    ExportFormat::StlAscii,
+    ExportFormat::ThreeMf,
+    ExportFormat::Step,
+  ] {
+    let (a, _) = export(&plain_model, &[body], &options(format));
+    let (b, _) = export(&grouped_model, &[body], &options(format));
+    assert_eq!(without_step_header(&a), without_step_header(&b), "{format:?}");
+    assert!(
+      !String::from_utf8_lossy(&b).contains("Outer"),
+      "the group name is not in the {format:?} file"
+    );
+  }
+}
+
+/// A STEP file without what differs per run: the FILE_NAME entry (name, time stamp) and the lines that carry the
+/// translator's running product number. Other formats are returned unchanged.
+fn without_step_header(bytes: &[u8]) -> Vec<u8> {
+  let text = String::from_utf8_lossy(bytes);
+  match (text.find("FILE_NAME("), text.find("FILE_SCHEMA(")) {
+    (Some(from), Some(to)) if from < to && text.starts_with("ISO-10303") => {
+      let rest = &text[to..];
+      let kept: Vec<&str> = rest.lines().filter(|line| !line.contains("STEP translator")).collect();
+      kept.join("\n").into_bytes()
+    }
+    _ => bytes.to_vec(),
+  }
+}

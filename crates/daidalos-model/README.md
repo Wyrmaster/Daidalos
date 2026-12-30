@@ -19,6 +19,7 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 | `src/document/validate.rs` | `Document::validate`: limits, ids, names, parameter cycles, references, sketches.                             |
 | `src/document/format.rs`   | `FORMAT_VERSION`, `to_json`, `from_json`, `from_json_with` (migration hook), `peek_version`.                  |
 | `src/document/timeline.rs` | T-16: `set_suppressed`, `move_step`, `delete_step`, `dependents`, `apply_states`, `apply_model`.             |
+| `src/document/{group,groups}.rs` | FR-24: `Group`, `GroupKind`, `GroupItem`, `GroupEntry`; the group operations, the browser tree, selection helper and membership upkeep of `Document`. |
 | `src/document/usage.rs`    | `parameter_users` (steps whose expressions mention a parameter, read with the expression parser), `rename_parameter` (keeps the list position), `set_body_visible` (the saved, exported flag of a body). |
 | `src/history.rs`           | T-17: `History` (undo/redo through `Arc<Document>` snapshots, groups, merging, dirty flag).                   |
 | `src/document/{body,ids,names,expression,error}.rs` | Body records, `StepId`/`BodyId`, name rules, `Expression`, `DocumentError`.         |
@@ -29,6 +30,40 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 | `src/rebuild/{meshes,bodies}.rs` | T-18: loading mesh bodies into the rebuild (`MeshSet`, `MeshProblem`), and `Model::{view, measure, bounds, distance, export_list}` for solids and mesh bodies. |
 | `src/document/builder.rs`  | `DocumentBuilder`, `Document::from_steps`: bulk construction, validated once. |
 | `src/tests/`               | `expr.rs`, `parameters.rs`, `hostile.rs` (deep and huge input, pseudo-random), `document.rs`, `support.rs`; `naming.rs`, `rebuild.rs`, `rebuild_kinds.rs`, `rebuild_support.rs` (real kernel); `mesh.rs` (T-18); `import.rs` (T-25); `bench.rs`, `bracket.rs`, `model_support.rs` (T-19). |
+
+## Groups (FR-24, T-108, T-109, T-113)
+
+Named groups tidy the browser. They live in the document (`groups`, `next_group_id`, both left out of the file while
+empty (`next_group_id` can stay above 1 after the last group was dissolved, so it is then still written), so the format
+version stays 1: an old file loads without groups, an old program refuses a file that has them
+because of `deny_unknown_fields`). Groups are not steps; the timeline, the rebuild, export and measuring never read
+them.
+
+- `Group { id: GroupId, name, kind: GroupKind (Bodies | Sketches), parent: Option<GroupId>, members: Vec<GroupItem> }`.
+  `GroupItem` is `Body(BodyId)` or `Sketch(StepId)` (a sketch step). Sub-groups name their parent; the order of
+  `Document::groups()` is the order among siblings. Names are free (duplicates allowed, `check_name` rules).
+- Rules (`Document::validate`, also on every load): unique ids below `next_group_id`, parent exists and is of the same
+  kind, no cycle (also in long chains), members exist, are of the group's kind and are in one group only, at most
+  `MAX_GROUPS`. A broken file is refused with `DocumentError::BadGroup`.
+- Edits (atomic, nothing changes on an error): `create_group(name, kind, parent)`, `rename_group`,
+  `move_group(id, parent)` (always becomes the last sibling; there is no way to place a group elsewhere), `move_item(item, to: Option<GroupId>, index)` (`None` takes the
+  item out of every group), `dissolve_group` and `delete_group` (the same: contents move to the group above, nothing
+  inside is deleted; the sub-groups do not take the dissolved group's slot but end up last among the siblings above). Wrong kind: `BadGroup`; unknown ids: `UnknownGroup`, `UnknownBody`, `UnknownStep`.
+- For the browser: `groups()`, `group(id)`, `group_of(item)`, `parent_of_group(id)`, `item_exists(item)`,
+  `group_children(parent, kind)` (the rows below a parent or at the top of a section: sub-groups first, then items;
+  at the top the items in no group), `ungrouped(kind)`.
+- Selection: `group_items(id)` and `group_bodies(id)` expand a group, nested groups included, in browser order;
+  `expand_bodies(bodies, groups)` is the helper for `selection_changed`: picked bodies first, then the bodies of the
+  picked groups, each once; sketch groups add nothing (AC-24.5).
+- Membership after a rebuild: removing a step, a body or a mesh body prunes the groups by itself (`delete_step`,
+  `remove_bodies_created_by`, `remove_body`). After a rebuild call `apply_model_groups(&known, &model)` (or its two
+  parts): `adopt_new_bodies(known)` puts a body that is not in `known` (the body ids before the edit), is in no group
+  and whose step refers to a grouped body into the group of the first body the step refers to (the target of a
+  Combine); `drop_vanished_bodies(model)` takes a body out of its group when its step was built but the body is not in
+  the model any more (a Combine tool). Bodies of suppressed, failed or rolled back steps stay; a cancelled model changes
+  nothing. A body the owner took out of a group is not pulled back, because it is in `known`. Pass `known` only after an
+  edit that added steps or bodies, never on undo, redo, load or a stale rebuild (every body that came back would count
+  as new). A Combine tool that left its group does not return when the Combine is suppressed later.
 
 ## Expressions
 

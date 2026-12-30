@@ -4,6 +4,7 @@ mod bench;
 mod bracket;
 mod document;
 mod expr;
+mod groups;
 mod history;
 mod hostile;
 mod import;

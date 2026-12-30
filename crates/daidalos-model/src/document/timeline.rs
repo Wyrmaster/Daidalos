@@ -112,6 +112,7 @@ impl Document {
     self
       .bodies
       .retain(|body| !matches!(body.kind, BodyKind::Solid { created_by } if created_by == id));
+    self.prune_groups();
     if self.rollback == Some(id) {
       self.rollback = index.checked_sub(1).map(|previous| self.timeline[previous].id);
     }

@@ -27,3 +27,7 @@ id_type!(
   /// Identifies a body.
   BodyId
 );
+id_type!(
+  /// Identifies a group of the browser.
+  GroupId
+);
