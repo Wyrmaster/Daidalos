@@ -15,7 +15,7 @@ use super::handles::FormHandles;
 use super::picker::{Picker, RefSpec};
 use super::preview::PreviewStatus;
 use super::session::{FieldStatus, FieldView, FormSession, Request};
-use crate::viewport::handle_view::HandleHost;
+use crate::viewport::handle_core::HandleHost;
 use crate::viewport::selection::SelectionItem;
 use crate::viewport::widget::Viewport;
 

@@ -10,10 +10,11 @@ use super::extrude::{DISTANCE, EXTENT, ExtrudeEditor, FLIP, SYMMETRIC};
 use super::handles::{FormHandles, LOCKED_BY_FORMULA};
 use super::session::{FormMode, FormSession};
 use super::testkit::{preview_volume, real_form};
+use crate::viewport::camera::Ray;
 use crate::viewport::demo::build_demo;
-use crate::viewport::handle_view::HandleHost;
+use crate::viewport::handle_core::HandleHost;
 use crate::viewport::handles::{
-  HandleModel, HandleShape, HandleView, ScreenHandle, drag_distance, place, snap, snap_step,
+  HandleModel, HandleShape, HandleView, ScreenHandle, drag_along, line_parameter, place, snap, snap_step,
 };
 use std::rc::Rc;
 
@@ -139,7 +140,15 @@ fn a_pointer_drag_goes_through_snapping_into_the_field_and_the_committed_step() 
   };
   // Grab the arrow and move the pointer 31 pixels up: 7.75 mm more, snapped to the 0.5 mm grid.
   let (grab, now) = (arrow.grip, arrow.grip + Vec2::new(0.0, -31.0));
-  let raw = drag_distance(&arrow, handle.value, (grab, now)).unwrap();
+  let ray = |at: Vec2| Ray {
+    origin: Vec3::new(50.0, (at.x - 300.0) / 4.0, (300.0 - at.y) / 4.0),
+    direction: -Vec3::X,
+  };
+  let HandleShape::Arrow { origin, direction } = handle.shape else {
+    panic!("an arrow expected");
+  };
+  let grabbed = line_parameter(origin, direction, &ray(grab)).unwrap();
+  let raw = drag_along((origin, direction), (handle.value, grabbed), &ray(now)).unwrap();
   assert!((raw - 17.75).abs() < 1e-3, "{raw}");
   host.set_value(handle.id, snap(raw, snap_step(handle.unit, 0.5, false)));
   assert_eq!(form.values().text(DISTANCE), "18 mm");

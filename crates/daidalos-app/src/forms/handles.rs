@@ -10,7 +10,7 @@ use glam::Vec3;
 
 use super::expr::{ExprKind, ExprStatus, check_expression, shown};
 use super::session::FormSession;
-use crate::viewport::handle_view::HandleHost;
+use crate::viewport::handle_core::HandleHost;
 use crate::viewport::handles::{HandleId, HandleModel, HandleShape, HandleUnit};
 
 /// Why a handle cannot be dragged.
@@ -48,8 +48,8 @@ impl HandleSpec {
     }
   }
 
-  #[cfg_attr(not(test), expect(dead_code, reason = "first used by the Rotate handle (T-121)"))]
   /// A ring about `axis` through `center` that drives an angle field.
+  #[cfg_attr(not(test), expect(dead_code, reason = "first used by the Rotate handle (T-121)"))]
   pub fn ring(id: HandleId, field: &'static str, (center, axis): (Vec3, Vec3), factor: f64) -> Self {
     Self {
       id,
@@ -121,6 +121,14 @@ impl HandleHost for FormHandles {
   fn set_value(&self, id: HandleId, value: f64) {
     self.form.set_handle_value(id, value);
   }
+
+  fn field_text(&self, id: HandleId) -> Option<String> {
+    self.form.handle_field_text(id)
+  }
+
+  fn restore_text(&self, id: HandleId, text: &str) {
+    self.form.restore_handle_text(id, text);
+  }
 }
 
 #[cfg(test)]
@@ -146,6 +154,17 @@ mod tests {
       "",
       "12 mm mm",
     ] {
+      assert!(!is_plain_number(text), "{text}");
+    }
+  }
+
+  #[test]
+  fn odd_spellings_of_numbers_are_judged_as_the_parser_reads_them() {
+    for text in ["1e3", ".5", "+5", "-0", "5 mm", "5mm"] {
+      assert!(is_plain_number(text), "{text}");
+    }
+    // A parameter that is named like a unit is a name, not a number.
+    for text in ["mm", "m", "in", "deg"] {
       assert!(!is_plain_number(text), "{text}");
     }
   }

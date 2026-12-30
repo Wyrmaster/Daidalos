@@ -24,7 +24,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 use super::cube;
-use super::handle_view::HandlePress;
+use super::handle_view::{HandlePress, camera_may_move};
 use super::selection::{ClickMode, SelectionEvent};
 use super::widget::Viewport;
 
@@ -216,6 +216,10 @@ fn attach_keys(viewport: &Rc<Viewport>) {
       ) else {
         return glib::Propagation::Proceed;
       };
+      // Escape during a handle drag cancels the drag only: the selection stays.
+      if command == KeyCommand::ClearSelection && viewport.handle_abort() {
+        return glib::Propagation::Stop;
+      }
       let handled = match command {
         KeyCommand::ClearSelection => viewport.clear_selection(),
         KeyCommand::SelectAllBodies => {
@@ -247,7 +251,10 @@ enum DragTarget {
 /// What a press at `at` starts. A handle under the pointer takes it before the view cube, the camera and every pick; a
 /// handle that cannot be dragged swallows it.
 fn target_of(viewport: &Viewport, pressed: Press, at: Vec2) -> DragTarget {
-  if pressed.button == 1 {
+  let orientation = viewport.state.borrow().camera.orientation();
+  let on_cube = cube::hit(at, viewport_size(viewport), orientation).is_some();
+  // The view cube is in front of the handles (the hover leaves them alone there too).
+  if pressed.button == 1 && !on_cube {
     match viewport.handle_press(at) {
       HandlePress::Grabbed => return DragTarget::Handle,
       HandlePress::Locked => return DragTarget::None,
@@ -255,8 +262,6 @@ fn target_of(viewport: &Viewport, pressed: Press, at: Vec2) -> DragTarget {
     }
   }
   let action = gated_drag_action(viewport.mode(), pressed.button, pressed.shift, pressed.ctrl);
-  let orientation = viewport.state.borrow().camera.orientation();
-  let on_cube = cube::hit(at, viewport_size(viewport), orientation).is_some();
   match (on_cube && pressed.button == 1, action) {
     (true, _) => DragTarget::Cube,
     (false, Some(action)) => DragTarget::Camera(action),
@@ -344,7 +349,7 @@ fn connect_cancel(gesture: &gtk::GestureDrag, viewport: &Rc<Viewport>, target: &
   gesture.connect_cancel(move |_, _| {
     if let Some(viewport) = weak.upgrade() {
       viewport.pressed.set(false);
-      viewport.handle_release();
+      viewport.handle_abort();
     }
     target.set(DragTarget::None);
   });
@@ -397,6 +402,9 @@ fn attach_scroll(viewport: &Rc<Viewport>) {
       let Some(viewport) = weak.upgrade() else {
         return glib::Propagation::Proceed;
       };
+      if !camera_may_move(viewport.handle_dragging()) {
+        return glib::Propagation::Stop;
+      }
       let wheel = controller.unit() == gdk::ScrollUnit::Wheel;
       let modifiers = controller.current_event_state();
       let action = scroll_action(
@@ -440,6 +448,9 @@ fn attach_pinch(viewport: &Rc<Viewport>) {
       let Some(viewport) = weak.upgrade() else {
         return;
       };
+      if !camera_may_move(viewport.handle_dragging()) {
+        return;
+      }
       let center = gesture.bounding_box_center().map(|(x, y)| point_of(x, y));
       viewport.user_moved();
       let factor = pinch_factor(previous.replace(scale), scale);

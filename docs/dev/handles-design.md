@@ -98,6 +98,24 @@ drag). The view cube, scrolling and other buttons are unchanged, so the camera k
    host (only if it is still this dialog's). A rebuild or a document change does not matter: the handle is recomputed
    from the form's values and the preview model on every notify.
 
+## Review changes (after e5f6cd4)
+
+- The drag mapping is exact: at the press the viewport keeps the camera; the value is the press-time value plus how far the
+  point of the 3D line that lies closest to the pointer's ray has moved along the line (`handles::line_parameter`,
+  `drag_along`). It is right in perspective and orthographic views and for lines that point strongly at the eye, and the
+  grip stays under the pointer. A line parallel to the ray (end-on) has no such point: the press is swallowed. A ring is
+  still measured by the angle the pointer sweeps about the ring's centre.
+- While a handle is dragged, the scroll wheel, the touchpad scroll and pinch do not move the camera
+  (`handle_view::camera_may_move`).
+- Escape during a drag cancels the grab: the field gets the text it had at the press, and the selection is not cleared. A
+  cancelled sequence (focus lost, the compositor took the pointer) does the same (decision: restore, so that a lost drag
+  never leaves a half-made value behind). Releasing the button keeps the value.
+- Installing a new host (a second dialog opens during a drag) ends the old drag, restores its field and clears the hover.
+- The press is not given to a handle under the view cube, like the hover.
+- The cursor is reset only when the handle code set it.
+- A drag writes the field's own default unit (`mm`, `deg`, a plain number for a factor), also when the field was typed in
+  another unit (`1 in` becomes `25.4 mm`). The state lives in `viewport/handle_core.rs` (pure, tested).
+
 ## How an editor declares handles (the API for T-120 to T-122)
 
 ```rust

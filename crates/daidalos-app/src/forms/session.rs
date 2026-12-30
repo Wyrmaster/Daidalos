@@ -697,6 +697,19 @@ impl FormSession {
       .collect()
   }
 
+  /// The text of the field handle `id` drives.
+  pub fn handle_field_text(&self, id: &str) -> Option<String> {
+    let field = self.handle_specs().into_iter().find(|spec| spec.id == id)?.field;
+    Some(self.values().text(field).to_string())
+  }
+
+  /// Puts back the text a cancelled drag started from.
+  pub fn restore_handle_text(&self, id: &str, text: &str) {
+    if let Some(spec) = self.handle_specs().into_iter().find(|spec| spec.id == id) {
+      self.set_text(spec.field, text);
+    }
+  }
+
   /// A drag gives handle `id` the value `world`: the field gets the number as text. A field that holds anything but a plain
   /// number is left alone (the handle is locked, but the text may have changed since it was asked for).
   pub fn set_handle_value(&self, id: &str, world: f64) {

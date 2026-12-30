@@ -7,6 +7,7 @@ use std::f32::consts::TAU;
 
 use glam::{Vec2, Vec3};
 
+use super::camera::Ray;
 use super::picking::segment_distance;
 
 /// How far the pointer may be from a handle and still take it, in logical pixels (the arrow is drawn 8 pixels wide).
@@ -199,11 +200,21 @@ pub fn hit(handles: &[(HandleId, ScreenHandle)], at: Vec2) -> Option<HandleId> {
     .map(|(id, _)| id)
 }
 
-/// The value after the pointer went from `grab` to `now` while the arrow was dragged: the pointer's movement projected on
-/// the line's direction on the screen, in world units, added to the value at the grab. `None` when the line is seen
-/// end-on.
-pub fn drag_distance(arrow: &ScreenArrow, start: f64, (grab, now): (Vec2, Vec2)) -> Option<f64> {
-  (arrow.pixels_per_unit > 0.0).then(|| start + f64::from((now - grab).dot(arrow.unit) / arrow.pixels_per_unit))
+/// Where along the line through `origin` in `direction` the pointer's ray passes it closest (the parameter of that point:
+/// `origin + direction * t`). `None` when the ray runs parallel to the line: seen end-on, a drag has no meaning.
+pub fn line_parameter(origin: Vec3, direction: Vec3, ray: &Ray) -> Option<f64> {
+  let (u, v) = (direction.as_dvec3(), ray.direction.as_dvec3());
+  let w = origin.as_dvec3() - ray.origin.as_dvec3();
+  let (b, d, e) = (u.dot(v), u.dot(w), v.dot(w));
+  let denominator = u.dot(u) * v.dot(v) - b * b;
+  (denominator.abs() > 1e-9 * u.dot(u) * v.dot(v)).then(|| (b * e - v.dot(v) * d) / denominator)
+}
+
+/// The value of an arrow's handle for a pointer ray: the value at the press plus how far along the line the point under
+/// the pointer is from the point the press grabbed. The point on the line under the pointer is exact in a perspective view
+/// too, however the line points to the eye, so the grip stays under the pointer.
+pub fn drag_along(line: (Vec3, Vec3), (start, grabbed): (f64, f64), ray: &Ray) -> Option<f64> {
+  line_parameter(line.0, line.1, ray).map(|now| start + now - grabbed)
 }
 
 /// The angle a pointer step from `previous` to `now` turns a ring about `center`, in radians (positive about the axis, by
@@ -310,6 +321,14 @@ mod tests {
     assert_eq!(hit(&[], Vec2::new(200.0, 150.0)), None);
   }
 
+  /// The ray of a pixel of the plain view above (looking down -Z).
+  fn ray(at: Vec2) -> Ray {
+    Ray {
+      origin: Vec3::new((at.x - 200.0) / 2.0, (150.0 - at.y) / 2.0, 50.0),
+      direction: -Vec3::Z,
+    }
+  }
+
   #[test]
   fn an_arrow_seen_end_on_is_placed_pointing_up_but_cannot_be_dragged() {
     let end_on = placed(&arrow_model("z", Vec3::Z, 0.0)).1;
@@ -318,42 +337,63 @@ mod tests {
     };
     assert_eq!(arrow.pixels_per_unit, 0.0);
     assert!(!end_on.is_draggable());
-    assert_eq!(drag_distance(arrow, 5.0, (Vec2::ZERO, Vec2::new(30.0, 30.0))), None);
+    assert_eq!(
+      drag_along((Vec3::ZERO, Vec3::Z), (5.0, 0.0), &ray(Vec2::new(230.0, 180.0))),
+      None
+    );
   }
 
   #[test]
-  fn a_drag_along_the_line_is_the_pointer_movement_over_the_scale() {
-    let ScreenHandle::Arrow(arrow) = placed(&arrow_model("x", Vec3::X, 10.0)).1 else {
-      panic!("arrow expected");
-    };
+  fn a_drag_along_the_line_is_the_point_on_the_line_under_the_pointer() {
+    let line = (Vec3::ZERO, Vec3::X);
     let grab = Vec2::new(230.0, 150.0);
+    let grabbed = line_parameter(line.0, line.1, &ray(grab)).unwrap();
+    let value = |to: Vec2| drag_along(line, (10.0, grabbed), &ray(to)).unwrap();
     // 20 pixels to the right is 10 mm further along x (2 pixels per mm).
-    assert!((drag_distance(&arrow, 10.0, (grab, grab + Vec2::new(20.0, 0.0))).unwrap() - 20.0).abs() < 1e-4);
+    assert!((value(grab + Vec2::new(20.0, 0.0)) - 20.0).abs() < 1e-4);
     // Back past the origin gives a negative distance: the extrusion reverses.
-    assert!((drag_distance(&arrow, 10.0, (grab, grab - Vec2::new(60.0, 0.0))).unwrap() + 20.0).abs() < 1e-4);
+    assert!((value(grab - Vec2::new(60.0, 0.0)) + 20.0).abs() < 1e-4);
     // Movement across the line changes nothing.
-    assert!((drag_distance(&arrow, 10.0, (grab, grab + Vec2::new(0.0, 80.0))).unwrap() - 10.0).abs() < 1e-4);
+    assert!((value(grab + Vec2::new(0.0, 80.0)) - 10.0).abs() < 1e-4);
     // A line along y goes up the screen: dragging up is positive.
-    let ScreenHandle::Arrow(up) = placed(&arrow_model("y", Vec3::Y, 0.0)).1 else {
-      panic!("arrow expected");
-    };
-    assert!((drag_distance(&up, 0.0, (grab, grab - Vec2::new(0.0, 10.0))).unwrap() - 5.0).abs() < 1e-4);
+    let up = (Vec3::ZERO, Vec3::Y);
+    let at_grab = line_parameter(up.0, up.1, &ray(grab)).unwrap();
+    let moved = drag_along(up, (0.0, at_grab), &ray(grab - Vec2::new(0.0, 10.0))).unwrap();
+    assert!((moved - 5.0).abs() < 1e-4);
+  }
+
+  #[test]
+  fn a_line_pointing_at_the_eye_in_perspective_keeps_its_grip_under_the_pointer() {
+    use crate::viewport::camera::Camera;
+    let mut camera = Camera::default();
+    camera.set_size(800.0, 600.0);
+    let (right, _, back) = camera.basis();
+    // Strongly towards the eye, a little aside so that it is not exactly end-on.
+    let direction = (back + right * 0.25).normalize();
+    let origin = camera.target();
+    let grab = camera.project(origin + direction * 10.0, None).unwrap();
+    let grabbed = line_parameter(origin, direction, &camera.ray(grab)).unwrap();
+    assert!((grabbed - 10.0).abs() < 1e-2, "{grabbed}");
+    for far in [30.0_f32, 60.0, 90.0] {
+      let pointer = camera.project(origin + direction * far, None).unwrap();
+      let value = drag_along((origin, direction), (10.0, grabbed), &camera.ray(pointer)).unwrap();
+      let grip = camera.project(origin + direction * value as f32, None).unwrap();
+      assert!(grip.distance(pointer) < 0.5, "at {far}: grip {grip}, pointer {pointer}");
+      assert!((value - f64::from(far)).abs() < 0.05, "at {far}: {value}");
+    }
   }
 
   #[test]
   fn a_foreshortened_line_scales_the_drag() {
     // The line is seen at a quarter of its length: the same pointer movement is four times as many mm.
-    let project = |point: Vec3| Some(Vec2::new(200.0 + point.x * 0.5, 150.0));
-    let view = HandleView {
-      project: &project,
-      pixel_size: &|_| 0.5,
-      view_direction: &|_| -Vec3::Z,
-    };
-    let Some(ScreenHandle::Arrow(arrow)) = place(&arrow_model("x", Vec3::X, 0.0), &view) else {
-      panic!("arrow expected");
+    let ray = |at: Vec2| Ray {
+      origin: Vec3::new((at.x - 200.0) / 0.5, 0.0, 50.0),
+      direction: -Vec3::Z,
     };
     let grab = Vec2::new(200.0, 150.0);
-    assert!((drag_distance(&arrow, 0.0, (grab, grab + Vec2::new(10.0, 0.0))).unwrap() - 20.0).abs() < 1e-3);
+    let grabbed = line_parameter(Vec3::ZERO, Vec3::X, &ray(grab)).unwrap();
+    let value = drag_along((Vec3::ZERO, Vec3::X), (0.0, grabbed), &ray(grab + Vec2::new(10.0, 0.0))).unwrap();
+    assert!((value - 20.0).abs() < 1e-3);
   }
 
   #[test]

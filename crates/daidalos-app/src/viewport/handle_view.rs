@@ -1,28 +1,20 @@
 //! On-canvas handles (FR-26) in the viewport: the dialog that owns the handles gives the viewport a `HandleHost`; the
 //! viewport asks it what the handles are now, finds the one under the pointer before any pick, captures a drag that starts
-//! on one (the camera and the selection do not change) and hands every new value back to the host. The drawing is in
-//! `handle_paint.rs`, the geometry in `handles.rs`.
+//! on one (the camera and the selection do not change) and hands every new value back to the host. The state is in
+//! `handle_core.rs`, the drawing in `handle_paint.rs`, the geometry in `handles.rs`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use glam::{Vec2, Vec3};
 use gtk::prelude::*;
 
 use super::camera::{Camera, Projection};
-use super::handles::{
-  HandleId, HandleModel, HandleUnit, HandleView, ScreenHandle, drag_distance, hit, place, ring_step, snap, snap_step,
-};
+use super::handle_core::HandleCore;
+pub use super::handle_core::HandleHost;
+use super::handles::{HandleId, HandleView, ScreenHandle, hit, place};
 use super::pose::Pose;
 use super::widget::Viewport;
-
-/// What owns the handles: the dialog of an operation.
-pub trait HandleHost {
-  /// The handles as the dialog's values say now (called again after every change of the dialog).
-  fn handles(&self) -> Vec<HandleModel>;
-  /// A drag wants the handle to have `value` (world units; already snapped).
-  fn set_value(&self, id: HandleId, value: f64);
-}
 
 /// What a press on the viewport finds at a handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,28 +27,13 @@ pub enum HandlePress {
   Grabbed,
 }
 
-/// A drag in progress.
-struct Drag {
-  id: HandleId,
-  unit: HandleUnit,
-  /// The value at the press, and the pointer there and at the last step.
-  start: f64,
-  grab: Vec2,
-  last: Vec2,
-  /// The handle as it was seen at the press: a drag measures against that, not against the arrow that follows the value.
-  screen: ScreenHandle,
-  /// The angle turned so far (a ring).
-  turned: f64,
-}
-
 /// What the viewport knows about the handles of the open dialog.
 pub(super) struct HandleState {
-  host: RefCell<Option<Rc<dyn HandleHost>>>,
-  models: RefCell<Vec<HandleModel>>,
-  hover: Cell<Option<HandleId>>,
-  drag: RefCell<Option<Drag>>,
+  core: HandleCore,
   pub(super) canvas: gtk::DrawingArea,
   drawn: Cell<Option<Pose>>,
+  /// The handle code set the cursor (so that it only resets a cursor that is its own).
+  cursor: Cell<bool>,
 }
 
 impl HandleState {
@@ -65,27 +42,17 @@ impl HandleState {
     canvas.set_can_target(false);
     canvas.set_visible(false);
     Self {
-      host: RefCell::default(),
-      models: RefCell::default(),
-      hover: Cell::new(None),
-      drag: RefCell::default(),
+      core: HandleCore::default(),
       canvas,
       drawn: Cell::new(None),
+      cursor: Cell::new(false),
     }
   }
+}
 
-  pub(super) fn hover(&self) -> Option<HandleId> {
-    self.hover.get()
-  }
-
-  /// The id of the handle being dragged.
-  pub(super) fn dragging(&self) -> Option<HandleId> {
-    self.drag.borrow().as_ref().map(|drag| drag.id)
-  }
-
-  pub(super) fn models(&self) -> Vec<HandleModel> {
-    self.models.borrow().clone()
-  }
+/// Whether the camera may be moved by scrolling, pinching or a command: not while a handle is dragged.
+pub fn camera_may_move(handle_dragging: bool) -> bool {
+  !handle_dragging
 }
 
 /// World size of a pixel at `point`.
@@ -109,35 +76,27 @@ fn view_direction_at(camera: &Camera, point: Vec3) -> Vec3 {
 }
 
 impl Viewport {
-  /// Gives the viewport the handles of a dialog; they are drawn and can be dragged until `clear_handle_host`.
+  /// Gives the viewport the handles of a dialog; they are drawn and can be dragged until `clear_handle_host`. A drag of an
+  /// older dialog ends (its field gets its text back) and its hover goes.
   pub fn set_handle_host(&self, host: Rc<dyn HandleHost>) {
-    *self.handles.host.borrow_mut() = Some(host);
+    self.handles.core.install(host);
+    self.reset_handle_cursor();
     self.handles_changed();
   }
 
   /// Takes the handles of `host` away (not those of a newer dialog).
   pub fn clear_handle_host(&self, host: &Rc<dyn HandleHost>) {
-    let same = self
-      .handles
-      .host
-      .borrow()
-      .as_ref()
-      .is_some_and(|held| Rc::ptr_eq(held, host));
-    if same {
-      *self.handles.host.borrow_mut() = None;
-      self.handle_release();
-      self.handles.models.borrow_mut().clear();
-      self.set_handle_hover(None);
+    if self.handles.core.remove(host) {
+      self.reset_handle_cursor();
       self.handles.canvas.set_visible(false);
+      self.handles.canvas.queue_draw();
     }
   }
 
   /// The dialog's values changed: the handles are asked for again and drawn.
   pub fn handles_changed(&self) {
-    let host = self.handles.host.borrow().clone();
-    let models = host.map(|host| host.handles()).unwrap_or_default();
-    self.handles.canvas.set_visible(!models.is_empty());
-    *self.handles.models.borrow_mut() = models;
+    let any = self.handles.core.refresh();
+    self.handles.canvas.set_visible(any);
     self.handles.canvas.queue_draw();
   }
 
@@ -155,7 +114,7 @@ impl Viewport {
 
   /// The handles on the screen now, in the order the dialog lists them.
   pub fn screen_handles(&self) -> Vec<(HandleId, ScreenHandle)> {
-    let models = self.handles.models.borrow().clone();
+    let models = self.handles.core.models();
     if models.is_empty() {
       return Vec::new();
     }
@@ -185,16 +144,6 @@ impl Viewport {
     hit(&self.screen_handles(), at)
   }
 
-  fn model_of(&self, id: HandleId) -> Option<HandleModel> {
-    self
-      .handles
-      .models
-      .borrow()
-      .iter()
-      .find(|model| model.id == id)
-      .cloned()
-  }
-
   /// The pointer moved (or left: `None`) with no button down: the handle under it is highlighted and the cursor shows it.
   pub(super) fn update_handle_hover(&self, at: Option<Vec2>) {
     let found = at.and_then(|at| self.handle_at(at));
@@ -203,35 +152,50 @@ impl Viewport {
 
   /// Hit-tests again at the pointer after the camera or the handles moved under it.
   fn refresh_hover(&self) {
-    if self.handles.drag.borrow().is_none() && !self.pressed.get() {
+    if self.handles.core.dragging().is_none() && !self.pressed.get() {
       let at = self.pointer();
       self.update_handle_hover(at);
     }
   }
 
+  fn set_handle_cursor(&self, name: &str) {
+    self.handles.cursor.set(true);
+    self.area.set_cursor_from_name(Some(name));
+  }
+
+  /// Gives the cursor back, if the handles set it.
+  fn reset_handle_cursor(&self) {
+    if self.handles.cursor.replace(false) {
+      self.area.set_cursor_from_name(None);
+      self.area.set_tooltip_text(None);
+    }
+  }
+
   fn set_handle_hover(&self, id: Option<HandleId>) {
-    if self.handles.hover.replace(id) == id {
+    if !self.handles.core.set_hover(id) {
       return;
     }
-    let model = id.and_then(|id| self.model_of(id));
-    self
-      .area
-      .set_tooltip_text(model.as_ref().and_then(|model| model.locked.as_deref()));
+    let model = id.and_then(|id| self.handles.core.model(id));
     match &model {
-      Some(model) if model.locked.is_some() => self.area.set_cursor_from_name(Some("not-allowed")),
-      Some(_) => self.area.set_cursor_from_name(Some("grab")),
-      None => self.area.set_cursor_from_name(None),
-    }
-    if id.is_some() {
-      self.selection().set_hover(None);
-      self.set_origin_hover(None);
+      Some(model) => {
+        self.area.set_tooltip_text(model.locked.as_deref());
+        self.set_handle_cursor(if model.locked.is_some() { "not-allowed" } else { "grab" });
+        self.selection().set_hover(None);
+        self.set_origin_hover(None);
+      }
+      None => self.reset_handle_cursor(),
     }
     self.handles.canvas.queue_draw();
   }
 
   /// Whether the pointer is on a handle (the hover pick of items then stays away).
   pub(super) fn is_over_handle(&self) -> bool {
-    self.handles.hover.get().is_some()
+    self.handles.core.hover().is_some()
+  }
+
+  /// Whether a handle is being dragged: the camera stays where it is meanwhile.
+  pub fn handle_dragging(&self) -> bool {
+    self.handles.core.dragging().is_some()
   }
 
   /// A left press at `at`: starts a drag when it is on a handle that can be dragged.
@@ -240,72 +204,63 @@ impl Viewport {
     let Some(id) = hit(&screen, at) else {
       return HandlePress::Nothing;
     };
-    let (Some(model), Some((_, handle))) = (self.model_of(id), screen.into_iter().find(|(found, _)| *found == id))
-    else {
+    let core = &self.handles.core;
+    let (Some(model), Some((_, handle))) = (core.model(id), screen.into_iter().find(|(found, _)| *found == id)) else {
       return HandlePress::Nothing;
     };
     if model.locked.is_some() || !handle.is_draggable() {
       return HandlePress::Locked;
     }
-    *self.handles.drag.borrow_mut() = Some(Drag {
-      id,
-      unit: model.unit,
-      start: model.value,
-      grab: at,
-      last: at,
-      screen: handle,
-      turned: 0.0,
-    });
-    self.area.set_cursor_from_name(Some("grabbing"));
+    let camera = {
+      let mut state = self.state.borrow_mut();
+      state
+        .camera
+        .set_size(self.area.width() as f32, self.area.height() as f32);
+      state.camera.clone()
+    };
+    core.begin((&model, handle), camera, at);
+    self.set_handle_cursor("grabbing");
     self.handles.canvas.queue_draw();
     HandlePress::Grabbed
   }
 
   /// The pointer is at `at` while a handle is dragged (`fine`: Ctrl is down).
   pub(super) fn handle_drag(&self, at: Vec2, fine: bool) {
-    let Some((id, unit, raw)) = self.drag_value(at) else {
-      return;
-    };
-    let host = self.handles.host.borrow().clone();
-    let value = snap(raw, snap_step(unit, crate::sketching::grid::precision(), fine));
-    if let Some(host) = host {
-      host.set_value(id, value);
-    }
+    self.handles.core.drag_to(at, fine, crate::sketching::grid::precision());
   }
 
-  /// The id, unit and unsnapped value of the dragged handle for a pointer at `at`.
-  fn drag_value(&self, at: Vec2) -> Option<(HandleId, HandleUnit, f64)> {
-    let mut slot = self.handles.drag.borrow_mut();
-    let drag = slot.as_mut()?;
-    let value = match &drag.screen {
-      ScreenHandle::Arrow(arrow) => drag_distance(arrow, drag.start, (drag.grab, at))?,
-      ScreenHandle::Ring(ring) => {
-        drag.turned += ring_step(ring.center, (drag.last, at), ring.counter_clockwise);
-        drag.start + drag.turned
-      }
-    };
-    drag.last = at;
-    Some((drag.id, drag.unit, value))
-  }
-
-  /// The button went up (or the sequence was cancelled): the drag is over.
+  /// The button went up: the drag is over and the value stays.
   pub(super) fn handle_release(&self) {
-    if self.handles.drag.borrow_mut().take().is_some() {
-      self.area.set_cursor_from_name(None);
-      self.handles.hover.set(None);
-      self.handles.canvas.queue_draw();
-      self.refresh_hover();
+    if self.handles.core.release() {
+      self.end_handle_drag();
     }
+  }
+
+  /// Escape, or the sequence was cancelled (focus lost, the compositor took the pointer): the drag is over and the field has
+  /// the text it had when the handle was grabbed.
+  pub fn handle_abort(&self) -> bool {
+    let aborted = self.handles.core.abort();
+    if aborted {
+      self.end_handle_drag();
+    }
+    aborted
+  }
+
+  fn end_handle_drag(&self) {
+    self.reset_handle_cursor();
+    self.handles.core.set_hover(None);
+    self.handles.canvas.queue_draw();
+    self.refresh_hover();
   }
 
   /// The handle being dragged, or hovered when none is (for the drawing).
   pub(super) fn handle_emphasis(&self) -> Option<HandleId> {
-    self.handles.dragging().or(self.handles.hover())
+    self.handles.core.dragging().or(self.handles.core.hover())
   }
 
   /// The handles as the dialog described them last.
-  pub(super) fn handle_models(&self) -> Vec<HandleModel> {
-    self.handles.models()
+  pub(super) fn handle_models(&self) -> Vec<super::handles::HandleModel> {
+    self.handles.core.models()
   }
 
   /// Where a handle is on the screen now (the smoke run drags it with real pointer events).
@@ -317,13 +272,39 @@ impl Viewport {
       .map(|(_, handle)| handle)
   }
 
+  /// The line an arrow handle moves along and its value (the smoke run works out what a drag must give).
+  pub fn handle_line(&self, id: HandleId) -> Option<(Vec3, Vec3, f64)> {
+    match self.handles.core.model(id)? {
+      super::handles::HandleModel {
+        shape: super::handles::HandleShape::Arrow { origin, direction },
+        value,
+        ..
+      } => Some((origin, direction, value)),
+      _ => None,
+    }
+  }
+
   /// The handle under the pointer (the smoke run reads it).
   pub fn handle_hover(&self) -> Option<HandleId> {
-    self.handles.hover()
+    self.handles.core.hover()
   }
 
   /// Why a handle cannot be dragged, if it cannot (the smoke run reads it).
   pub fn handle_lock(&self, id: HandleId) -> Option<String> {
-    self.model_of(id).and_then(|model| model.locked)
+    self.handles.core.model(id).and_then(|model| model.locked)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_camera_stays_put_while_a_handle_is_dragged() {
+    assert!(camera_may_move(false));
+    assert!(
+      !camera_may_move(true),
+      "scrolling, pinching and camera commands wait for the end of the drag"
+    );
   }
 }
