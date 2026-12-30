@@ -116,22 +116,6 @@ mod tests {
     assert!(p.edge[0] < 0.3);
   }
 
-  /// WCAG contrast ratio of two colours.
-  fn contrast(a: Rgba, b: Rgba) -> f32 {
-    let luminance = |c: Rgba| {
-      let lin = |v: f32| {
-        if v <= 0.03928 {
-          v / 12.92
-        } else {
-          ((v + 0.055) / 1.055).powf(2.4)
-        }
-      };
-      0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-    };
-    let (x, y) = (luminance(a), luminance(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-  }
-
   #[test]
   fn the_palette_in_all_six_combinations() {
     for app_dark in [true, false] {
@@ -144,19 +128,11 @@ mod tests {
         assert_eq!(got, palette(work_dark, BLUE), "{scheme:?} on app dark={app_dark}");
         assert_eq!(got.background[0] < 0.5, work_dark, "{scheme:?} on app dark={app_dark}");
         assert!(
-          contrast(got.edge, got.background) > 7.0,
+          crate::test_support::contrast(got.edge, got.background) > 7.0,
           "{scheme:?} on app dark={app_dark}"
         );
       }
     }
-  }
-
-  #[test]
-  fn current_palette_reads_the_setting() {
-    set_work_area(WorkAreaScheme::Dark);
-    assert_eq!(work_area(), WorkAreaScheme::Dark);
-    set_work_area(WorkAreaScheme::Follow);
-    assert_eq!(work_area(), WorkAreaScheme::Follow);
   }
 
   #[test]

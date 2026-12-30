@@ -89,6 +89,7 @@ impl ViewportColors {
 mod tests {
   use super::*;
   use crate::style::palette;
+  use crate::test_support::contrast;
 
   const ACCENT: Rgba = [0.2, 0.5, 0.9, 1.0];
 
@@ -109,23 +110,6 @@ mod tests {
       assert!((c.solid[2] - c.background[2]).abs() > 0.2, "dark={dark}");
       assert!((c.edge[0] - c.solid[0]).abs() > 0.3, "dark={dark}");
     }
-  }
-
-  /// Relative luminance (sRGB) of a colour.
-  fn luminance(c: Rgba) -> f32 {
-    let lin = |v: f32| {
-      if v <= 0.03928 {
-        v / 12.92
-      } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-      }
-    };
-    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-  }
-
-  fn contrast(a: Rgba, b: Rgba) -> f32 {
-    let (x, y) = (luminance(a), luminance(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
   }
 
   /// FR-22: in every app and work-area combination the colours drawn over the work area keep their contrast.

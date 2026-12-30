@@ -63,6 +63,11 @@ impl LayoutKeeper {
     });
   }
 
+  /// Sets the work-area scheme through the store, as the settings window does; the watcher repaints (smoke parts).
+  pub fn set_work_area(&self, scheme: crate::settings::work_area::WorkAreaScheme) {
+    self.store.set_work_area(scheme);
+  }
+
   /// The layout as the store returns it.
   pub fn stored(&self) -> WindowLayout {
     self.store.load()
