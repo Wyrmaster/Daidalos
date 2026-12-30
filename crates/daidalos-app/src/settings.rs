@@ -4,6 +4,7 @@
 //! application never panics because of missing settings.
 
 pub mod grid_precision;
+pub mod work_area;
 
 use gtk::gio;
 use gtk::gio::prelude::*;
@@ -115,6 +116,8 @@ pub struct LayoutStore {
   grid_precision: Cell<f64>,
   /// Who wants to know when the grid precision changes (the settings window, an open sketch).
   grid_watchers: Rc<GridWatchers>,
+  /// The colour scheme of the work area (FR-22).
+  work_area: work_area::State,
 }
 
 /// Directories with compiled schemas to try before the system installation: the entries of `GSETTINGS_SCHEMA_DIR`
@@ -165,6 +168,7 @@ impl LayoutStore {
       manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
       grid_precision: Cell::new(grid_precision::DEFAULT_MM),
       grid_watchers: Rc::default(),
+      work_area: work_area::State::default(),
     }
   }
 
@@ -185,6 +189,7 @@ impl LayoutStore {
       manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
       grid_precision: Cell::new(grid_precision::DEFAULT_MM),
       grid_watchers: Rc::default(),
+      work_area: work_area::State::default(),
     }
   }
 

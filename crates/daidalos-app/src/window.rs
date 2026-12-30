@@ -314,12 +314,30 @@ fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>)
   }
 }
 
+/// Applies the work-area scheme at start-up and whenever the setting changes (FR-22); the app's scheme is untouched.
+fn follow_work_area(store: &LayoutStore, panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>) {
+  store.watch_work_area(glib::clone!(
+    #[weak]
+    panels,
+    #[weak]
+    viewport,
+    move |scheme| {
+      style::set_work_area(scheme);
+      let palette = style::current_palette(&adw::StyleManager::default());
+      panels.apply(&palette);
+      viewport.set_palette(&palette);
+    }
+  ));
+  store.follow_outside_work_area_changes();
+}
+
 /// Builds the main window (not yet presented).
 /// `real_run` is false for smoke and bench runs: they neither autosave, nor offer recovery, nor touch the recent list.
 pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> Shell {
   let manual_store = Rc::clone(&store);
   let settings_store = Rc::clone(&store);
   crate::settings_window::follow_grid_precision(&store);
+  style::set_work_area(store.work_area());
   let keeper = LayoutKeeper::new(store);
   let layout = keeper.current();
 
@@ -328,6 +346,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
   let palette = style::current_palette(&adw::StyleManager::default());
   let viewport = Viewport::new(&palette, layout.mesh_preset.quality());
   set_palette_updates(&panel_style, &viewport);
+  follow_work_area(&settings_store, &panel_style, &viewport);
   keeper.follow_mesh_preset(glib::clone!(
     #[weak]
     viewport,

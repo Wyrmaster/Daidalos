@@ -4,6 +4,7 @@
 //! wait for the compositor (`Viewport::settle_camera`, `Viewport::capture`), so the run does not depend on the window being
 //! visible or focused; one transition still runs on the real frame clock and is skipped when no frames arrive.
 
+use crate::settings::work_area::WorkAreaScheme;
 use crate::{
   about, smoke_constraints, smoke_edit, smoke_features, smoke_files, smoke_flow, smoke_gl, smoke_manual, smoke_modify,
   smoke_panels, smoke_sketch, smoke_timeline, smoke_tools, smoke_transfer, smoke_tutorial, style, window::Shell,
@@ -346,6 +347,40 @@ async fn check_shortcuts(shell: &Shell, report: &Report) {
   }
 }
 
+/// FR-22 (AC-22.4): dark app with a light work area. The work area is painted light while the window text (menus,
+/// header, panels) stays the light-on-dark colour of the dark app; the setting goes back to Follow afterwards.
+async fn work_area_part(shell: &Rc<Shell>, report: &Report) {
+  force_scheme(adw::ColorScheme::ForceDark);
+  style::set_work_area(WorkAreaScheme::Light);
+  let palette = style::current_palette(&adw::StyleManager::default());
+  shell._panel_style.apply(&palette);
+  shell.viewport.set_palette(&palette);
+  sleep(300).await;
+  let manager = adw::StyleManager::default();
+  let work_area = shell.viewport.colors();
+  let menu_ink = shell.window.color();
+  let menu_luminance = 0.2126 * menu_ink.red() + 0.7152 * menu_ink.green() + 0.0722 * menu_ink.blue();
+  {
+    let mut report = report.borrow_mut();
+    report.check("work area: the app is dark", manager.is_dark());
+    report.check(
+      "work area: light work area has a light background",
+      palette.background[0] > 0.8,
+    );
+    report.check("work area: the viewport colours are the light ones", !work_area.dark);
+    report.check(
+      "work area: the menu and panel text stays light on the dark app",
+      menu_luminance > 0.5,
+    );
+  }
+  screenshot(shell, report, "shell-dark-app-light-work-area");
+  style::set_work_area(WorkAreaScheme::Follow);
+  let palette = style::current_palette(&manager);
+  shell._panel_style.apply(&palette);
+  shell.viewport.set_palette(&palette);
+  force_scheme(adw::ColorScheme::Default);
+}
+
 /// The checks of the window itself: panel toggles, about, shortcuts, light and dark.
 async fn window_part(shell: &Rc<Shell>, report: &Report) {
   check_toggles(shell, report);
@@ -362,6 +397,7 @@ async fn window_part(shell: &Rc<Shell>, report: &Report) {
   check_scheme(shell, report, false);
   screenshot(shell, report, "shell-light");
   force_scheme(adw::ColorScheme::Default);
+  work_area_part(shell, report).await;
 }
 
 async fn run_part(shell: &Rc<Shell>, report: &Report, part: Part) {

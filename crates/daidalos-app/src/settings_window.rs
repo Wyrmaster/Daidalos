@@ -8,10 +8,37 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use gtk::gio;
 
+use crate::settings::work_area::WorkAreaScheme;
 use crate::settings::{LayoutStore, grid_precision};
 
 /// The title of the precision field; the smoke parts find the row by it.
 pub const PRECISION_TITLE: &str = "Grid snap precision (mm)";
+
+/// The title of the work-area row (FR-22); the smoke parts find the row by it.
+pub const WORK_AREA_TITLE: &str = "Work area";
+
+/// The row that picks the colour scheme of the 3D work area; a choice is stored and applies at once.
+fn work_area_row(store: &Rc<LayoutStore>) -> adw::ComboRow {
+  let labels: Vec<&str> = WorkAreaScheme::ALL.iter().map(|scheme| scheme.label()).collect();
+  let row = adw::ComboRow::new();
+  row.set_title(WORK_AREA_TITLE);
+  row.set_subtitle("Colours of the 3D view only; menus and panels follow the app");
+  row.set_model(Some(&gtk::StringList::new(&labels)));
+  let current = store.work_area();
+  row.set_selected(
+    WorkAreaScheme::ALL
+      .iter()
+      .position(|scheme| *scheme == current)
+      .unwrap_or(0) as u32,
+  );
+  let store = Rc::clone(store);
+  row.connect_selected_notify(move |row| {
+    if let Some(scheme) = WorkAreaScheme::ALL.get(row.selected() as usize) {
+      store.set_work_area(*scheme);
+    }
+  });
+  row
+}
 
 pub struct SettingsDialog {
   pub dialog: adw::Dialog,
@@ -93,8 +120,12 @@ impl SettingsDialog {
     group.set_description(Some("Snapping to the grid uses this distance at every zoom level."));
     group.add(&self.field);
     group.add(&self.message);
+    let view_group = adw::PreferencesGroup::new();
+    view_group.set_title("View");
+    view_group.add(&work_area_row(&self.store));
     let page = adw::PreferencesPage::new();
     page.add(&group);
+    page.add(&view_group);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&page));

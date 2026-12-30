@@ -7,7 +7,7 @@ use daidalos_model::rebuild::Progress;
 use gtk::glib;
 use std::rc::Rc;
 
-use crate::viewport::widget::VIEWPORT_CLASS;
+use crate::viewport::widget::{BANNER_CLASS, VIEWPORT_CLASS};
 /// Both side panels use the same libadwaita sidebar tone.
 const SIDEBAR_CLASS: &str = "daidalos-sidebar";
 
@@ -33,8 +33,10 @@ const TIMELINE_CSS: &str = ".daidalos-step { padding: 4px 10px; border-radius: 8
 /// CSS that paints the viewport area with the palette background and the panels with the sidebar tone.
 pub fn viewport_css(palette: &Palette) -> String {
   let [r, g, b, _] = palette.background.map(|channel| (channel * 255.0).round() as u8);
+  let [ink_r, ink_g, ink_b, _] = palette.edge.map(|channel| (channel * 255.0).round() as u8);
   format!(
-    ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }} \
+    ".{VIEWPORT_CLASS} {{ background-color: rgb({r}, {g}, {b}); }} \
+     .{BANNER_CLASS}, .{BANNER_CLASS} * {{ color: rgb({ink_r}, {ink_g}, {ink_b}); }} .{SIDEBAR_CLASS} {{ background-color: @sidebar_bg_color; }} \
      .daidalos-measure {{ background-color: @popover_bg_color; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }} \
      .osd.daidalos-hint {{ opacity: 1; background-color: rgb(28, 28, 32); color: #ffffff; padding: 6px 16px; border-radius: 14px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }} \
      .osd.daidalos-palette {{ background-color: rgba(28, 28, 32, 0.88); color: #ffffff; border-radius: 12px; padding: 4px; }} \
@@ -154,6 +156,13 @@ mod tests {
   #[test]
   fn css_uses_the_palette_background() {
     let dark = style::palette(true, [0.2, 0.4, 0.8, 1.0]);
+    let light = style::palette(false, [0.2, 0.4, 0.8, 1.0]);
+    for (palette, ink) in [(&dark, "rgb(235, 235, 235)"), (&light, "rgb(26, 26, 26)")] {
+      assert!(
+        viewport_css(palette).contains(&format!("color: {ink};")),
+        "the banner takes the work-area ink"
+      );
+    }
     assert!(viewport_css(&dark).starts_with(".daidalos-viewport { background-color: rgb(36, 36, 36); }"));
   }
 
