@@ -168,12 +168,12 @@ sketch palette switches grid snapping on and off.
 Finish Sketch (the button at the top right, and Enter when nothing is being drawn) ends sketch mode. The owner sees the
 normal 3D view again with the sketch in the timeline and the browser, ready for the next step. It must never do nothing.
 
-- [ ] <a id="ac-13-1"></a>**AC-13.1** Clicking Finish Sketch ends sketch mode within one second: the sketch palette and the button disappear, the viewport returns to the normal tools, and a sketch step appears in the timeline and the browser
-- [ ] <a id="ac-13-2"></a>**AC-13.2** The same happens with Enter when no drawing is in progress, and with Escape when no drawing is in progress
-- [ ] <a id="ac-13-3"></a>**AC-13.3** The finished sketch is drawn in the viewport, and the owner can start the next feature (for example Extrude) from it at once
-- [ ] <a id="ac-13-4"></a>**AC-13.4** If the sketch cannot be finished, the owner sees a message that says why, and the sketch stays open; a click on Finish Sketch is never silently ignored
-- [ ] <a id="ac-13-5"></a>**AC-13.5** Finishing an empty sketch ends sketch mode and creates no timeline step, with a short note that nothing was drawn
-- [ ] <a id="ac-13-6"></a>**AC-13.6** A finished sketch can be opened again for editing from the timeline or the browser, and finishing it again keeps its place in the timeline
+- [x] <a id="ac-13-1"></a>**AC-13.1** Clicking Finish Sketch ends sketch mode within one second: the sketch palette and the button disappear, the viewport returns to the normal tools, and a sketch step appears in the timeline and the browser
+- [x] <a id="ac-13-2"></a>**AC-13.2** The same happens with Enter when no drawing is in progress. Escape when no drawing is in progress asks first ("Press Esc again or Enter to finish"), and a second Escape ends the sketch (owner decision 2026-12-30: two Escapes)
+- [x] <a id="ac-13-3"></a>**AC-13.3** The finished sketch is drawn in the viewport, and the owner can start the next feature (for example Extrude) from it at once
+- [x] <a id="ac-13-4"></a>**AC-13.4** If the sketch cannot be finished, the owner sees a message that says why, and the sketch stays open; a click on Finish Sketch is never silently ignored
+- [x] <a id="ac-13-5"></a>**AC-13.5** Finishing an empty sketch ends sketch mode and creates no timeline step, with a short note that nothing was drawn
+- [x] <a id="ac-13-6"></a>**AC-13.6** A finished sketch can be opened again for editing from the timeline or the browser, and finishing it again keeps its place in the timeline
 
 ### FR-14 Select and measure the geometry of a finished sketch
 After Finish Sketch, the geometry of the sketch can be picked in the viewport like the geometry of a body, so that it can

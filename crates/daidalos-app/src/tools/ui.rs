@@ -12,6 +12,7 @@ use glam::Vec2;
 use gtk::gio::prelude::ActionGroupExt;
 use gtk::{gio, glib};
 
+use super::bar_state::BarState;
 use super::event::{DRAG_THRESHOLD, Modifiers, PointerPhase, ToolEvent, ToolKey};
 use super::failure::FailureWatcher;
 use super::gate::EventGate;
@@ -172,7 +173,7 @@ pub struct ToolsUi {
   /// The bar of buttons over the viewport and what it shows.
   bar: gtk::Box,
   finish: gtk::Button,
-  bar_shows: RefCell<Option<Palette>>,
+  bar_shows: RefCell<BarState>,
   /// The status line of the sketch and what it shows.
   status: gtk::Button,
   status_shows: RefCell<Option<ToolStatus>>,
@@ -237,7 +238,7 @@ impl ToolsUi {
       drawn_pose: Cell::new(None),
       bar,
       finish,
-      bar_shows: RefCell::new(None),
+      bar_shows: RefCell::default(),
       status,
       status_shows: RefCell::new(None),
     });
@@ -390,7 +391,7 @@ impl ToolsUi {
     self
       .bar_shows
       .borrow()
-      .as_ref()
+      .palette()
       .map(|palette| palette.buttons().count())
   }
 
@@ -671,7 +672,7 @@ impl ToolsUi {
 
   /// Shows the buttons of the tool's palette (the sketch tools); rebuilt only when they change.
   fn show_palette(&self, palette: Option<Palette>) {
-    if *self.bar_shows.borrow() == palette {
+    if !self.bar_shows.borrow().needs_update(&palette) {
       return;
     }
     while let Some(child) = self.bar.first_child() {
@@ -684,7 +685,7 @@ impl ToolsUi {
     if let Some(palette) = palette.as_ref() {
       self.fill_bar(palette);
     }
-    *self.bar_shows.borrow_mut() = palette;
+    self.bar_shows.borrow_mut().set(palette);
   }
 
   fn fill_bar(&self, palette: &Palette) {
@@ -713,7 +714,7 @@ impl ToolsUi {
     let (weak, action) = (self.me.clone(), action.to_string());
     move |_| {
       if let Some(ui) = weak.upgrade() {
-        ui.bar_shows.borrow_mut().take();
+        ui.bar_shows.borrow_mut().mark_stale();
         ui.dispatch(&ToolEvent::Action(action.clone()));
       }
     }
@@ -757,7 +758,7 @@ impl ToolsUi {
     let action = item.action.clone();
     let send = move || {
       if let Some(ui) = weak.upgrade() {
-        ui.bar_shows.borrow_mut().take();
+        ui.bar_shows.borrow_mut().mark_stale();
         ui.dispatch(&ToolEvent::Action(action.clone()));
       }
     };

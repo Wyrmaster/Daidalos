@@ -9,7 +9,7 @@ use daidalos_kernel::Plane;
 use daidalos_model::document::{OriginPlane, PlaneRef, StepId, StepKind};
 use daidalos_model::rebuild::StepStatus;
 
-use super::commit::{add_sketch, load};
+use super::commit::{add_sketch, discard_sketch, load};
 use super::constrain::kind::ConstraintTool;
 use super::dimension::plan::DimTool;
 use super::draw::{Input, buttons};
@@ -45,6 +45,8 @@ pub struct SketchTool {
   backdrop: Rc<Vec<OverlayItem>>,
   /// The construction planes that can be chosen: step and name.
   planes: Vec<(u64, String)>,
+  /// The step this tool made when it started a new sketch: an empty one is not kept when the tool ends.
+  created: Option<StepId>,
 }
 
 /// How the drawing tools are grouped in the bar.
@@ -112,6 +114,7 @@ impl SketchTool {
       overlay: Vec::new(),
       backdrop: Rc::default(),
       planes: Vec::new(),
+      created: None,
     })
   }
 
@@ -128,6 +131,27 @@ impl SketchTool {
   /// "Edit Sketch".
   pub fn edit(step: StepId) -> Box<dyn Tool> {
     Self::with(Start::Edit(step))
+  }
+
+  /// Ends sketch mode (Finish Sketch, Enter, Escape). A new sketch that nothing was drawn in is not kept: its step is
+  /// removed and the owner is told (AC-13.5). When that is refused the owner sees why and the sketch stays open (AC-13.4).
+  fn leave(&mut self, host: &mut dyn ToolHost) {
+    let empty = self.work.as_ref().is_some_and(|work| work.sketch.entity_count() == 0);
+    let discard = self
+      .created
+      .filter(|step| empty && self.work.as_ref().is_some_and(|work| work.step == *step));
+    let Some(step) = discard else {
+      self.state = ToolState::Committed;
+      return;
+    };
+    let command = Command::new("Discard empty sketch", move |document| discard_sketch(document, step));
+    match host.execute(command) {
+      Ok(_) => {
+        host.report_error("Nothing was drawn, so no sketch was added.");
+        self.state = ToolState::Committed;
+      }
+      Err(message) => host.report_error(&format!("The sketch could not be finished: {message}")),
+    }
   }
 
   fn fail(&mut self, host: &mut dyn ToolHost, message: &str) {
@@ -159,7 +183,10 @@ impl SketchTool {
     let made = plane.clone();
     let command = Command::new("New Sketch", move |document| add_sketch(document, made).map(Some));
     match host.execute(command) {
-      Ok(Some(step)) => self.enter(host, step, frame),
+      Ok(Some(step)) => {
+        self.created = Some(step);
+        self.enter(host, step, frame);
+      }
       Ok(None) => self.fail(host, "The sketch was not made."),
       Err(message) => self.fail(host, &message),
     }
@@ -411,7 +438,7 @@ impl SketchTool {
 
   fn action(&mut self, name: &str, host: &mut dyn ToolHost) -> bool {
     if name == "finish" && self.work.is_some() {
-      self.state = ToolState::Committed;
+      self.leave(host);
       return true;
     }
     match self.work.as_mut() {
@@ -630,17 +657,17 @@ impl Tool for SketchTool {
     self.refresh_overlay(host);
   }
 
-  fn confirm(&mut self, _: &mut dyn ToolHost) {
-    self.state = ToolState::Committed;
+  fn confirm(&mut self, host: &mut dyn ToolHost) {
+    self.leave(host);
   }
 
-  fn cancel(&mut self, _: &mut dyn ToolHost) {
+  fn cancel(&mut self, host: &mut dyn ToolHost) {
     // Every completed piece is stored already: leaving is the same as finishing.
-    self.state = if self.work.is_some() {
-      ToolState::Committed
+    if self.work.is_some() {
+      self.leave(host);
     } else {
-      ToolState::Cancelled
-    };
+      self.state = ToolState::Cancelled;
+    }
   }
 }
 

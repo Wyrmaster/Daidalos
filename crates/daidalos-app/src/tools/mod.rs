@@ -7,6 +7,7 @@
 //! (`crate::forms`). Everything in this list is GTK-free and unit tested; the GTK side is `ui.rs` (actions, the Create
 //! menu, input controllers, hint line, toasts, the overlay painter) and `host.rs` (the `ToolHost` of the application).
 
+pub mod bar_state;
 pub mod builtin;
 pub mod command;
 pub mod event;

@@ -115,9 +115,13 @@ impl Timeline {
     self.refresh_after_drag();
   }
 
+  /// The press ended. Only a drag that started on the marker rolls the model back: a click on a chip also ends a drag
+  /// gesture of the strip, and committing then rebuilt the chips under the click, so a double click on a chip never
+  /// reached its step.
   fn end_marker_drag(&self) {
-    self.dragging.set(false);
-    self.commit_marker();
+    if self.dragging.replace(false) {
+      self.commit_marker();
+    }
   }
 
   /// Rolls the model back to the step before the marker (or forward to the end).

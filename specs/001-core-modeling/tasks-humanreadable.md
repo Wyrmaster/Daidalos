@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 66 / 83
+Status: In progress. Progress: 67 / 83
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -121,10 +121,10 @@ Status: In progress. Progress: 66 / 83
 
 ## Step 11: Sketch basics, extrude from a sketch and picking for every tool (FR-12 to FR-17)
 
-Progress: 1 / 16
+Progress: 2 / 16
 
 - [x] [T-68](tasks.md#t-68) Reproduce the Finish Sketch and picking problems in the running app and find the cause
-- [ ] [T-69](tasks.md#t-69) Fix Finish Sketch (button, Enter, Escape, empty sketch, messages, editing again)
+- [x] [T-69](tasks.md#t-69) Fix Finish Sketch (button, Enter, Escape, empty sketch, messages, editing again)
 - [ ] [T-70](tasks.md#t-70) The grid precision setting and its checks
 - [ ] [T-71](tasks.md#t-71) The settings window (main menu, Ctrl+,)
 - [ ] [T-72](tasks.md#t-72) Snapping to the precision at every zoom, grid lines, palette button

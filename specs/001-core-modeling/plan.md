@@ -278,7 +278,7 @@ Status: Draft, waits for the owner's approval.
 - Snapping uses the precision at every zoom. The drawn lines come from `grid_spacing` and are multiples of the precision (the smallest multiple that keeps 14 px), so the lines never show a finer grid than the snap.
 - A whole sketch gets its own selection item `SelectionItem::Sketch { sketch }`. A form field that takes profiles expands it to the sketch's closed profiles (`forms/profiles.rs`); the field keeps profile references, so the stored step format does not change.
 - For sketches on faces the frame comes from the model (`Model::plane_of`, the same plane the rebuild uses) when `plane_frame` has none, so the dialogs do not need the rebuild to be done twice.
-- Proof in the real application (AC-15.1): a smoke part `sketch_flow` drives the window with real widget events and a pointer path through the viewport; it is added to `check-install.sh` and the `.deb` install test.
+- Proof in the real application (AC-15.1): a smoke part `flow` drives the window with real widget events and a pointer path through the viewport; it is added to `check-install.sh` and the `.deb` install test.
 
 **Parts of the solution**
 - `crates/daidalos-app/data` and `settings.rs`: the key and its pure validation (T-70).
@@ -292,7 +292,7 @@ Status: Draft, waits for the owner's approval.
 
 **Tests**
 - Unit: parse of the precision (every refused value), snapping at several zoom levels, thinning, the measure values of a 40 x 20 rectangle (40, 20, 800, 120), expansion of a sketch to profiles, plane frames for a face sketch.
-- Window-level: the smoke part `sketch_flow` (T-79); local before a release, like the other smoke parts.
+- Window-level: the smoke part `flow` (T-79); local before a release, like the other smoke parts.
 
 **Risks**
 - The Finish defect may be in the GTK event path (focus, gate, an observer that re-enters the tool), which unit tests do not reach. T-68 is a task of its own so that the fix is based on a reproduction.

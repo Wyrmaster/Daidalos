@@ -6,7 +6,8 @@
 //! It runs only with `DAIDALOS_SMOKE_INPUT=remote-desktop` in a private compositor (`packaging/ci/real-input.sh`).
 //! Every check says what it saw, so a failing line is already the reproduction of the defect.
 
-use daidalos_model::document::StepKind;
+use daidalos_model::document::{StepId, StepKind};
+use daidalos_sketch::EntityKind;
 use gtk::gio::prelude::ActionGroupExt;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -30,6 +31,7 @@ const HEIGHT: f64 = 20.0;
 pub(crate) const SHIFT: u32 = 0xffe1;
 pub(crate) const CTRL: u32 = 0xffe3;
 pub(crate) const RETURN: u32 = 0xff0d;
+pub(crate) const ESCAPE: u32 = 0xff1b;
 
 pub(crate) fn status(shell: &Shell) -> String {
   shell.tools.status().map(|status| status.text).unwrap_or_default()
@@ -131,12 +133,13 @@ async fn check_finished_screen(shell: &Shell, report: &Report) {
   let gone = wait_for(|| button_labelled(shell, "Finish Sketch").is_none()).await;
   report.borrow_mut().check(
     &format!(
-      "flow: after Finish Sketch the button and the palette are gone and the viewport picks again (button gone: {gone}, palette bar on screen: {}, viewport mode {:?}, active tool {:?})",
+      "flow: after Finish Sketch the button and the palette are gone and the viewport picks again (button gone: {gone}, sketch drawn in the viewport: {} overlay items, palette bar on screen: {}, viewport mode {:?}, active tool {:?})",
+      shell.tools.overlay_items().len(),
       smoke_input::class_mapped(shell, "daidalos-palette"),
       shell.viewport.mode(),
       shell.tools.active_tool()
     ),
-    gone && !smoke_input::class_mapped(shell, "daidalos-palette") && shell.viewport.mode().picks() && shell.tools.active_tool().is_none(),
+    gone && !shell.tools.overlay_items().is_empty() && !smoke_input::class_mapped(shell, "daidalos-palette") && shell.viewport.mode().picks() && shell.tools.active_tool().is_none(),
   );
 }
 
@@ -150,18 +153,33 @@ fn sketch_points(shell: &Shell) -> Option<[(f64, f64); 3]> {
   ])
 }
 
+/// Whether a sketch element is a point (a vertex) and not a curve (an edge); `None` when the sketch has no such element.
+fn element_is_point(shell: &Shell, item: &SelectionItem) -> Option<bool> {
+  let SelectionItem::SketchElement { sketch, element } = *item else {
+    return None;
+  };
+  let model = shell.session.model()?;
+  let output = model.sketch_output(StepId(sketch))?;
+  let (_, entity) = output.sketch.entities().find(|(id, _)| id.index() as u64 == element)?;
+  Some(matches!(entity.kind, EntityKind::Point { .. }))
+}
+
+/// Whether `item` is what the owner expects for `what`: a point, a curve or a profile.
+fn is_expected(shell: &Shell, what: &str, item: &SelectionItem) -> bool {
+  match what {
+    "a vertex" => element_is_point(shell, item) == Some(true),
+    "an edge" => element_is_point(shell, item) == Some(false),
+    _ => matches!(item, SelectionItem::Profile { .. }),
+  }
+}
+
 /// What a real click at `at` selected, as one check: `what` names the item the owner expects.
 async fn pick_check(shell: &Shell, input: &RealInput, report: &Report, (what, at): (&str, (f64, f64))) {
   input.click(at).await;
   let items = selected(shell);
-  let fits = |item: &SelectionItem| match what {
-    "an edge" => matches!(item, SelectionItem::SketchElement { .. }),
-    "a vertex" => matches!(item, SelectionItem::SketchElement { .. } | SelectionItem::Vertex { .. }),
-    _ => matches!(item, SelectionItem::Profile { .. }),
-  };
   report.borrow_mut().check(
     &format!("flow: a real click on {what} of the finished sketch selects it (selection: {items:?})"),
-    items.iter().any(fits),
+    items.iter().any(|item| is_expected(shell, what, item)),
   );
 }
 
@@ -182,22 +200,71 @@ async fn pick_sketch(shell: &Shell, input: &RealInput, report: &Report) {
   let items = selected(shell);
   report.borrow_mut().check(
     &format!("flow: Ctrl+click on an edge adds it to the selection (selection: {items:?})"),
-    items.len() >= 2,
+    items.len() >= 2 && items.last().is_some_and(|item| is_expected(shell, "an edge", item)),
   );
 }
 
-/// Enter in a sketch with nothing being drawn ends it (AC-13.2).
-async fn finish_with_enter(shell: &Shell, input: &RealInput, report: &Report) {
+/// AC-13.6: a double click on the sketch's chip in the timeline opens it again, and finishing keeps its place.
+async fn reopen_sketch(shell: &Shell, input: &RealInput, report: &Report) -> bool {
+  let chip = smoke_input::with_class(shell, "daidalos-step").and_then(|chip| centre(shell, &chip));
+  let Some(chip) = chip else {
+    report
+      .borrow_mut()
+      .check("flow: the timeline shows the sketch chip", false);
+    return false;
+  };
+  input.double_click(chip).await;
+  let open = wait_for(|| shell.tools.active_tool() == Some("sketch") && shell.tools.sketch_frame().is_some()).await;
+  report.borrow_mut().check(
+    &format!(
+      "flow: a real double click on the sketch chip in the timeline opens the sketch again (open: {open}, active tool {:?}, chip at {chip:.1?}, widget there: {})",
+      shell.tools.active_tool(),
+      widget_at(shell, chip)
+    ),
+    open,
+  );
+  open && finish_reopened(shell, input, report).await
+}
+
+async fn finish_reopened(shell: &Shell, input: &RealInput, report: &Report) -> bool {
+  let clicked = press_button(shell, input, "Finish Sketch").await;
+  let ended = wait_for(|| shell.tools.active_tool().is_none()).await;
+  wait_idle(shell).await;
+  let first = shell
+    .session
+    .document()
+    .timeline()
+    .first()
+    .map(|step| matches!(step.kind, StepKind::Sketch(_)));
+  report.borrow_mut().check(
+    &format!(
+      "flow: finishing the reopened sketch ends sketch mode and keeps its place (clicked: {clicked}, ended: {ended}, sketch steps {}, first step is the sketch: {first:?})",
+      sketch_steps(shell)
+    ),
+    clicked && ended && sketch_steps(shell) == 1 && first == Some(true),
+  );
+  ended
+}
+
+/// A key in a new sketch with nothing drawn ends sketch mode and adds no step (AC-13.2, AC-13.5).
+async fn finish_empty(shell: &Shell, input: &RealInput, report: &Report, (name, key, presses): (&str, u32, u32)) {
+  let before = shell.session.document().timeline().len();
   ActionGroupExt::activate_action(&shell.window, "tool-sketch", None);
   wait_for(|| shell.tools.active_tool() == Some("sketch")).await;
   action(shell, "plane-xy");
   let started = wait_for(|| shell.tools.sketch_frame().is_some()).await;
   sleep(300).await;
-  input.key(RETURN).await;
+  for _ in 0..presses {
+    input.key(key).await;
+  }
   let ended = wait_for(|| shell.tools.active_tool().is_none()).await;
+  wait_idle(shell).await;
+  let after = shell.session.document().timeline().len();
   report.borrow_mut().check(
-    &format!("flow: Enter in a sketch with nothing drawn ends sketch mode (started: {started}, ended: {ended})"),
-    started && ended,
+    &format!(
+      "flow: {name} in a new sketch with nothing drawn ends sketch mode and adds no step (started: {started}, ended: {ended}, steps {before} -> {after})"
+    ),
+    started && ended && before == after,
   );
 }
 
@@ -223,6 +290,15 @@ async fn prepare(shell: &Shell, report: &Report) -> bool {
   empty
 }
 
+/// What follows a finished sketch: picks, reopening, empty sketches, then the tool dialogs.
+async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
+  pick_sketch(shell, input, report).await;
+  reopen_sketch(shell, input, report).await;
+  finish_empty(shell, input, report, ("Enter", RETURN, 1)).await;
+  finish_empty(shell, input, report, ("Escape (the first only asks)", ESCAPE, 2)).await;
+  crate::smoke_flow_tools::run(shell, input, report).await;
+}
+
 pub async fn run(shell: &Shell, report: &Report) {
   if !smoke_input::requested() {
     report.borrow_mut().check(
@@ -239,8 +315,6 @@ pub async fn run(shell: &Shell, report: &Report) {
   };
   if prepare(shell, report).await && draw_rectangle(shell, &input, report).await && finish(shell, &input, report).await
   {
-    pick_sketch(shell, &input, report).await;
-    crate::smoke_flow_tools::run(shell, &input, report).await;
-    finish_with_enter(shell, &input, report).await;
+    after_finish(shell, &input, report).await;
   }
 }

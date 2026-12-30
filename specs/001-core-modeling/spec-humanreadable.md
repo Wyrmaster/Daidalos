@@ -139,12 +139,12 @@ turns grid snapping on and off. Corners and midpoints of existing lines still wi
 
 **Finish Sketch** ([FR-13](spec.md#fr-13-finish-sketch))
 Finish Sketch (or Enter or Escape when nothing is being drawn) leaves sketch mode and shows the sketch in the timeline. It must never do nothing.
-- [ ] [AC-13.1](spec.md#ac-13-1) The button ends sketch mode within a second and adds the sketch step
-- [ ] [AC-13.2](spec.md#ac-13-2) Enter and Escape do the same when nothing is being drawn
-- [ ] [AC-13.3](spec.md#ac-13-3) The sketch is drawn and the next feature can start from it
-- [ ] [AC-13.4](spec.md#ac-13-4) If it cannot finish, a message says why; a click is never ignored
-- [ ] [AC-13.5](spec.md#ac-13-5) An empty sketch ends sketch mode without a step and a short note
-- [ ] [AC-13.6](spec.md#ac-13-6) A finished sketch can be edited again and keeps its place
+- [x] [AC-13.1](spec.md#ac-13-1) The button ends sketch mode within a second and adds the sketch step
+- [x] [AC-13.2](spec.md#ac-13-2) Enter does the same when nothing is being drawn; Escape asks first, and a second Escape ends the sketch
+- [x] [AC-13.3](spec.md#ac-13-3) The sketch is drawn and the next feature can start from it
+- [x] [AC-13.4](spec.md#ac-13-4) If it cannot finish, a message says why; a click is never ignored
+- [x] [AC-13.5](spec.md#ac-13-5) An empty sketch ends sketch mode without a step and a short note
+- [x] [AC-13.6](spec.md#ac-13-6) A finished sketch can be edited again and keeps its place
 
 **Pick and measure sketch geometry** ([FR-14](spec.md#fr-14-select-and-measure-the-geometry-of-a-finished-sketch))
 After Finish, the edges, vertices and closed profiles of the sketch can be hovered and clicked like those of a body, and the measure tool works on them.

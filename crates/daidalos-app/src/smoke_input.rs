@@ -32,7 +32,9 @@ const PRIVATE_DISPLAY: &str = "daidalos-real-input-";
 /// pointer, so the display name is checked as well and the owner's own session is never driven.
 pub fn requested() -> bool {
   let asked = std::env::var("DAIDALOS_SMOKE_INPUT").is_ok_and(|value| value == "remote-desktop");
-  asked && std::env::var("WAYLAND_DISPLAY").is_ok_and(|name| name.starts_with(PRIVATE_DISPLAY))
+  let private_display = std::env::var("WAYLAND_DISPLAY").is_ok_and(|name| name.starts_with(PRIVATE_DISPLAY));
+  let private_bus = std::env::var("DAIDALOS_REAL_INPUT_INNER").is_ok_and(|value| value == "1");
+  asked && private_display && private_bus
 }
 
 /// The pointer as the window saw it last: how many motions arrived, and the position in window coordinates.
@@ -192,6 +194,20 @@ impl RealInput {
     arrived
   }
 
+  /// A double click: two presses at one point, fast enough for GTK to count them as one.
+  pub async fn double_click(&self, target: (f64, f64)) -> bool {
+    let arrived = self.move_to(target).await;
+    sleep(40).await;
+    for _ in 0..2 {
+      self.button(BUTTON_LEFT, true).await;
+      sleep(30).await;
+      self.button(BUTTON_LEFT, false).await;
+      sleep(60).await;
+    }
+    sleep(200).await;
+    arrived
+  }
+
   /// A click with a key held (Ctrl is 0xffe3).
   pub async fn click_with(&self, target: (f64, f64), modifier: u32) -> bool {
     self
@@ -322,4 +338,9 @@ pub fn count_buttons(widget: &impl IsA<gtk::Widget>) -> Rc<Cell<(u32, u32)>> {
 /// Whether a mapped widget with this style class is on the screen (the sketch palette bar, for example).
 pub fn class_mapped(shell: &Shell, class: &str) -> bool {
   find(shell.window.upcast_ref(), &|widget| widget.has_css_class(class)).is_some()
+}
+
+/// The first mapped widget with this style class (a timeline chip, for example).
+pub fn with_class(shell: &Shell, class: &str) -> Option<gtk::Widget> {
+  find(shell.window.upcast_ref(), &|widget| widget.has_css_class(class))
 }

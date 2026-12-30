@@ -1338,3 +1338,42 @@ fn undo_while_a_chain_is_in_progress_drops_the_chain_but_the_own_commit_does_not
   mode.click((60.0, 50.0));
   assert_eq!(mode.working_entities(), 8, "and drawing goes on from there");
 }
+
+#[test]
+fn finishing_a_new_sketch_with_nothing_drawn_removes_its_step_and_says_so() {
+  let mut mode = Mode::on_xy();
+  assert_eq!(mode.session.document().timeline().len(), 1, "New Sketch made the step");
+  mode.action("finish");
+  assert_eq!(mode.controller.last_end(), Some(("sketch", ToolState::Committed)));
+  assert!(
+    mode.session.document().timeline().is_empty(),
+    "an empty sketch is not kept (AC-13.5)"
+  );
+  assert_eq!(mode.host.errors, vec!["Nothing was drawn, so no sketch was added."]);
+}
+
+#[test]
+fn finishing_a_sketch_with_a_drawing_keeps_its_step_and_adds_no_note() {
+  let mut mode = Mode::on_xy();
+  mode.action("rectangle");
+  mode.click((0.0, 0.0));
+  mode.click((40.0, 20.0));
+  mode.action("finish");
+  assert_eq!(mode.controller.last_end(), Some(("sketch", ToolState::Committed)));
+  assert_eq!(mode.session.document().timeline().len(), 1);
+  assert!(mode.host.errors.is_empty(), "{:?}", mode.host.errors);
+}
+
+#[test]
+fn a_finish_that_is_refused_says_why_and_the_sketch_stays_open() {
+  let mut mode = Mode::on_xy();
+  mode.host.fail_commands = true;
+  mode.action("finish");
+  assert_eq!(
+    mode.controller.state(),
+    Some(ToolState::Active),
+    "the sketch stays open (AC-13.4)"
+  );
+  assert_eq!(mode.host.errors, vec!["The sketch could not be finished: refused"]);
+  assert_eq!(mode.session.document().timeline().len(), 1);
+}

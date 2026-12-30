@@ -11,7 +11,7 @@ use crate::forms::extrude::{DISTANCE, PROFILE};
 use crate::forms::field::RefValue;
 use crate::smoke::{Report, sleep};
 use crate::smoke_features::{Dialog, commit, ready};
-use crate::smoke_flow::{CTRL, SHIFT, selected, world_pixel};
+use crate::smoke_flow::{CTRL, ESCAPE, SHIFT, selected, world_pixel};
 use crate::smoke_input::{RealInput, centre};
 use crate::smoke_panels::wait_for;
 use crate::window::Shell;
@@ -19,7 +19,6 @@ use crate::window::Shell;
 /// X keysyms of the letters of the accelerators (Ctrl+Shift+X is Extrude, Ctrl+Shift+F is Fillet).
 const KEY_X: u32 = 0x78;
 const KEY_F: u32 = 0x66;
-const ESCAPE: u32 = 0xff1b;
 /// The plate of the scenario: 40 x 20 mm, 5 mm high.
 const PLATE: (f32, f32, f32) = (40.0, 20.0, 5.0);
 
@@ -106,7 +105,7 @@ async fn extrude_dialog(shell: &Shell, input: &RealInput, report: &Report) -> Op
   let taken = field(&dialog, PROFILE);
   report.borrow_mut().check(
     &format!(
-      "flow: Extrude opened with the keys takes over what was selected before (selection before: {before:?}; profile field: {taken:?}; select toggle on: {:?})",
+      "flow: Extrude opened with the keys fills the only profile of the sketch by itself (not a take-over: selection before: {before:?}; profile field: {taken:?}; select toggle on: {:?})",
       toggle_on(&dialog, PROFILE)
     ),
     !taken.is_empty(),

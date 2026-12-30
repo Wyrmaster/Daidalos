@@ -23,6 +23,12 @@ pub fn add_sketch(document: &mut Document, plane: PlaneRef) -> EditResult<StepId
   Ok(document.add_step(None, StepKind::Sketch(step))?)
 }
 
+/// Removes an empty sketch that was just made (a sketch that nothing was drawn in is not kept, AC-13.5).
+pub fn discard_sketch(document: &mut Document, step: StepId) -> EditResult<Option<StepId>> {
+  document.delete_step(step)?;
+  Ok(None)
+}
+
 /// The constraints of the data that are dimensions.
 fn dimension_slots(data: &SketchData) -> Vec<usize> {
   data
