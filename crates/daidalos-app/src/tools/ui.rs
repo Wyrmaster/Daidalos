@@ -761,8 +761,15 @@ impl ToolsUi {
   /// Rebuilds the bar when its buttons or its visibility changed; it is hidden while a sketch is open (the sketch
   /// palette takes its place). The buttons depend on the document only, so nothing is worked out while it is the same.
   fn show_edit_bar(&self, visible: bool) {
-    let document = self.session.snapshot().document;
-    if !self.edit_shows.borrow().needs_work(visible.then_some(&document)) {
+    let (document, model) = {
+      let snapshot = self.session.snapshot();
+      (snapshot.document, snapshot.model)
+    };
+    if !self
+      .edit_shows
+      .borrow()
+      .needs_work(visible.then_some(&document), model.as_ref())
+    {
       return;
     }
     let wanted = visible.then(|| {
@@ -784,7 +791,10 @@ impl ToolsUi {
         self.edit.append(&self.edit_button(button));
       }
     }
-    self.edit_shows.borrow_mut().set(wanted, visible.then_some(&document));
+    self
+      .edit_shows
+      .borrow_mut()
+      .set(wanted, visible.then_some(&document), model.as_ref());
   }
 
   /// A button of the bar: starts the tool; disabled with the reason in the tooltip when the tool cannot run. It keeps

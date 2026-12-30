@@ -5,6 +5,7 @@
 use std::sync::{Arc, Weak};
 
 use daidalos_model::document::Document;
+use daidalos_model::rebuild::Model;
 
 use super::registry::ToolRegistry;
 use crate::session::Snapshot;
@@ -63,6 +64,9 @@ pub struct EditBarState {
   /// The document (by identity) the buttons were worked out for. A `Weak` keeps the allocation reserved, so the address
   /// of a document that is gone cannot be taken by a new one and mistaken for it.
   document: Option<Weak<Document>>,
+  /// The built model the same way: Join, Cut and the modification buttons depend on the solids that are built, and the
+  /// model arrives after the document (an undo shows the document first).
+  model: Option<Weak<Model>>,
 }
 
 impl EditBarState {
@@ -72,13 +76,18 @@ impl EditBarState {
   }
 
   /// Whether the buttons have to be worked out again: `document` is the document of a visible bar (`None`: hidden).
-  pub fn needs_work(&self, document: Option<&Arc<Document>>) -> bool {
-    let same = match (&self.document, document) {
+  pub fn needs_work(&self, document: Option<&Arc<Document>>, model: Option<&Arc<Model>>) -> bool {
+    let same_document = match (&self.document, document) {
       (None, None) => true,
       (Some(known), Some(document)) => known.ptr_eq(&Arc::downgrade(document)),
       _ => false,
     };
-    self.shown.is_none() || !same
+    let same_model = match (&self.model, model) {
+      (None, None) => true,
+      (Some(known), Some(model)) => known.ptr_eq(&Arc::downgrade(model)),
+      _ => false,
+    };
+    self.shown.is_none() || !same_document || !same_model
   }
 
   /// Forgets what is shown, so the next `needs_work` asks for the buttons again (the keys in the tooltips changed).
@@ -86,9 +95,10 @@ impl EditBarState {
     self.shown = None;
   }
 
-  pub fn set(&mut self, shown: Option<Vec<EditButton>>, document: Option<&Arc<Document>>) {
+  pub fn set(&mut self, shown: Option<Vec<EditButton>>, document: Option<&Arc<Document>>, model: Option<&Arc<Model>>) {
     self.shown = Some(shown);
     self.document = document.map(Arc::downgrade);
+    self.model = model.map(Arc::downgrade);
   }
 
   /// The buttons on screen, when the bar is shown.
@@ -183,11 +193,11 @@ mod tests {
     let shown = Some(buttons(&registry, &empty(), &keys));
     let mut state = EditBarState::default();
     assert!(state.needs_update(&shown) && state.needs_update(&None));
-    state.set(shown.clone(), Some(&doc()));
+    state.set(shown.clone(), Some(&doc()), None);
     assert!(!state.needs_update(&shown));
     assert!(state.needs_update(&None));
     assert_eq!(state.buttons().map(<[EditButton]>::len), shown.as_ref().map(Vec::len));
-    state.set(None, None);
+    state.set(None, None, None);
     assert!(!state.needs_update(&None) && state.buttons().is_none());
     assert!(state.needs_update(&shown));
   }
@@ -200,22 +210,37 @@ mod tests {
   fn the_buttons_are_worked_out_again_only_for_another_document() {
     let (first, second) = (doc(), doc());
     let mut state = EditBarState::default();
-    assert!(state.needs_work(Some(&first)) && state.needs_work(None));
-    state.set(Some(Vec::new()), Some(&first));
-    assert!(!state.needs_work(Some(&first)));
-    assert!(state.needs_work(Some(&second)) && state.needs_work(None));
-    state.set(None, None);
-    assert!(!state.needs_work(None) && state.needs_work(Some(&first)));
+    assert!(state.needs_work(Some(&first), None) && state.needs_work(None, None));
+    state.set(Some(Vec::new()), Some(&first), None);
+    assert!(!state.needs_work(Some(&first), None));
+    assert!(state.needs_work(Some(&second), None) && state.needs_work(None, None));
+    state.set(None, None, None);
+    assert!(!state.needs_work(None, None) && state.needs_work(Some(&first), None));
   }
 
   #[test]
   fn a_new_document_is_not_mistaken_for_a_freed_one_that_had_its_address() {
     let mut state = EditBarState::default();
     let old = doc();
-    state.set(Some(Vec::new()), Some(&old));
+    state.set(Some(Vec::new()), Some(&old), None);
     drop(old);
     for _ in 0..64 {
-      assert!(state.needs_work(Some(&doc())));
+      assert!(state.needs_work(Some(&doc()), None));
     }
+  }
+
+  #[test]
+  fn the_buttons_are_worked_out_again_when_the_model_arrives_after_the_document() {
+    let document = doc();
+    let (first, second) = (build_demo("bracket").unwrap(), build_demo("bracket").unwrap());
+    let mut state = EditBarState::default();
+    state.set(Some(Vec::new()), Some(&document), None);
+    assert!(
+      state.needs_work(Some(&document), Some(&first)),
+      "the model came after the buttons were worked out"
+    );
+    state.set(Some(Vec::new()), Some(&document), Some(&first));
+    assert!(!state.needs_work(Some(&document), Some(&first)));
+    assert!(state.needs_work(Some(&document), Some(&second)) && state.needs_work(Some(&document), None));
   }
 }
