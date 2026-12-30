@@ -1,6 +1,7 @@
 //! The passes of a frame, in drawing order: faces, origin planes, grid, edges, overlay lines (plane outlines, axes) and
 //! the view cube.
 
+use daidalos_model::document::{OriginAxis, OriginPlane};
 use glam::{Mat4, Vec3};
 use glow::HasContext;
 
@@ -8,12 +9,19 @@ use super::renderer::{Frame, PassContext, Renderer};
 use crate::viewport::colors::mix;
 use crate::viewport::cube::{cube_matrix, cube_rect};
 use crate::viewport::geometry::BodyKind;
+use crate::viewport::origin::OriginPick;
 use crate::viewport::scene::{grid_half_size, grid_levels};
 
 /// Line widths in logical pixels.
 const EDGE_WIDTH: f32 = 1.5;
 const OUTLINE_WIDTH: f32 = 1.2;
 const AXIS_WIDTH: f32 = 2.4;
+/// Width of the origin axis under the pointer while a dialog field asks for an axis (FR-27), and how far its colour is
+/// lightened.
+const AXIS_HOVER_WIDTH: f32 = 6.0;
+const AXIS_HOVER_LIGHTEN: f32 = 0.45;
+/// The quad under the pointer while a dialog field asks for a plane: its opacity is this much higher.
+const PLANE_HOVER_ALPHA: f32 = 0.55;
 /// How much of the plane colour an outline shows against the background.
 const OUTLINE_STRENGTH: f32 = 0.6;
 /// Depth bias of axes and outlines (clip space): they win against the grid and the planes they lie in.
@@ -21,6 +29,10 @@ const OVERLAY_BIAS: f32 = 2e-4;
 
 /// The three origin planes: the two axes that span each, in the order XY, XZ, YZ.
 const PLANE_AXES: [(Vec3, Vec3); 3] = [(Vec3::X, Vec3::Y), (Vec3::X, Vec3::Z), (Vec3::Y, Vec3::Z)];
+
+/// The planes and axes in the order they are drawn.
+const PLANE_ORDER: [OriginPlane; 3] = [OriginPlane::Xy, OriginPlane::Xz, OriginPlane::Yz];
+const AXIS_ORDER: [OriginAxis; 3] = [OriginAxis::X, OriginAxis::Y, OriginAxis::Z];
 
 /// Half size of the origin planes and length of the axes for a scene.
 pub fn plane_half(extent_radius: f32) -> f32 {
@@ -123,10 +135,15 @@ impl Renderer {
     self.set_blend(true);
     self.set_depth_write(false);
     self.set_offset(true, 2.0, 2.0);
-    for (axes, color) in PLANE_AXES.iter().zip(frame.colors.planes) {
+    for (index, (axes, color)) in PLANE_AXES.iter().zip(frame.colors.planes).enumerate() {
       self.quad_uniforms(&self.programs.flat, ctx, *axes, half);
       self.programs.flat.vec4(&self.gl, "u_color", color);
       self.draw_quad();
+      if frame.scene.options.origin_hover == Some(OriginPick::Plane(PLANE_ORDER[index])) {
+        let lit = [color[0], color[1], color[2], PLANE_HOVER_ALPHA.max(color[3])];
+        self.programs.flat.vec4(&self.gl, "u_color", lit);
+        self.draw_quad();
+      }
     }
     self.set_offset(false, 0.0, 0.0);
   }
@@ -211,8 +228,14 @@ impl Renderer {
         first += 4;
       }
     }
-    for color in frame.colors.axes {
-      self.line_uniforms(ctx, AXIS_WIDTH, OVERLAY_BIAS, color);
+    for (index, color) in frame.colors.axes.into_iter().enumerate() {
+      let hovered = options.origin_hover == Some(OriginPick::Axis(AXIS_ORDER[index]));
+      let (width, color) = if hovered {
+        (AXIS_HOVER_WIDTH, mix(color, [1.0, 1.0, 1.0, 1.0], AXIS_HOVER_LIGHTEN))
+      } else {
+        (AXIS_WIDTH, color)
+      };
+      self.line_uniforms(ctx, width, OVERLAY_BIAS, color);
       self.programs.line.mat4(&self.gl, "u_model", &Mat4::IDENTITY);
       self.overlay.draw(&self.gl, first, 1);
       first += 1;

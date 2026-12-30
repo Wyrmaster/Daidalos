@@ -4,6 +4,7 @@
 use daidalos_model::document::{AxisRef, PlaneRef, ProfileRef, StepId};
 
 use super::field::{RefKind, RefValue};
+use crate::viewport::origin::{OriginPick, OriginWanted};
 use crate::viewport::selection::{ItemKind, SelectionItem};
 use crate::viewport::widget::ItemReference;
 
@@ -20,6 +21,25 @@ pub fn filter_for(kind: RefKind) -> Option<crate::viewport::selection::PickFilte
     RefKind::Point => Some(PickFilter::Vertices),
     RefKind::Path => Some(PickFilter::Profiles),
     RefKind::Feature => None,
+  }
+}
+
+/// What a click on the origin axes or planes of the viewport stands for in a field of this kind (FR-27): the three axis
+/// lines for an axis field, the three quads for a plane field, nothing for the others.
+pub fn origin_wanted(kind: RefKind) -> OriginWanted {
+  OriginWanted {
+    axes: kind == RefKind::Axis,
+    planes: kind == RefKind::Plane,
+  }
+}
+
+/// The reference a field of this kind takes from a click on an origin axis or plane (the same as its list choice);
+/// `None` when the field asks for something else.
+pub fn origin_value(kind: RefKind, pick: OriginPick) -> Option<RefValue> {
+  match (kind, pick) {
+    (RefKind::Axis, OriginPick::Axis(axis)) => Some(RefValue::Axis(AxisRef::Origin { axis })),
+    (RefKind::Plane, OriginPick::Plane(plane)) => Some(RefValue::Plane(PlaneRef::Origin { plane })),
+    _ => None,
   }
 }
 
@@ -275,6 +295,53 @@ mod tests {
     assert_eq!(
       filter_with(RefKind::Edge, none),
       Some(crate::viewport::selection::PickFilter::Edges)
+    );
+  }
+
+  #[test]
+  fn an_axis_field_takes_the_origin_axes_and_a_plane_field_the_origin_planes() {
+    use daidalos_model::document::{OriginAxis, OriginPlane};
+    let axis = OriginPick::Axis(OriginAxis::Y);
+    let plane = OriginPick::Plane(OriginPlane::Xz);
+    assert_eq!(
+      origin_value(RefKind::Axis, axis),
+      Some(RefValue::Axis(AxisRef::Origin { axis: OriginAxis::Y }))
+    );
+    assert_eq!(
+      origin_value(RefKind::Plane, plane),
+      Some(RefValue::Plane(PlaneRef::Origin { plane: OriginPlane::Xz }))
+    );
+    assert_eq!(origin_value(RefKind::Axis, plane), None);
+    assert_eq!(origin_value(RefKind::Plane, axis), None);
+    assert_eq!(origin_value(RefKind::Edge, axis), None);
+    assert_eq!(origin_value(RefKind::Body, plane), None);
+  }
+
+  #[test]
+  fn only_axis_and_plane_fields_ask_for_the_origin() {
+    for kind in [
+      RefKind::Face,
+      RefKind::Edge,
+      RefKind::Body,
+      RefKind::Point,
+      RefKind::Profile,
+      RefKind::Path,
+    ] {
+      assert!(!origin_wanted(kind).any(), "{kind:?}");
+    }
+    assert_eq!(
+      origin_wanted(RefKind::Axis),
+      OriginWanted {
+        axes: true,
+        planes: false
+      }
+    );
+    assert_eq!(
+      origin_wanted(RefKind::Plane),
+      OriginWanted {
+        axes: false,
+        planes: true
+      }
     );
   }
 
