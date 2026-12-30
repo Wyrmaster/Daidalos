@@ -405,5 +405,6 @@ pub async fn run(shell: &Shell, report: &Report) {
   {
     after_finish(shell, &input, report).await;
     crate::smoke_flow_view_attack::run(shell, &input, report).await;
+    crate::smoke_flow_attack_keys::run(shell, &input, report).await;
   }
 }
