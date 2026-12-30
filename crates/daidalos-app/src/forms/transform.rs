@@ -15,7 +15,7 @@ use super::construct::load_point;
 use super::editor::StepEditor;
 use super::expr::ExprKind;
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
-use super::handle_geometry::{HandleContext, axis_line, nearest_on};
+use super::handle_geometry::{Bounds, HandleContext, axis_line, centre_of, nearest_on, to_vec};
 use super::handles::HandleSpec;
 use super::helpers::{
   axis_in, bodies_in, choice_field, expression_field, expression_of, flag_field, optional_refs_field,
@@ -263,6 +263,16 @@ impl ScaleEditor {
     }
   }
 
+  /// Where the fixed point is for these bounds of the bodies.
+  fn fixed_in(values: &FormValues, bounds: &Bounds) -> Option<Vec3> {
+    Some(match values.choice(ABOUT) {
+      ABOUT_ORIGIN => Vec3::ZERO,
+      ABOUT_FACE => to_vec(face_centre(values)?),
+      ABOUT_POINT => to_vec(point_in(values, CENTRE_POINT)?),
+      _ => centre_of(bounds),
+    })
+  }
+
   /// Where the fixed point is, for the marker in the viewport.
   fn fixed_point(values: &FormValues, preview: Option<&Model>) -> Option<[f32; 3]> {
     let point = match values.choice(ABOUT) {
@@ -427,6 +437,35 @@ impl StepEditor for ScaleEditor {
       centre: Self::centre(values)?,
       factors,
     }))
+  }
+
+  /// Arrows from the fixed point drive the factor: one towards the far corner of the bodies for a uniform scale, three along
+  /// the axes otherwise. Factor 1 is where the far corner (or side) is now (AC-26.4).
+  fn handles(&self, values: &FormValues, _: &Document, context: &HandleContext) -> Vec<HandleSpec> {
+    let Some(bounds) = context.bounds(&bodies_in(values, BODIES)) else {
+      return Vec::new();
+    };
+    let Some(fixed) = Self::fixed_in(values, &bounds) else {
+      return Vec::new();
+    };
+    let reach = to_vec(bounds.1) - fixed;
+    if values.flag(UNIFORM) {
+      let length = reach.length();
+      let (direction, reference) = if length > 1e-6 {
+        (reach / length, f64::from(length))
+      } else {
+        (Vec3::ONE.normalize(), 1.0)
+      };
+      return vec![HandleSpec::factor(FACTOR, FACTOR, (fixed, direction), reference)];
+    }
+    [(FACTOR_X, Vec3::X), (FACTOR_Y, Vec3::Y), (FACTOR_Z, Vec3::Z)]
+      .into_iter()
+      .map(|(field, axis)| {
+        let along = reach.dot(axis);
+        let reference = if along.abs() > 1e-6 { along } else { 1.0 };
+        HandleSpec::factor(field, field, (fixed, axis), f64::from(reference))
+      })
+      .collect()
   }
 
   fn overlay_with(&self, values: &FormValues, _: &Document, preview: Option<(&Model, StepId)>) -> Vec<OverlayItem> {

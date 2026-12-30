@@ -1108,6 +1108,12 @@ impl Viewport {
     self.queue_render();
   }
 
+  /// Puts the camera at `pose` at once (the smoke run gives a view back).
+  pub fn jump_to_pose(&self, pose: Pose) {
+    self.state.borrow_mut().camera.jump_to(pose);
+    self.queue_render();
+  }
+
   pub fn show_view(&self, view: StandardView, animate: bool) {
     self.look_from(view.eye_direction(), animate);
   }

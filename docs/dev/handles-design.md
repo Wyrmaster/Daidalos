@@ -152,6 +152,30 @@ How the other operations map (T-120 to T-122):
 
 Several handles per dialog work already: `hit` picks one, each drag writes only its own field (AC-26.3).
 
+## Built operations (T-120 to T-122)
+
+`StepEditor::handles(values, document, &HandleContext)`; the context has the preview model, the model that was on screen when
+the dialog opened (`FormSession::set_base_model`, set by `FeatureTool::activate`) and a cache for the bodies' bounding
+box (the kernel may be busy with the preview; the handle must not flicker). Helpers: `forms/handle_geometry.rs`.
+
+| Operation | Handle | Where, and the field |
+|---|---|---|
+| Extrude, Cut | arrow | profile centre, sketch normal, `distance` (factor: Flip -1, Symmetric 0.5); Cut is the Extrude dialog |
+| Revolve | ring | about the axis, at the axis point nearest the profile, `angle`; none for a full turn |
+| Offset plane | arrow | origin and normal of the base plane (origin plane, construction plane or face hint), `distance` |
+| Move | arrows X, Y, Z | centre of the common bounding box of the bodies (base model), fields `x`, `y`, `z`, each on its own |
+| Rotate | ring | about the chosen axis at the point nearest that centre, `angle` (when Rotate is on and the axis resolves) |
+| Scale | arrow(s) | from the fixed point; uniform: towards the far corner of the box, reference = distance to it; else one arrow per axis with the extent along it. `HandleSpec::factor` multiplies the reference into the factor, so factor 1 is where the far corner is now; the drag writes hundredths |
+| Fillet, Chamfer | arrow | at the first picked edge, across it, `size` |
+| Shell | arrow | at the first open face, into the body, `thickness` |
+| Hole | arrow | at the middle of the face (offsets are not followed), into the body, `depth` (none for through all) |
+| Linear pattern | arrows | along each direction axis at the bodies' centre, `spacing_a` and `spacing_b` (second direction) |
+
+Mirror and Combine have none. Known limits: when an existing step is edited, the base model already contains the step, so
+the arrows of Move, Scale and the pattern sit at the bodies as they are after it (the values still drag correctly); a
+pattern or move whose bodies are not yet in the base model has no arrow; edge and face handles need the hint of the
+reference; an axis that is an edge only has its hint (its place when it was picked).
+
 ## Tests
 
 - Pure (`viewport/handles.rs`): placement at constant length and scale, behind the camera, end-on, foreshortening, drag

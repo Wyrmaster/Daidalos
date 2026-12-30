@@ -347,3 +347,179 @@ mod move_and_rotate {
     assert!((origin - Vec3::new(20.0, 5.0, 5.0)).length() < 1e-3, "{origin:?}");
   }
 }
+
+// ----- Scale, Fillet, Chamfer, Shell, Hole and Pattern (T-122) -----
+
+mod the_rest {
+  use daidalos_model::document::{AxisRef, BodyId, OriginAxis, OriginPlane, PlaneRef, StepId};
+
+  use super::*;
+  use crate::forms::dressup::{self, DressUpEditor};
+  use crate::forms::field::RefValue;
+  use crate::forms::hole::{self, HoleEditor};
+  use crate::forms::pattern::{self, PatternEditor};
+  use crate::forms::shell::{self, ShellEditor};
+  use crate::forms::testkit::{Kit, edges_where, faces_where, rebuilt};
+  use crate::forms::transform::{self, ScaleEditor};
+
+  const XY: PlaneRef = PlaneRef::Origin { plane: OriginPlane::Xy };
+
+  /// The block 10..50 x 0..20 x 0..10, its model, its step and its body.
+  fn block() -> (Kit, Arc<daidalos_model::rebuild::Model>, StepId, BodyId) {
+    let mut kit = Kit::new();
+    let (_, step, body) = kit.block(XY, (10.0, 0.0), (40.0, 20.0), "10 mm", "Block");
+    let model = rebuilt(&kit.document);
+    (kit, model, step, body)
+  }
+
+  fn arrow_of(model: &HandleModel) -> (Vec3, Vec3) {
+    let HandleShape::Arrow { origin, direction } = model.shape else {
+      panic!("an arrow expected");
+    };
+    (origin, direction)
+  }
+
+  fn scale_form() -> (Rc<FormSession>, Rc<dyn HandleHost>) {
+    let (kit, model, _, body) = block();
+    let form = real_form(ScaleEditor, kit.shared(), FormMode::Create);
+    form.set_base_model(Some(model));
+    form.set_refs(transform::BODIES, vec![RefValue::Body(body)]);
+    let host = FormHandles::host(&form);
+    (form, host)
+  }
+
+  #[test]
+  fn a_uniform_scale_has_one_arrow_from_the_centre_to_the_far_corner_that_sets_the_factor() {
+    let (form, host) = scale_form();
+    let arrow = only(&host);
+    let (origin, direction) = arrow_of(&arrow);
+    let corner = Vec3::new(20.0, 10.0, 5.0);
+    assert!((origin - Vec3::new(30.0, 10.0, 5.0)).length() < 1e-3);
+    assert!((direction - corner.normalize()).length() < 1e-4);
+    assert!(
+      (arrow.value - 2.0 * f64::from(corner.length())).abs() < 1e-3,
+      "factor 2: {}",
+      arrow.value
+    );
+    host.set_value("factor", 1.5 * f64::from(corner.length()));
+    assert_eq!(form.values().text("factor"), "1.5");
+    host.set_value("factor", 0.7041 * f64::from(corner.length()));
+    assert_eq!(form.values().text("factor"), "0.7", "hundredths");
+  }
+
+  #[test]
+  fn a_scale_that_is_not_uniform_has_three_arrows_one_per_factor() {
+    let (form, host) = scale_form();
+    form.set_bool(transform::UNIFORM, false);
+    let handles = host.handles();
+    assert_eq!(
+      handles.iter().map(|handle| handle.id).collect::<Vec<_>>(),
+      ["factor-x", "factor-y", "factor-z"]
+    );
+    host.set_value("factor-y", 20.0);
+    let values = form.values();
+    assert_eq!(values.text("factor-x"), "1");
+    assert_eq!(
+      values.text("factor-y"),
+      "2",
+      "the far side of y is 10 mm from the centre"
+    );
+    form.set_text("factor-z", "2 * 1");
+    assert!(host.handles()[2].locked.is_some() && host.handles()[0].locked.is_none());
+  }
+
+  #[test]
+  fn the_scale_arrow_starts_at_the_chosen_fixed_point() {
+    let (form, host) = scale_form();
+    form.set_choice(transform::ABOUT, 1);
+    let (origin, _) = arrow_of(&only(&host));
+    assert!(origin.length() < 1e-5, "the coordinate origin: {origin:?}");
+  }
+
+  #[test]
+  fn fillet_and_chamfer_have_an_arrow_at_the_first_edge() {
+    let (kit, model, step, body) = block();
+    let edge = edges_where(&model, body, step, |hint| {
+      (hint.centroid[2] - 10.0).abs() < 1e-6 && (hint.centroid[1]).abs() < 1e-6
+    });
+    for editor in [DressUpEditor::fillet(), DressUpEditor::chamfer()] {
+      let form = real_form(editor, kit.shared(), FormMode::Create);
+      let host = FormHandles::host(&form);
+      assert!(host.handles().is_empty(), "no edge picked");
+      form.set_refs(dressup::EDGES, edge.clone());
+      let arrow = only(&host);
+      let (origin, direction) = arrow_of(&arrow);
+      assert!((origin - Vec3::new(30.0, 0.0, 10.0)).length() < 1e-3, "{origin:?}");
+      assert!(
+        direction.dot(Vec3::X).abs() < 1e-5,
+        "across the edge, which runs along x: {direction:?}"
+      );
+      host.set_value("size", 2.5);
+      assert_eq!(form.values().text(dressup::SIZE), "2.5 mm");
+    }
+  }
+
+  #[test]
+  fn shell_and_hole_have_an_arrow_into_the_body_from_the_face() {
+    let (kit, model, step, body) = block();
+    let top = faces_where(&model, body, step, |hint| {
+      hint.normal.is_some_and(|normal| normal[2] > 0.999)
+    });
+    let form = real_form(ShellEditor, kit.shared(), FormMode::Create);
+    form.set_refs(shell::FACES, top.clone());
+    let host = FormHandles::host(&form);
+    let (origin, direction) = arrow_of(&only(&host));
+    assert!((origin - Vec3::new(30.0, 10.0, 10.0)).length() < 1e-3, "{origin:?}");
+    assert!((direction + Vec3::Z).length() < 1e-5, "into the body: {direction:?}");
+    host.set_value("thickness", 3.0);
+    assert_eq!(form.values().text(shell::THICKNESS), "3 mm");
+
+    let form = real_form(HoleEditor, kit.shared(), FormMode::Create);
+    let host = FormHandles::host(&form);
+    form.set_refs(hole::FACE, top);
+    let (_, direction) = arrow_of(&only(&host));
+    assert!((direction + Vec3::Z).length() < 1e-5);
+    host.set_value("depth", 6.0);
+    assert_eq!(form.values().text(hole::DEPTH), "6 mm");
+    form.set_choice(hole::DEPTH_MODE, 1);
+    assert!(host.handles().is_empty(), "through all has no depth");
+  }
+
+  #[test]
+  fn a_linear_pattern_has_an_arrow_per_direction_for_its_spacing() {
+    let (kit, model, _, body) = block();
+    let form = real_form(PatternEditor, kit.shared(), FormMode::Create);
+    form.set_base_model(Some(model));
+    let host = FormHandles::host(&form);
+    assert!(host.handles().is_empty(), "no direction yet");
+    form.set_refs(pattern::BODIES, vec![RefValue::Body(body)]);
+    form.set_refs(
+      pattern::DIRECTION_A,
+      vec![RefValue::Axis(AxisRef::Origin { axis: OriginAxis::X })],
+    );
+    let (origin, direction) = arrow_of(&only(&host));
+    assert!((origin - Vec3::new(30.0, 10.0, 5.0)).length() < 1e-3, "{origin:?}");
+    assert!((direction - Vec3::X).length() < 1e-6);
+    host.set_value("spacing_a", 55.0);
+    assert_eq!(form.values().text(pattern::SPACING_A), "55 mm");
+    form.set_bool(pattern::SECOND, true);
+    form.set_refs(
+      pattern::DIRECTION_B,
+      vec![RefValue::Axis(AxisRef::Origin { axis: OriginAxis::Y })],
+    );
+    let handles = host.handles();
+    assert_eq!(
+      handles.iter().map(|handle| handle.id).collect::<Vec<_>>(),
+      ["spacing_a", "spacing_b"]
+    );
+    host.set_value("spacing_b", 30.0);
+    assert_eq!(
+      form.values().text(pattern::SPACING_A),
+      "55 mm",
+      "each arrow only changes its own field"
+    );
+    assert_eq!(form.values().text(pattern::SPACING_B), "30 mm");
+    form.set_choice(pattern::KIND, 1);
+    assert!(host.handles().is_empty(), "a circular pattern has no spacing");
+  }
+}

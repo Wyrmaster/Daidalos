@@ -822,7 +822,7 @@ hover highlight in `DisplayOptions::origin_hover` drawn by `gl/passes.rs`, toolt
 is that handler and fills the asking field (`forms/capture.rs` `origin_wanted`, `origin_value`); `FormSession::asked`
 (the field in select mode, else the first empty required one) decides, `FeatureTool::origin_planes` shows the quads
 only while that field is a plane. Fields: `docs/dev/axis-plane-fields.md`; real-click checks: `smoke_flow_origin.rs`.
-FR-26 (T-118, base): on-canvas handles. A dialog's editor declares handles (`StepEditor::handles` returns
+FR-26 (T-118, T-120 to T-122): handles for Extrude and Cut (shared dialog), Revolve (ring), the offset plane, Move (three axis arrows), Rotate (ring), Scale (one arrow, or three when not uniform; the arrow sets the factor through a reference length), Fillet, Chamfer, Shell, Hole depth and the spacings of a linear pattern (see docs/dev/handles-design.md for where each stands). A drag writes the field's own default unit. Base: on-canvas handles. A dialog's editor declares handles (`StepEditor::handles` returns
 `forms/handles.rs` `HandleSpec`s: an arrow along a line or a ring about an axis, the expression field it drives, and a
 `factor` between the field value and the handle's world value); `FormPanel` gives the viewport a `HandleHost`
 (`FormHandles`) and takes it back on `dispose`. `viewport/handles.rs` is pure (placing at constant screen size, hit test,

@@ -62,6 +62,15 @@ impl HandleSpec {
     }
   }
 
+  /// A factor field (Scale): the arrow shows `factor * reference` from its origin, so the drag sets the factor. The
+  /// reference is the length the factor 1 stands for (the body's extent from the fixed point along the line).
+  pub fn factor(id: HandleId, field: &'static str, (origin, direction): (Vec3, Vec3), reference: f64) -> Self {
+    Self {
+      kind: ExprKind::Number,
+      ..Self::arrow(id, field, (origin, direction), reference)
+    }
+  }
+
   fn unit(&self) -> HandleUnit {
     match self.kind {
       ExprKind::Angle => HandleUnit::Angle,

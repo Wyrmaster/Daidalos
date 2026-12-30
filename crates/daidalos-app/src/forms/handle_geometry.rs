@@ -141,3 +141,8 @@ pub fn face_anchor(face: &FaceRef) -> Option<Line> {
   let hint = face.hint.as_ref()?;
   Some((to_vec(hint.centroid), to_vec(hint.normal?).normalize_or_zero()))
 }
+/// A unit vector across a line, the way an arrow at an edge leaves it.
+pub fn across(direction: Vec3) -> Vec3 {
+  let helper = if direction.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
+  direction.cross(helper).normalize_or_zero()
+}
