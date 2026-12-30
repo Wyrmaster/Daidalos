@@ -21,3 +21,6 @@ pub mod scene;
 pub mod selection;
 pub mod sketch_pick;
 pub mod widget;
+
+#[cfg(test)]
+mod tests_origin_attack;
