@@ -119,6 +119,8 @@ pub struct Viewport {
   last_click: Cell<Option<(Vec2, ClickMode, bool)>>,
   /// What a dialog field that asks for an origin axis or plane gave (FR-27, `origin_pick.rs`).
   pub(super) origin: super::origin_pick::OriginState,
+  /// The handles of the open dialog (FR-26, `handle_view.rs`).
+  pub(super) handles: super::handle_view::HandleState,
 }
 
 /// The reference a tool stores in a step for a selected face or edge.
@@ -168,6 +170,8 @@ impl Viewport {
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&area));
     overlay.add_overlay(&banner);
+    let handles = super::handle_view::HandleState::new();
+    overlay.add_overlay(&handles.canvas);
     let viewport = Rc::new(Self {
       widget: overlay.upcast(),
       area,
@@ -187,11 +191,13 @@ impl Viewport {
       additive: Cell::new(false),
       last_click: Cell::new(None),
       origin: Default::default(),
+      handles,
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
     viewport.redraw_on_selection_changes();
     super::controls::attach(&viewport);
+    viewport.attach_handles();
     viewport
   }
 
@@ -911,6 +917,10 @@ impl Viewport {
 
   /// Hover: the item under the pointer, or none when the pointer left (`None`).
   pub fn hover_at(&self, at: Option<Vec2>) {
+    if self.is_over_handle() {
+      // A handle takes the pointer: no item is highlighted under it.
+      return;
+    }
     let item = at
       .filter(|_| self.mode().picks())
       .and_then(|at| self.item_at(at, false));

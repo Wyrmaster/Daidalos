@@ -822,6 +822,15 @@ hover highlight in `DisplayOptions::origin_hover` drawn by `gl/passes.rs`, toolt
 is that handler and fills the asking field (`forms/capture.rs` `origin_wanted`, `origin_value`); `FormSession::asked`
 (the field in select mode, else the first empty required one) decides, `FeatureTool::origin_planes` shows the quads
 only while that field is a plane. Fields: `docs/dev/axis-plane-fields.md`; real-click checks: `smoke_flow_origin.rs`.
+FR-26 (T-118, base): on-canvas handles. A dialog's editor declares handles (`StepEditor::handles` returns
+`forms/handles.rs` `HandleSpec`s: an arrow along a line or a ring about an axis, the expression field it drives, and a
+`factor` between the field value and the handle's world value); `FormPanel` gives the viewport a `HandleHost`
+(`FormHandles`) and takes it back on `dispose`. `viewport/handles.rs` is pure (placing at constant screen size, hit test,
+drag to value, ring angle, snapping), `viewport/handle_view.rs` the viewport side (hover, press capture before the
+view cube, camera and every pick in `controls.rs`, drag, writes through `HandleHost::set_value`), `viewport/handle_paint.rs`
+the cairo drawing on a drawing area over the viewport. A drag writes a plain number into the field text through
+`FormSession::set_text`; a field that is not one plain number locks its handle (`forms/handles.rs` `is_plain_number`).
+The first handle is the Extrude distance arrow; real-drag checks: `smoke_flow_handles.rs`. Design: `docs/dev/handles-design.md`.
 Mesh bodies (`MeshData`) go through the same path. `--demo bracket` builds a small document in
 code (plate with rounded corners, two holes, a pocket, and a block as second body) and rebuilds it on a worker thread; `--demo block` is one 40 x 20 x 5 mm block with a spare parameter. Both load through the session (`session::drive::load_demo`).
 

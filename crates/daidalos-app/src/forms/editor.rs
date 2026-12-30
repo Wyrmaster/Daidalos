@@ -7,6 +7,7 @@ use daidalos_model::rebuild::Model;
 
 use super::capture::PickRules;
 use super::field::{FieldDesc, FormProblem, FormValues, RefKind, RefValue};
+use super::handles::HandleSpec;
 use super::session::FormMode;
 use crate::session::{EditError, EditResult};
 use crate::tools::overlay::OverlayItem;
@@ -90,5 +91,10 @@ pub trait StepEditor {
     _preview: Option<(&Model, StepId)>,
   ) -> Vec<OverlayItem> {
     self.overlay(values, document)
+  }
+  /// The handles to drag in the viewport for these values (FR-26): each drives one expression field. The model of the last
+  /// good preview and the id of the step the form makes or edits are given as for `overlay_with`.
+  fn handles(&self, _values: &FormValues, _document: &Document, _preview: Option<(&Model, StepId)>) -> Vec<HandleSpec> {
+    Vec::new()
   }
 }

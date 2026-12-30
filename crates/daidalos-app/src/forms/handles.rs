@@ -1,0 +1,184 @@
+//! On-canvas handles of a dialog (FR-26): what an editor declares (`HandleSpec`), how the dialog's field text becomes a
+//! handle's value and back (pure), and `FormHandles`, the `HandleHost` that gives the viewport the handles of a form.
+//! A drag only ever writes a plain number: a field that holds a parameter or a formula locks its handle.
+
+use std::rc::Rc;
+
+use daidalos_model::document::Document;
+use daidalos_model::expr::{NodeKind, parse};
+use glam::Vec3;
+
+use super::expr::{ExprKind, ExprStatus, check_expression, shown};
+use super::session::FormSession;
+use crate::viewport::handle_view::HandleHost;
+use crate::viewport::handles::{HandleId, HandleModel, HandleShape, HandleUnit};
+
+/// Why a handle cannot be dragged.
+pub const LOCKED_BY_FORMULA: &str =
+  "This value is a parameter or a formula. Change it in the field; a handle only sets plain numbers.";
+
+/// A handle the editor puts on the viewport for one of its fields.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandleSpec {
+  /// Names the handle within the dialog.
+  pub id: HandleId,
+  /// The expression field the handle drives.
+  pub field: &'static str,
+  /// What the field holds (a length or an angle).
+  pub kind: ExprKind,
+  /// Where the handle sits.
+  pub shape: HandleShape,
+  /// World value = field value (mm or radians) times `factor`: negative when the dialog flips the direction, one half
+  /// when the field is the whole extent and the handle sits at half of it.
+  pub factor: f64,
+}
+
+impl HandleSpec {
+  /// An arrow along `direction` from `origin` that drives a length field.
+  pub fn arrow(id: HandleId, field: &'static str, (origin, direction): (Vec3, Vec3), factor: f64) -> Self {
+    Self {
+      id,
+      field,
+      kind: ExprKind::Length,
+      shape: HandleShape::Arrow {
+        origin,
+        direction: direction.normalize_or_zero(),
+      },
+      factor,
+    }
+  }
+
+  #[cfg_attr(not(test), expect(dead_code, reason = "first used by the Rotate handle (T-121)"))]
+  /// A ring about `axis` through `center` that drives an angle field.
+  pub fn ring(id: HandleId, field: &'static str, (center, axis): (Vec3, Vec3), factor: f64) -> Self {
+    Self {
+      id,
+      field,
+      kind: ExprKind::Angle,
+      shape: HandleShape::Ring {
+        center,
+        axis: axis.normalize_or_zero(),
+      },
+      factor,
+    }
+  }
+
+  fn unit(&self) -> HandleUnit {
+    match self.kind {
+      ExprKind::Angle => HandleUnit::Angle,
+      _ => HandleUnit::Length,
+    }
+  }
+}
+
+/// Whether the text is one plain number, optionally negative and with a unit (`12`, `-3.5 mm`, `30 deg`), and so something
+/// a drag may overwrite. A parameter name, a sum or a function call is not.
+pub fn is_plain_number(text: &str) -> bool {
+  parse(text).is_ok_and(|node| match node.kind {
+    NodeKind::Number(_) => true,
+    NodeKind::Negate(inner) => matches!(inner.kind, NodeKind::Number(_)),
+    _ => false,
+  })
+}
+
+/// The handle for a spec and the field text, or `None` while the text has no value (empty or wrong: there is nothing to
+/// place). A formula gives a handle at its value that is locked.
+pub fn model_of(spec: &HandleSpec, text: &str, document: &Document) -> Option<HandleModel> {
+  let ExprStatus::Value(value) = check_expression(text, spec.kind, document) else {
+    return None;
+  };
+  Some(HandleModel {
+    id: spec.id,
+    shape: spec.shape,
+    unit: spec.unit(),
+    value: value.base * spec.factor,
+    locked: (!is_plain_number(text)).then(|| LOCKED_BY_FORMULA.to_string()),
+  })
+}
+
+/// The text a drag writes for a handle value: the field's number in its unit (`12.5 mm`, `45 deg`); `None` when the handle
+/// has no scale or the value is not a number.
+pub fn text_for(spec: &HandleSpec, world: f64) -> Option<String> {
+  (spec.factor != 0.0 && world.is_finite()).then(|| shown(spec.kind, world / spec.factor))
+}
+
+/// The handles of a form for the viewport.
+pub struct FormHandles {
+  form: Rc<FormSession>,
+}
+
+impl FormHandles {
+  pub fn host(form: &Rc<FormSession>) -> Rc<dyn HandleHost> {
+    Rc::new(Self { form: Rc::clone(form) })
+  }
+}
+
+impl HandleHost for FormHandles {
+  fn handles(&self) -> Vec<HandleModel> {
+    self.form.handle_models()
+  }
+
+  fn set_value(&self, id: HandleId, value: f64) {
+    self.form.set_handle_value(id, value);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn spec(factor: f64) -> HandleSpec {
+    HandleSpec::arrow("distance", "distance", (Vec3::ZERO, Vec3::Z), factor)
+  }
+
+  #[test]
+  fn only_a_plain_number_is_a_plain_number() {
+    for text in ["12", "12.5 mm", "-3", "-3.5 mm", " 30 deg ", "1 in", "0", "(12)"] {
+      assert!(is_plain_number(text), "{text}");
+    }
+    for text in [
+      "width",
+      "width / 2",
+      "10 + 5",
+      "-width",
+      "sqrt(4)",
+      "2 * 3",
+      "",
+      "12 mm mm",
+    ] {
+      assert!(!is_plain_number(text), "{text}");
+    }
+  }
+
+  #[test]
+  fn a_plain_field_gives_a_free_handle_and_a_formula_a_locked_one() {
+    let document = Document::new();
+    let free = model_of(&spec(1.0), "12.5 mm", &document).unwrap();
+    assert_eq!((free.value, free.locked), (12.5, None));
+    let flipped = model_of(&spec(-0.5), "10", &document).unwrap();
+    assert_eq!(flipped.value, -5.0, "flipped and symmetric: minus half of the distance");
+    let formula = model_of(&spec(1.0), "2 * 6", &document).unwrap();
+    assert_eq!(formula.value, 12.0);
+    assert_eq!(formula.locked.as_deref(), Some(LOCKED_BY_FORMULA));
+  }
+
+  #[test]
+  fn a_field_without_a_value_has_no_handle() {
+    let document = Document::new();
+    assert!(model_of(&spec(1.0), "", &document).is_none());
+    assert!(model_of(&spec(1.0), "1 +", &document).is_none());
+    assert!(model_of(&spec(1.0), "nosuchparameter", &document).is_none());
+  }
+
+  #[test]
+  fn the_text_a_drag_writes_is_the_field_value_in_its_unit() {
+    assert_eq!(text_for(&spec(1.0), 12.5).as_deref(), Some("12.5 mm"));
+    assert_eq!(text_for(&spec(-0.5), 5.0).as_deref(), Some("-10 mm"));
+    assert_eq!(text_for(&spec(1.0), 0.0).as_deref(), Some("0 mm"));
+    assert_eq!(text_for(&spec(0.0), 5.0), None);
+    assert_eq!(text_for(&spec(1.0), f64::NAN), None);
+    let ring = HandleSpec::ring("angle", "angle", (Vec3::ZERO, Vec3::Z), 1.0);
+    assert_eq!(text_for(&ring, std::f64::consts::FRAC_PI_2).as_deref(), Some("90 deg"));
+    assert_eq!(ring.unit(), HandleUnit::Angle);
+  }
+}

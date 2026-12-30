@@ -107,7 +107,7 @@ fn whole_count(value: f64) -> Result<f64, String> {
   }
 }
 
-fn shown(kind: ExprKind, base: f64) -> String {
+pub fn shown(kind: ExprKind, base: f64) -> String {
   match kind {
     ExprKind::Length => format!("{} mm", format_number(base)),
     ExprKind::Angle => format!("{} deg", format_number(Unit::Deg.from_base(base))),

@@ -9,6 +9,7 @@ use super::candidates;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handles::HandleSpec;
 use super::operation;
 use super::profiles::{find, framed, profiles_of};
 use crate::session::EditResult;
@@ -301,16 +302,36 @@ impl StepEditor for ExtrudeEditor {
     operation::replace(document, id, kind)
   }
 
+  /// One arrow on the profile normal at the profile's centre drives the distance (AC-26.2). The grip sits at the end of the
+  /// extrusion: flipped it is on the other side, symmetric at half of the distance.
+  fn handles(&self, values: &FormValues, document: &Document, preview: Option<(&Model, StepId)>) -> Vec<HandleSpec> {
+    if values.choice(EXTENT) != DISTANCE_EXTENT {
+      return Vec::new();
+    }
+    let Some(info) = first_profile(values, document, preview) else {
+      return Vec::new();
+    };
+    let Some(frame) = info.frame else {
+      return Vec::new();
+    };
+    let sign = if values.flag(FLIP) { -1.0 } else { 1.0 };
+    let half = if values.flag(SYMMETRIC) { 0.5 } else { 1.0 };
+    let centre = frame.to_world(info.centroid.0, info.centroid.1).as_vec3();
+    vec![HandleSpec::arrow(
+      DISTANCE,
+      DISTANCE,
+      (centre, frame.normal().as_vec3()),
+      sign * half,
+    )]
+  }
+
   fn overlay_with(
     &self,
     values: &FormValues,
     document: &Document,
     preview: Option<(&Model, StepId)>,
   ) -> Vec<OverlayItem> {
-    let Some(RefValue::Profile(profile)) = values.refs(PROFILE).first() else {
-      return Vec::new();
-    };
-    let Some(info) = find(document, profile).map(|info| framed(info, document, preview.map(|(model, _)| model))) else {
+    let Some(info) = first_profile(values, document, preview) else {
       return Vec::new();
     };
     let Some(frame) = info.frame else {
@@ -332,6 +353,18 @@ impl StepEditor for ExtrudeEditor {
       _ => vec![label(centre, extent_text(values, document))],
     }
   }
+}
+
+/// The first selected profile with its frame, from the preview model when the sketch needs one.
+fn first_profile(
+  values: &FormValues,
+  document: &Document,
+  preview: Option<(&Model, StepId)>,
+) -> Option<super::profiles::ProfileInfo> {
+  let Some(RefValue::Profile(profile)) = values.refs(PROFILE).first() else {
+    return None;
+  };
+  find(document, profile).map(|info| framed(info, document, preview.map(|(model, _)| model)))
 }
 
 fn label(at: Anchor, text: String) -> OverlayItem {

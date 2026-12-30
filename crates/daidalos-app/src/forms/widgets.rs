@@ -11,9 +11,11 @@ use gtk::glib;
 
 use super::capture::filter_for;
 use super::field::{FieldDesc, FieldKind, RefValue, moved};
+use super::handles::FormHandles;
 use super::picker::{Picker, RefSpec};
 use super::preview::PreviewStatus;
 use super::session::{FieldStatus, FieldView, FormSession, Request};
+use crate::viewport::handle_view::HandleHost;
 use crate::viewport::selection::SelectionItem;
 use crate::viewport::widget::Viewport;
 
@@ -36,6 +38,9 @@ pub struct FormPanel {
   ok: gtk::Button,
   captures: Vec<(&'static str, gtk::ToggleButton)>,
   picker: Rc<Picker>,
+  /// The viewport and the form's handles on it (FR-26).
+  viewport: Rc<Viewport>,
+  handles: Rc<dyn HandleHost>,
 }
 
 fn error_label() -> (gtk::ListBoxRow, gtk::Label) {
@@ -532,7 +537,10 @@ impl FormPanel {
       ok,
       captures,
       picker: Rc::clone(&picker),
+      viewport: Rc::clone(viewport),
+      handles: FormHandles::host(form),
     });
+    viewport.set_handle_host(Rc::clone(&panel.handles));
     panel.watch_keys();
     let weak = Rc::downgrade(&panel);
     form.connect(move || {
@@ -588,6 +596,7 @@ impl FormPanel {
     self.ok.set_sensitive(view.can_confirm);
     self.show_status(&view.preview, (view.problem.as_deref(), view.note.as_deref()));
     self.picker.sync_filter();
+    self.viewport.handles_changed();
   }
 
   fn show_status(&self, preview: &PreviewStatus, (problem, note): (Option<&str>, Option<&str>)) {
@@ -611,6 +620,7 @@ impl FormPanel {
       toggle.set_active(false);
     }
     self.picker.stop();
+    self.viewport.clear_handle_host(&self.handles);
   }
 
   /// Switches the select mode of a reference field on or off, as the toggle button does (for the smoke run).
