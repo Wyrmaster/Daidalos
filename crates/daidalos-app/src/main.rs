@@ -35,6 +35,7 @@ mod smoke_flow_sketches;
 mod smoke_flow_sweeps;
 mod smoke_flow_tools;
 mod smoke_flow_view;
+mod smoke_flow_view_attack;
 mod smoke_gl;
 mod smoke_input;
 mod smoke_launch;

@@ -6,6 +6,9 @@
 pub mod grid_precision;
 pub mod work_area;
 
+#[cfg(test)]
+mod attack;
+
 use gtk::gio;
 use gtk::gio::prelude::*;
 use std::cell::{Cell, RefCell};
