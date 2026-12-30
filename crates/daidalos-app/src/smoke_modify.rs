@@ -123,7 +123,7 @@ async fn check_registered(shell: &Shell, report: &Report) {
   };
   let icons = ids.iter().all(|id| icon_found(&format!("daidalos-{id}-symbolic")));
   report.borrow_mut().check(
-    "modify: the 11 dialogs are in the Create menu with icons and are enabled for a document with a body",
+    "modify: the 11 dialogs are in the Create/Edit menu with icons and are enabled for a document with a body",
     icons && ids.iter().all(|id| enabled(id)),
   );
   let app = shell.window.application();

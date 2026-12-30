@@ -1,4 +1,4 @@
-//! The GTK side of the tools: the `win.tool-<id>` actions and the Create menu built from the registry, the hint line, the
+//! The GTK side of the tools: the `win.tool-<id>` actions and the Create/Edit menu built from the registry, the hint line, the
 //! overlay painter, the input controllers that feed the active tool (pointer, keys, selection), the clock that drives
 //! previews, and the toasts.
 
@@ -13,6 +13,7 @@ use gtk::gio::prelude::ActionGroupExt;
 use gtk::{gio, glib};
 
 use super::bar_state::BarState;
+use super::edit_bar::{EditBarState, EditButton, buttons as edit_buttons};
 use super::event::{DRAG_THRESHOLD, Modifiers, PointerPhase, ToolEvent, ToolKey};
 use super::failure::FailureWatcher;
 use super::gate::EventGate;
@@ -38,12 +39,12 @@ pub fn action_name(id: &str) -> String {
   format!("tool-{id}")
 }
 
-/// The Create menu: one section per registry section.
+/// The Create/Edit menu: one section per registry section.
 pub fn create_menu(registry: &ToolRegistry) -> gio::Menu {
   let menu = gio::Menu::new();
   for section in registry.sections() {
     let items = gio::Menu::new();
-    for def in registry.defs().iter().filter(|def| def.section == section) {
+    for def in registry.menu_defs().filter(|def| def.section == section) {
       let item = gio::MenuItem::new(Some(def.label), Some(&format!("win.{}", action_name(def.id))));
       item.set_icon(&gio::ThemedIcon::new(def.icon));
       items.append_item(&item);
@@ -64,6 +65,50 @@ fn palette_bar() -> gtk::Box {
   bar.set_focusable(false);
   bar.set_visible(false);
   bar
+}
+
+/// The Create/Edit bar along the top left of the work area (FR-20): a row of icon buttons, one per tool, in a scrolled
+/// window so that a narrow window scrolls it instead of clipping it. `follow_width` keeps it left of the view cube.
+fn edit_bar() -> (gtk::ScrolledWindow, gtk::Box) {
+  let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+  bar.add_css_class("osd");
+  bar.add_css_class("daidalos-edit-bar");
+  let scroll = gtk::ScrolledWindow::new();
+  scroll.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+  scroll.set_propagate_natural_width(true);
+  scroll.set_propagate_natural_height(true);
+  scroll.set_halign(gtk::Align::Start);
+  scroll.set_valign(gtk::Align::Start);
+  scroll.set_margin_top(10);
+  scroll.set_margin_start(EDIT_BAR_MARGIN);
+  scroll.set_overlay_scrolling(true);
+  scroll.set_child(Some(&bar));
+  scroll.set_visible(false);
+  (scroll, bar)
+}
+
+/// The left margin of the bar, and the room it leaves for the view cube at the right (cube, its margin and a gap).
+const EDIT_BAR_MARGIN: i32 = 12;
+const CUBE_ROOM: i32 = (crate::viewport::cube::CUBE_SIZE + crate::viewport::cube::CUBE_MARGIN) as i32 + 12;
+
+/// The least the bar may be wide, in a viewport too narrow for the cube room: it scrolls instead of vanishing.
+const EDIT_BAR_MIN_WIDTH: i32 = 96;
+
+/// The most the bar may be wide in a viewport of `width`: it never reaches the view cube.
+pub fn edit_bar_max_width(width: i32) -> i32 {
+  (width - EDIT_BAR_MARGIN - CUBE_ROOM).max(EDIT_BAR_MIN_WIDTH)
+}
+
+/// Keeps the bar's width limit in step with the viewport's width (when it is resized and once for the width it has now).
+fn follow_width(scroll: &gtk::ScrolledWindow, viewport: &Rc<Viewport>) {
+  let weak = scroll.downgrade();
+  let limit = move |width: i32| {
+    if let Some(scroll) = weak.upgrade() {
+      scroll.set_max_content_width(edit_bar_max_width(width));
+    }
+  };
+  limit(viewport.widget.width());
+  viewport.connect_resized(limit);
 }
 
 /// The button that ends the sketch, in the bottom right corner of the viewport.
@@ -174,6 +219,10 @@ pub struct ToolsUi {
   bar: gtk::Box,
   finish: gtk::Button,
   bar_shows: RefCell<BarState>,
+  /// The Create/Edit bar along the top and what it shows.
+  edit: gtk::Box,
+  edit_scroll: gtk::ScrolledWindow,
+  edit_shows: RefCell<EditBarState>,
   /// The status line of the sketch and what it shows.
   status: gtk::Button,
   status_shows: RefCell<Option<ToolStatus>>,
@@ -202,6 +251,9 @@ impl ToolsUi {
     parts.viewport.add_overlay(&hint);
     let bar = palette_bar();
     parts.viewport.add_overlay(&bar);
+    let (edit_scroll, edit) = edit_bar();
+    parts.viewport.add_overlay(&edit_scroll);
+    follow_width(&edit_scroll, parts.viewport);
     let finish = finish_button();
     parts.viewport.add_overlay(&finish);
     let status = status_button();
@@ -239,11 +291,15 @@ impl ToolsUi {
       bar,
       finish,
       bar_shows: RefCell::default(),
+      edit,
+      edit_scroll,
+      edit_shows: RefCell::default(),
       status,
       status_shows: RefCell::new(None),
     });
     ui.finish.connect_clicked(ui.sender("finish"));
     ui.status.connect_clicked(ui.sender("status"));
+    super::context_menu::install(parts.viewport);
     ui.add_actions(app);
     ui.add_view_action(app);
     ui.cancel_when_measuring();
@@ -291,6 +347,7 @@ impl ToolsUi {
         action.set_enabled((def.enabled)(&snapshot));
       }
     }
+    self.refresh_edit_bar();
   }
 
   fn follow_session(self: &Rc<Self>) {
@@ -582,6 +639,7 @@ impl ToolsUi {
       live.extend(self.snap_marker());
     }
     self.show_palette(controller.palette());
+    self.show_edit_bar(controller.palette().is_none());
     self.show_status(controller.status());
     let shown = Shown {
       layer: Rc::clone(&self.layer.borrow()),
@@ -666,6 +724,85 @@ impl ToolsUi {
     });
     self.window.add_action(&action);
     app.set_accels_for_action("win.sketch-constraints", &["<Ctrl><Alt>k"]);
+  }
+
+  // ----- the Create/Edit bar -----
+
+  /// Shows or hides the bar after the document or the tool changed (not while a tool is being driven).
+  fn refresh_edit_bar(&self) {
+    let Ok(controller) = self.controller.try_borrow() else {
+      return;
+    };
+    self.show_edit_bar(controller.palette().is_none());
+  }
+
+  /// The buttons the Create/Edit bar shows now, `None` while it is hidden (for the smoke run).
+  pub fn edit_bar_buttons(&self) -> Option<Vec<EditButton>> {
+    self.edit_shows.borrow().buttons().map(<[EditButton]>::to_vec)
+  }
+
+  /// The label of the key of a tool ("Ctrl+Shift+X"), as the application has it.
+  fn shortcut_of(&self, id: &str) -> Option<String> {
+    let app = self.window.application()?;
+    let accel = app
+      .accels_for_action(&format!("win.{}", action_name(id)))
+      .into_iter()
+      .next()?;
+    let (key, modifiers) = gtk::accelerator_parse(accel.as_str())?;
+    Some(super::edit_bar::normalise_shortcut(&gtk::accelerator_get_label(
+      key, modifiers,
+    )))
+  }
+
+  /// Rebuilds the bar when its buttons or its visibility changed; it is hidden while a sketch is open (the sketch
+  /// palette takes its place). The buttons depend on the document only, so nothing is worked out while it is the same.
+  fn show_edit_bar(&self, visible: bool) {
+    let document = self.session.snapshot().document;
+    if !self.edit_shows.borrow().needs_work(visible.then_some(&document)) {
+      return;
+    }
+    let wanted = visible.then(|| {
+      let snapshot = self.session.snapshot();
+      edit_buttons(&self.registry, &snapshot, &|id| self.shortcut_of(id))
+    });
+    let known = self.edit_shows.borrow().needs_update(&wanted);
+    if known {
+      while let Some(child) = self.edit.first_child() {
+        self.edit.remove(&child);
+      }
+      self.edit_scroll.set_visible(wanted.is_some());
+      let mut last: Option<&'static str> = None;
+      for button in wanted.iter().flatten() {
+        if last.is_some_and(|section| section != button.section) {
+          self.edit.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        }
+        last = Some(button.section);
+        self.edit.append(&self.edit_button(button));
+      }
+    }
+    self.edit_shows.borrow_mut().set(wanted, visible.then_some(&document));
+  }
+
+  /// A button of the bar: starts the tool; disabled with the reason in the tooltip when the tool cannot run. It keeps
+  /// the keyboard focus out of the viewport on a click but can be reached with Tab and used with Enter or Space.
+  fn edit_button(&self, item: &EditButton) -> gtk::Widget {
+    let button = gtk::Button::from_icon_name(item.icon);
+    button.add_css_class("flat");
+    button.set_focus_on_click(false);
+    button.set_sensitive(item.enabled);
+    button.set_widget_name(&format!("edit-bar-{}", item.id));
+    button.set_tooltip_text(Some(&item.tip));
+    button.update_property(&[gtk::accessible::Property::Label(item.label)]);
+    if !item.enabled {
+      button.update_property(&[gtk::accessible::Property::Description(&item.tip)]);
+    }
+    let (weak, id) = (self.me.clone(), item.id);
+    button.connect_clicked(move |_| {
+      if let Some(ui) = weak.upgrade() {
+        ui.start(id);
+      }
+    });
+    button.upcast()
   }
 
   // ----- the palette bar -----

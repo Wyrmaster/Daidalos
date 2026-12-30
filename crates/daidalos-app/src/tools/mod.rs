@@ -10,6 +10,8 @@
 pub mod bar_state;
 pub mod builtin;
 pub mod command;
+pub mod context_menu;
+pub mod edit_bar;
 pub mod event;
 pub mod failure;
 pub mod feature;

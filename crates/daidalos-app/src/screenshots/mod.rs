@@ -57,7 +57,7 @@ pub enum Area {
   Workspace,
   /// The timeline at the bottom of the window.
   Timeline,
-  /// The open popover of the Create menu (a surface of its own, rendered from its widget tree).
+  /// The open popover of the Create/Edit menu (a surface of its own, rendered from its widget tree).
   Menu,
 }
 

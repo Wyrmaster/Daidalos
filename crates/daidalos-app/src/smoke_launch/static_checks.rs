@@ -174,7 +174,7 @@ fn check_unreachable(audit: &Audit) {
     .window_actions()
     .into_iter()
     .filter(|name| !named.iter().any(|used| base(used) == name))
-    // Reached by the browser and timeline menus, the Create menu's items or the viewport keys instead.
+    // Reached by the browser and timeline menus, the Create/Edit menu's items or the viewport keys instead.
     .filter(|name| !name.starts_with("win.tool-") && !name.starts_with("win.view-"))
     // Reached by the Edit items of the browser and timeline menus, and by the entries of the recent list (empty in a
     // run that is not a real launch).

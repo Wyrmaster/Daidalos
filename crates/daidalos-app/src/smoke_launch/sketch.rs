@@ -1,5 +1,5 @@
 //! The sketch half of the end-to-end scenario and the table of the sketch palette, all through the launched window:
-//! New Sketch from the Create menu, the plane button, drawing with the tools (buttons and keys), constraints and
+//! New Sketch from the Create/Edit menu, the plane button, drawing with the tools (buttons and keys), constraints and
 //! dimensions until the sketch is fully constrained, then every palette function once, then Finish Sketch.
 
 use adw::prelude::*;
@@ -18,7 +18,7 @@ use crate::tools::overlay::{GlyphKind, OverlayItem};
 pub const CORNER: Uv = (-15.0, -10.0);
 pub const OPPOSITE: Uv = (15.0, 10.0);
 
-/// New Sketch from the Create menu, then the XY button of the plane palette.
+/// New Sketch from the Create/Edit menu, then the XY button of the plane palette.
 pub async fn start(audit: &Audit) -> bool {
   let tools = audit.probe.tools();
   audit.act("win.tool-sketch", None);

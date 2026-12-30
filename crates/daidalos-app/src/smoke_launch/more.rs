@@ -159,7 +159,7 @@ async fn measure_and_properties(audit: &Audit) {
   viewport.selection().clear();
 }
 
-/// Every tool of the Create menu: the action is enabled as its predicate says, and an enabled one opens and cancels.
+/// Every tool of the Create/Edit menu: the action is enabled as its predicate says, and an enabled one opens and cancels.
 async fn dialogs(audit: &Audit) {
   let tools = audit.probe.tools();
   let registry = builtin::registry();
@@ -399,7 +399,7 @@ pub fn quit(audit: &Audit) {
   );
 }
 
-/// The viewport, Measure and the dialogs of the Create menu.
+/// The viewport, Measure and the dialogs of the Create/Edit menu.
 async fn viewing(audit: &Audit) {
   camera(audit).await;
   selection(audit).await;

@@ -189,7 +189,7 @@ fn smoke_parts_pass_one_after_the_other() {
 }
 
 /// The window as a normal launch leaves it (no smoke driver owns the shell): the launch audit drives every action, button,
-/// menu, dialog and key of the window (the Create menu's New Sketch and the Measure action did nothing when the shell was
+/// menu, dialog and key of the window (the Create/Edit menu's New Sketch and the Measure action did nothing when the shell was
 /// dropped at the end of `activate()`) and runs New to Export and Import as one scenario.
 #[test]
 fn launched_window_answers_its_actions() {

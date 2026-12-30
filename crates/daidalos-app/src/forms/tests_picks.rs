@@ -307,7 +307,7 @@ fn a_hole_takes_the_face_and_a_sketch_on_it() {
 #[test]
 fn combine_takes_the_target_first_and_then_the_tools() {
   let (kit, step, first, second) = two_blocks();
-  let mut probe = Probe::new(fake(CombineEditor, &kit.document), Some((&kit, step, first)));
+  let mut probe = Probe::new(fake(CombineEditor::default(), &kit.document), Some((&kit, step, first)));
   probe.form.set_refs(combine::TARGET, Vec::new());
   assert_eq!(probe.click(SelectionItem::Body(first)), vec![combine::TARGET]);
   assert_eq!(probe.ctrl_click(SelectionItem::Body(second)), vec![combine::TOOLS]);
@@ -316,6 +316,32 @@ fn combine_takes_the_target_first_and_then_the_tools() {
   assert!(
     probe.field(combine::TOOLS).is_empty(),
     "Ctrl+click on a tool takes it out again"
+  );
+}
+
+#[test]
+fn two_bodies_selected_before_the_dialog_fill_the_target_and_the_tools() {
+  let (kit, step, first, second) = two_blocks();
+  let mut probe = Probe::new(fake(CombineEditor::default(), &kit.document), Some((&kit, step, first)));
+  probe.form.set_refs(combine::TARGET, Vec::new());
+  let items = [SelectionItem::Body(first), SelectionItem::Body(second)];
+  assert_eq!(probe.select(&items, None), vec![combine::TARGET, combine::TOOLS]);
+  assert_eq!(probe.field(combine::TARGET), vec![RefValue::Body(first)]);
+  assert_eq!(probe.field(combine::TOOLS), vec![RefValue::Body(second)]);
+}
+
+#[test]
+fn three_bodies_selected_before_the_dialog_make_the_first_the_target_and_the_other_two_the_tools() {
+  let (mut kit, step, first, second) = two_blocks();
+  let (_, _, third) = kit.block(XY, (100.0, 0.0), (10.0, 10.0), "10 mm", "Third");
+  let mut probe = Probe::new(fake(CombineEditor::default(), &kit.document), Some((&kit, step, first)));
+  probe.form.set_refs(combine::TARGET, Vec::new());
+  let items = [first, second, third].map(SelectionItem::Body);
+  probe.select(&items, None);
+  assert_eq!(probe.field(combine::TARGET), vec![RefValue::Body(first)]);
+  assert_eq!(
+    probe.field(combine::TOOLS),
+    vec![RefValue::Body(second), RefValue::Body(third)]
   );
 }
 

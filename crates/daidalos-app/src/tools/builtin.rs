@@ -3,10 +3,10 @@
 
 use std::rc::Rc;
 
-use daidalos_model::document::{StepId, StepKind};
+use daidalos_model::document::{BooleanOp, StepId, StepKind};
 
 use super::feature::FeatureTool;
-use super::registry::{ToolDef, ToolRegistry};
+use super::registry::{Show, ToolDef, ToolRegistry};
 use super::tool::Tool;
 use crate::forms::candidates;
 use crate::forms::combine::CombineEditor;
@@ -32,6 +32,9 @@ pub const REVOLVE: &str = "revolve";
 pub const SWEEP: &str = "sweep";
 pub const LOFT: &str = "loft";
 pub const COMBINE: &str = "combine";
+pub const COMBINE_JOIN: &str = "combine-join";
+pub const COMBINE_CUT: &str = "combine-cut";
+pub const COMBINE_INTERSECT: &str = "combine-intersect";
 pub const FILLET: &str = "fillet";
 pub const CHAMFER: &str = "chamfer";
 pub const SHELL: &str = "shell";
@@ -62,7 +65,58 @@ fn loft_tool() -> Box<dyn Tool> {
 }
 
 fn combine_tool() -> Box<dyn Tool> {
-  FeatureTool::create(COMBINE, Rc::new(CombineEditor))
+  FeatureTool::create(COMBINE, Rc::new(CombineEditor::default()))
+}
+
+/// The Combine dialog with its operation set (the Join, Cut and Intersect buttons of the bar).
+fn combine_preset(id: &'static str, operation: BooleanOp) -> Box<dyn Tool> {
+  FeatureTool::create(id, Rc::new(CombineEditor::new(operation)))
+}
+
+/// One of the Combine buttons of the bar.
+struct Preset {
+  id: &'static str,
+  label: &'static str,
+  operation: BooleanOp,
+}
+
+const COMBINE_PRESETS: [Preset; 3] = [
+  Preset {
+    id: COMBINE_JOIN,
+    label: "Join",
+    operation: BooleanOp::Join,
+  },
+  Preset {
+    id: COMBINE_CUT,
+    label: "Cut",
+    operation: BooleanOp::Cut,
+  },
+  Preset {
+    id: COMBINE_INTERSECT,
+    label: "Intersect",
+    operation: BooleanOp::Intersect,
+  },
+];
+
+impl Preset {
+  fn def(&self) -> ToolDef {
+    ToolDef {
+      id: self.id,
+      label: self.label,
+      icon: "daidalos-combine-symbolic",
+      accel: None,
+      section: "Solid",
+      show: Show::Bar,
+      needs: needs_of(self.id),
+      enabled: can_combine,
+      create: match self.operation {
+        BooleanOp::Join => || combine_preset(COMBINE_JOIN, BooleanOp::Join),
+        BooleanOp::Cut => || combine_preset(COMBINE_CUT, BooleanOp::Cut),
+        BooleanOp::Intersect => || combine_preset(COMBINE_INTERSECT, BooleanOp::Intersect),
+      },
+      edit: None,
+    }
+  }
 }
 
 /// The tool that edits `step` when `matching` says the step is of its kind.
@@ -99,7 +153,7 @@ fn edit_loft(kind: &StepKind, step: StepId) -> Option<Box<dyn Tool>> {
 fn edit_combine(kind: &StepKind, step: StepId) -> Option<Box<dyn Tool>> {
   edit_with(
     COMBINE,
-    Rc::new(CombineEditor),
+    Rc::new(CombineEditor::default()),
     matches!(kind, StepKind::Combine(_)),
     step,
   )
@@ -141,7 +195,7 @@ fn always(_: &Snapshot) -> bool {
   true
 }
 
-/// One entry of the Modify, Transform and Construct sections of the Create menu.
+/// One entry of the Modify, Transform and Construct sections of the Create/Edit menu.
 struct Dialog {
   id: &'static str,
   label: &'static str,
@@ -163,10 +217,25 @@ impl Dialog {
         .map_or("list-add-symbolic", |(_, icon)| icon),
       accel: Some(self.accel),
       section: self.section,
+      show: Show::Both,
+      needs: needs_of(self.id),
       enabled: self.enabled,
       create: self.create,
       edit: Some(self.edit),
     }
+  }
+}
+
+/// What a tool needs before it can start, for the tooltip of its disabled button in the Create/Edit bar.
+fn needs_of(id: &str) -> &'static str {
+  match id {
+    EXTRUDE | REVOLVE => "Needs a sketch with a closed region",
+    SWEEP => "Needs a profile and a path",
+    LOFT => "Needs two closed regions",
+    COMBINE | COMBINE_JOIN | COMBINE_CUT | COMBINE_INTERSECT => "Needs two solid bodies",
+    MOVE | SCALE => "Needs a body",
+    FILLET | CHAMFER | SHELL | HOLE | DRAFT | MIRROR | PATTERN => "Needs a solid body",
+    _ => "",
   }
 }
 
@@ -345,6 +414,8 @@ pub fn registry() -> ToolRegistry {
     icon: "document-edit-symbolic",
     accel: Some("<Ctrl><Alt>s"),
     section: "Sketch",
+    show: Show::Both,
+    needs: "",
     enabled: |_| true,
     create: SketchTool::create,
     edit: Some(edit_sketch),
@@ -355,6 +426,8 @@ pub fn registry() -> ToolRegistry {
     icon,
     accel: Some(accel),
     section: "Solid",
+    show: Show::Both,
+    needs: needs_of(id),
     enabled,
     create,
     edit: Some(edit),
@@ -395,15 +468,22 @@ pub fn registry() -> ToolRegistry {
     loft_tool,
     edit_loft,
   ));
-  registry.register(solid(
-    COMBINE,
-    "Combine",
-    "daidalos-combine-symbolic",
-    "<Ctrl><Shift>b",
-    can_combine,
-    combine_tool,
-    edit_combine,
-  ));
+  // The menu keeps one Combine; the bar has the three presets in its place.
+  registry.register(ToolDef {
+    show: Show::Menu,
+    ..solid(
+      COMBINE,
+      "Combine",
+      "daidalos-combine-symbolic",
+      "<Ctrl><Shift>b",
+      can_combine,
+      combine_tool as fn() -> Box<dyn Tool>,
+      edit_combine as super::registry::EditTool,
+    )
+  });
+  for preset in COMBINE_PRESETS {
+    registry.register(preset.def());
+  }
   for dialog in modify_dialogs()
     .into_iter()
     .chain(transform_dialogs())

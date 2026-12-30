@@ -279,7 +279,7 @@ async fn new_sketch(shell: &Shell) -> Result<(), String> {
   reached(asking, "the plane buttons of New Sketch")
 }
 
-/// The open Create menu over an empty document.
+/// The open Create/Edit menu over an empty document.
 async fn create_menu(shell: &Shell) -> Result<(), String> {
   empty_document(shell).await?;
   let button = super::render::create_button(shell).ok_or("the header has no Create button")?;
@@ -291,7 +291,7 @@ async fn create_menu(shell: &Shell) -> Result<(), String> {
         .is_some_and(|popover| popover.is_mapped() && popover.width() > 0)
     })
     .await,
-    "the open Create menu",
+    "the open Create/Edit menu",
   )?;
   sleep(800).await;
   Ok(())
