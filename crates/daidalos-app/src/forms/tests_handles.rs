@@ -237,3 +237,113 @@ mod revolve_and_plane {
     assert_eq!(form.values().text("distance"), "-3.5 mm");
   }
 }
+
+// ----- Move and Rotate (T-121) -----
+
+mod move_and_rotate {
+  use daidalos_model::document::{AxisRef, BodyId, OriginAxis, OriginPlane, PlaneRef};
+
+  use super::*;
+  use crate::forms::field::RefValue;
+  use crate::forms::testkit::{Kit, rebuilt};
+  use crate::forms::transform::{self, MoveEditor};
+
+  /// A 40 x 20 x 10 block from x = 10 (centre at 30, 10, 5), and a move form on it with the model of the dialog opening.
+  fn form_on_block() -> (Rc<FormSession>, Vec<BodyId>) {
+    let mut kit = Kit::new();
+    let plane = PlaneRef::Origin { plane: OriginPlane::Xy };
+    let (_, _, body) = kit.block(plane, (10.0, 0.0), (40.0, 20.0), "10 mm", "Block");
+    let model = rebuilt(&kit.document);
+    let form = real_form(MoveEditor, kit.shared(), FormMode::Create);
+    form.set_base_model(Some(model));
+    form.set_refs(transform::BODIES, vec![RefValue::Body(body)]);
+    (form, vec![body])
+  }
+
+  fn arrow_of(model: &HandleModel) -> (Vec3, Vec3) {
+    let HandleShape::Arrow { origin, direction } = model.shape else {
+      panic!("an arrow expected");
+    };
+    (origin, direction)
+  }
+
+  #[test]
+  fn three_arrows_sit_at_the_centre_of_the_bodies_and_only_write_their_own_field() {
+    let (form, _) = form_on_block();
+    let host = FormHandles::host(&form);
+    let handles = host.handles();
+    assert_eq!(
+      handles.iter().map(|handle| handle.id).collect::<Vec<_>>(),
+      ["x", "y", "z"]
+    );
+    for (handle, direction) in handles.iter().zip([Vec3::X, Vec3::Y, Vec3::Z]) {
+      let (origin, found) = arrow_of(handle);
+      assert!((origin - Vec3::new(30.0, 10.0, 5.0)).length() < 1e-3, "{origin:?}");
+      assert!((found - direction).length() < 1e-6);
+    }
+    host.set_value("y", 12.5);
+    let values = form.values();
+    assert_eq!(
+      (values.text("x"), values.text("y"), values.text("z")),
+      ("0 mm", "12.5 mm", "0 mm")
+    );
+    form.set_text("z", "4");
+    assert_eq!(host.handles()[2].value, 4.0, "typing moves the arrow");
+  }
+
+  #[test]
+  fn each_axis_can_be_locked_by_a_formula_on_its_own() {
+    let (form, _) = form_on_block();
+    let host = FormHandles::host(&form);
+    form.set_text("x", "2 * 3");
+    let locked: Vec<bool> = host.handles().iter().map(|handle| handle.locked.is_some()).collect();
+    assert_eq!(locked, [true, false, false]);
+    host.set_value("x", 9.0);
+    host.set_value("z", 9.0);
+    assert_eq!(form.values().text("x"), "2 * 3");
+    assert_eq!(form.values().text("z"), "9 mm");
+  }
+
+  #[test]
+  fn no_bodies_no_handles_and_the_ring_needs_rotate_and_an_axis() {
+    let (form, _) = form_on_block();
+    let host = FormHandles::host(&form);
+    form.set_refs(transform::BODIES, Vec::new());
+    assert!(host.handles().is_empty());
+    let (form, _) = form_on_block();
+    let host = FormHandles::host(&form);
+    form.set_refs(
+      transform::AXIS,
+      vec![RefValue::Axis(AxisRef::Origin { axis: OriginAxis::Z })],
+    );
+    assert_eq!(host.handles().len(), 3, "Rotate is off");
+    form.set_bool(transform::ROTATE, true);
+    let handles = host.handles();
+    let ring = handles.last().unwrap();
+    assert_eq!(ring.id, "angle");
+    let HandleShape::Ring { center, axis } = ring.shape else {
+      panic!("a ring expected");
+    };
+    assert!(
+      center.x.abs() < 1e-4 && center.y.abs() < 1e-4,
+      "on the z axis: {center:?}"
+    );
+    assert!((center.z - 5.0).abs() < 1e-3 && (axis - Vec3::Z).length() < 1e-6);
+    host.set_value("angle", std::f64::consts::FRAC_PI_2);
+    assert_eq!(form.values().text("angle"), "90 deg");
+  }
+
+  #[test]
+  fn two_bodies_share_one_centre_of_their_common_box() {
+    let mut kit = Kit::new();
+    let plane = PlaneRef::Origin { plane: OriginPlane::Xy };
+    let (_, _, first) = kit.block(plane.clone(), (0.0, 0.0), (10.0, 10.0), "10 mm", "A");
+    let (_, _, second) = kit.block(plane, (30.0, 0.0), (10.0, 10.0), "10 mm", "B");
+    let model = rebuilt(&kit.document);
+    let form = real_form(MoveEditor, kit.shared(), FormMode::Create);
+    form.set_base_model(Some(model));
+    form.set_refs(transform::BODIES, vec![RefValue::Body(first), RefValue::Body(second)]);
+    let (origin, _) = arrow_of(&FormHandles::host(&form).handles()[0]);
+    assert!((origin - Vec3::new(20.0, 5.0, 5.0)).length() < 1e-3, "{origin:?}");
+  }
+}

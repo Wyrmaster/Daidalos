@@ -15,6 +15,8 @@ use super::construct::load_point;
 use super::editor::StepEditor;
 use super::expr::ExprKind;
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, axis_line, nearest_on};
+use super::handles::HandleSpec;
 use super::helpers::{
   axis_in, bodies_in, choice_field, expression_field, expression_of, flag_field, optional_refs_field,
   point_expressions, point_in, ref_field,
@@ -161,6 +163,23 @@ impl StepEditor for MoveEditor {
       rotation,
       copy: values.flag(COPY),
     }))
+  }
+
+  /// Three arrows (X, Y, Z), each driving only its own field, and a ring about the chosen axis for the angle, all at the
+  /// centre of the bodies as they were (AC-26.3, AC-26.7).
+  fn handles(&self, values: &FormValues, document: &Document, context: &HandleContext) -> Vec<HandleSpec> {
+    let Some(centre) = context.centre(&bodies_in(values, BODIES)) else {
+      return Vec::new();
+    };
+    let mut specs: Vec<HandleSpec> = [(X, Vec3::X), (Y, Vec3::Y), (Z, Vec3::Z)]
+      .into_iter()
+      .map(|(field, direction)| HandleSpec::arrow(field, field, (centre, direction), 1.0))
+      .collect();
+    let axis = axis_in(values, AXIS).and_then(|axis| axis_line(document, &axis, context.latest()));
+    if let (true, Some(line)) = (values.flag(ROTATE), axis) {
+      specs.push(HandleSpec::ring(ANGLE, ANGLE, (nearest_on(&line, centre), line.1), 1.0));
+    }
+    specs
   }
 
   /// A copy makes one body record per copied body, in the order of the bodies.

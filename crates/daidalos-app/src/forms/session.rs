@@ -112,6 +112,7 @@ pub struct FormSession {
   selecting: Cell<Option<(&'static str, RefKind)>>,
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
   base_model: RefCell<Option<Arc<Model>>>,
+  bounds_cache: super::handle_geometry::BoundsCache,
 }
 
 fn note_of(notes: &[(Option<&'static str>, String)], field: Option<&'static str>) -> Option<String> {
@@ -221,6 +222,7 @@ impl FormSession {
       picking: Cell::new(false),
       selecting: Cell::new(None),
       base_model: RefCell::default(),
+      bounds_cache: RefCell::default(),
     }))
   }
 
@@ -698,6 +700,7 @@ impl FormSession {
       let context = HandleContext {
         preview,
         base: base.as_deref(),
+        cache: &self.bounds_cache,
       };
       self.editor.handles(&values, &self.base, &context)
     })
