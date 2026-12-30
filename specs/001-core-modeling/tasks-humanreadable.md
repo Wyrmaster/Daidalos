@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 96 / 131
+Status: In progress. Progress: 99 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -140,13 +140,13 @@ Progress: 16 / 16
 - [x] [T-82](tasks.md#t-82) Picks feed every tool (Fillet, Chamfer, Shell, Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, construction, Measure)
 - [x] [T-83](tasks.md#t-83) Real-click checks for all of them in the smoke run, also on the installed Flatpak and `.deb`
 
-## Viewport that stays put  (5 / 6)
+## Viewport that stays put  (6 / 6)
 - [x] [T-84](tasks.md#t-84) A switch "Auto-fit view" in the settings, off by default
 - [x] [T-85](tasks.md#t-85) The view moves only when you move it (and once when a file is opened); with the switch on it fits when the model's size changes
 - [x] [T-86](tasks.md#t-86) The X, Y and Z lines are always drawn
 - [x] [T-87](tasks.md#t-87) The plane squares show only while you choose a plane for a new sketch; a click on one picks it
 - [x] [T-88](tasks.md#t-88) A smoke run proves the view stays put and the squares behave
-- [ ] [T-89](tasks.md#t-89) Review, tester pass and acceptance
+- [x] [T-89](tasks.md#t-89) Review, tester pass and acceptance
 
 ## Scale keeps the position  (4 / 5)
 - [x] [T-90](tasks.md#t-90) Scale works about a chosen point, the default is the body's own centre; old files give the same shape
@@ -163,11 +163,11 @@ Progress: 16 / 16
 - [ ] [T-97](tasks.md#t-97) A smoke run clicks the bar and the context menu
 - [ ] [T-98](tasks.md#t-98) Review, tester pass and acceptance
 
-## Colour scheme of the work area  (2 / 4)
+## Colour scheme of the work area  (4 / 4)
 - [x] [T-99](tasks.md#t-99) Choose a light or dark work area independent of the menus
 - [x] [T-100](tasks.md#t-100) Every combination stays readable
-- [ ] [T-101](tasks.md#t-101) A smoke run renders dark menus with a light work area
-- [ ] [T-102](tasks.md#t-102) Review, tester pass and acceptance
+- [x] [T-101](tasks.md#t-101) A smoke run renders dark menus with a light work area
+- [x] [T-102](tasks.md#t-102) Review, tester pass and acceptance
 
 ## Editable shortcuts  (0 / 5)
 - [ ] [T-103](tasks.md#t-103) One list of every shortcut

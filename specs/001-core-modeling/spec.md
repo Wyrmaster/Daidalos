@@ -260,10 +260,10 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 - [ ] <a id="ac-21-3"></a>**AC-21.3** With fewer than two bodies selected the entries are not shown
 
 ### FR-22 Colour scheme of the work area
-- [ ] <a id="ac-22-1"></a>**AC-22.1** The settings window has "Work area": Follow the app (default), Light, Dark
-- [ ] <a id="ac-22-2"></a>**AC-22.2** The choice changes only the 3D work area (background, grid, edges, sketch and overlay colours); menus, header, timeline, browser and properties stay in the app's scheme
-- [ ] <a id="ac-22-3"></a>**AC-22.3** Every combination of app scheme (light, dark) and work area (follow, light, dark) is readable: text, handles and overlays keep their contrast; the change applies at once and is stored
-- [ ] <a id="ac-22-4"></a>**AC-22.4** The smoke run renders dark app with light work area and checks the work-area and menu colours
+- [x] <a id="ac-22-1"></a>**AC-22.1** The settings window has "Work area": Follow the app (default), Light, Dark
+- [x] <a id="ac-22-2"></a>**AC-22.2** The choice changes only the 3D work area (background, grid, edges, sketch and overlay colours); menus, header, timeline, browser and properties stay in the app's scheme
+- [x] <a id="ac-22-3"></a>**AC-22.3** Every combination of app scheme (light, dark) and work area (follow, light, dark) is readable: text, handles and overlays keep their contrast; the change applies at once and is stored
+- [x] <a id="ac-22-4"></a>**AC-22.4** The smoke run renders dark app with light work area and checks the work-area and menu colours
 
 ### FR-23 Editable shortcuts
 - [ ] <a id="ac-23-1"></a>**AC-23.1** The settings window lists every shortcut (application, view, tools, sketch tools) by group, with its action and key; a click on a row waits for a key combination and sets it
