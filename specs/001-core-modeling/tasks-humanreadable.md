@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 100 / 131
+Status: In progress. Progress: 103 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -200,8 +200,8 @@ Progress: 16 / 16
 - [ ] [T-124](tasks.md#t-124) Review, tester pass and acceptance
 - [ ] [T-125](tasks.md#t-125) The manual describes the handles
 
-## Pick origin axes and planes in the viewport  (0 / 4)
-- [ ] [T-128](tasks.md#t-128) Find every axis and plane field; hit tests and highlight for the origin axes and plane squares
-- [ ] [T-129](tasks.md#t-129) Plane squares show while a field asks for a plane; a click fills the field, the list stays
-- [ ] [T-130](tasks.md#t-130) A smoke run clicks an origin axis and plane for Rotate, Mirror and a construction plane
+## Pick origin axes and planes in the viewport  (3 / 4)
+- [x] [T-128](tasks.md#t-128) Find every axis and plane field; hit tests and highlight for the origin axes and plane squares
+- [x] [T-129](tasks.md#t-129) Plane squares show while a field asks for a plane; a click fills the field, the list stays
+- [x] [T-130](tasks.md#t-130) A smoke run clicks an origin axis and plane for Rotate, Mirror and a construction plane
 - [ ] [T-131](tasks.md#t-131) Review, tester pass and acceptance
