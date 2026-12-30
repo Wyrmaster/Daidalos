@@ -301,7 +301,9 @@ impl Browser {
       .cloned()
       .map(glib::BoxedAnyObject::new)
       .collect();
-    self.store.splice(start as u32, removed as u32, &objects);
+    // The list may report a changed selection while rows go; that is not the owner's pick, and `sync_selection` (called
+    // by `refresh` right after) sets the selection from the viewport and refreshes `last_keys`.
+    self.writing(|| self.store.splice(start as u32, removed as u32, &objects));
   }
 
   fn replace_entry(&self, index: u32, entry: Entry) {

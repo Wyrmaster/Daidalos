@@ -93,10 +93,40 @@ fn row_of(item: GroupItem) -> RowKey {
   }
 }
 
+/// The rows of the groups that were picked and are not any more, when the owner deselected the group row itself (Ctrl+click
+/// on it): then all of the group's rows are still selected and go with it. When only some of them remain, the owner
+/// clicked a row inside the group (a plain click), and that row is kept.
+fn items_of_gone_groups(
+  document: &Document,
+  (prev, now): (&[RowKey], &[RowKey]),
+  row_exists: &RowExists<'_>,
+) -> BTreeSet<RowKey> {
+  let mut gone = BTreeSet::new();
+  for key in prev {
+    let RowKey::UserGroup(id) = key else {
+      continue;
+    };
+    if now.contains(key) {
+      continue;
+    }
+    let rows: Vec<RowKey> = document
+      .group_items(*id)
+      .unwrap_or_default()
+      .into_iter()
+      .map(row_of)
+      .collect();
+    if rows.iter().filter(|row| row_exists(row)).all(|row| now.contains(row)) {
+      gone.extend(rows);
+    }
+  }
+  gone
+}
+
 /// What a group row in the new list selection brings along. A group picked now expands fully. A group that was picked
 /// before as well (the list keeps its row selected while the owner changes other rows) brings only the items whose row
-/// is still selected or has no row (a collapsed group); when none of its rows is left selected, a click on the group row
-/// again, it expands fully.
+/// is still selected or has no row (a collapsed group); when none of its rows is left selected it expands fully, so a
+/// Ctrl+click on the LAST remaining row of a picked group brings the whole group back (the list cannot tell it from a plain
+/// click on the group row).
 fn group_keys(
   document: &Document,
   group: GroupId,
@@ -123,15 +153,7 @@ pub fn picked_with_history(
   (prev, now): (&[RowKey], &[RowKey]),
   row_exists: &RowExists<'_>,
 ) -> Picked {
-  let gone: BTreeSet<RowKey> = prev
-    .iter()
-    .filter(|key| matches!(key, RowKey::UserGroup(_)) && !now.contains(key))
-    .flat_map(|key| match key {
-      RowKey::UserGroup(id) => document.group_items(*id).unwrap_or_default(),
-      _ => Vec::new(),
-    })
-    .map(row_of)
-    .collect();
+  let gone = items_of_gone_groups(document, (prev, now), row_exists);
   let keys: Vec<RowKey> = now
     .iter()
     .flat_map(|key| match key {
@@ -376,6 +398,29 @@ mod tests {
   fn a_ctrl_click_on_a_body_outside_adds_it_and_keeps_the_group() {
     let (document, group, bodies) = group_and_outsider();
     let prev = keys_of(group, &bodies[..2]);
+    let now = keys_of(group, &bodies);
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    let mut found = bodies_of(&picked);
+    found.sort();
+    assert_eq!(found, bodies);
+  }
+
+  #[test]
+  fn a_plain_click_on_a_member_row_of_a_picked_group_picks_that_row() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = keys_of(group, &bodies[..2]);
+    let now = vec![RowKey::Body(bodies[0])];
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    assert_eq!(bodies_of(&picked), [bodies[0]]);
+    let then = vec![RowKey::Body(bodies[1])];
+    let picked = picked_with_history(&document, (&now, &then), &|_| true);
+    assert_eq!(bodies_of(&picked), [bodies[1]], "and then the next one");
+  }
+
+  #[test]
+  fn a_shift_click_from_the_group_to_an_outsider_adds_the_range() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = vec![RowKey::UserGroup(group)];
     let now = keys_of(group, &bodies);
     let picked = picked_with_history(&document, (&prev, &now), &|_| true);
     let mut found = bodies_of(&picked);

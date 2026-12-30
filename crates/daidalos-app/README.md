@@ -106,13 +106,13 @@ for the selected row. The empty state is the `AdwStatusPage` "No Bodies Yet".
 
 **Groups** (FR-24, T-110 to T-112, T-114). The Bodies and Sketches sections list the groups of the document
 (`Document::groups`, model README "Groups") as a tree to any depth: `RowKey::UserGroup(GroupId)`, `build_rows(snapshot,
-&Collapsed)` with `tree::list` (linear, with id maps made once: a test lists 2000 nested groups and 1000 bodies in under 100 ms in a debug build; the depth of a row stops at 255 and the indentation at 12 levels), sub-groups
+&Collapsed)` with `tree::list` (linear, with id maps made once: a test lists 2000 nested groups and 1000 bodies well under a second in a debug build (the test allows 1 s); the depth of a row stops at 255 and the indentation at 12 levels), sub-groups
 before items, a folder row with the number of items inside (nested ones included), an eye that shows when anything inside
 shows (a click hides or shows everything inside, bodies as one undo entry "Hide 'Name'", sketches in the view state) and an
 arrow (click on it, or Enter) that collapses it (not saved). Rename like other rows (`Session::rename`, undoable). Picking
 a group row picks what is inside: `picks::picked` expands a group of bodies with `Document::expand_bodies` (nested ones
 included) into the viewport selection, so every tool takes them like bodies picked one by one; a group of sketches picks its
-sketches; a group whose whole content is picked shows as picked (`picks::fully_selected`). The list selects the rows inside a selected group too, so `picks::picked_with_history` compares the new list selection with the previous one (`Browser::last_keys`): a group that stays picked brings only the rows still picked (Ctrl+click on one body deselects it, on the group row deselects all it brought; a collapsed group has no rows and brings all); moving or grouping prunes what already travels with a picked group (`drops::prune_descendants`). Making groups: the "New group"
+sketches; a group whose whole content is picked shows as picked (`picks::fully_selected`). The list selects the rows inside a selected group too, so `picks::picked_with_history` compares the new list selection with the previous one (`Browser::last_keys`): a group that stays picked brings only the rows still picked (Ctrl+click on one body deselects it, on the group row deselects all it brought; a collapsed group has no rows and brings all; a plain click on one member row of a picked group picks just that row; Ctrl+click on the LAST remaining member row re-expands the group, as the list cannot tell it from a plain click on the group row); moving or grouping prunes what already travels with a picked group (`drops::prune_descendants`). Making groups: the "New group"
 button above the list (a group of the kind of the picked rows, holding them, in their common parent; the rename field opens),
 "Group" and "Move to Group" (a submenu of the groups of that kind, at most 40, and "Top level") in the context menu, "Ungroup"
 on a group (Delete asks first, the same edit: the contents move up, nothing inside is deleted), "New Group" on the section

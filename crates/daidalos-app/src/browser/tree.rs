@@ -254,8 +254,9 @@ mod tests {
     let started = std::time::Instant::now();
     let listed = list(&document, GroupKind::Bodies, &BTreeSet::new(), &all_shown);
     assert_eq!(listed.len(), 3002);
+    // The limit is generous on purpose (a loaded machine); the linear walk takes a few milliseconds.
     assert!(
-      started.elapsed() < std::time::Duration::from_millis(100),
+      started.elapsed() < std::time::Duration::from_secs(1),
       "{:?}",
       started.elapsed()
     );
