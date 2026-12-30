@@ -2,6 +2,10 @@
 //! Combine as Join, Cut and Intersect. This module says which buttons there are and how they look (label, tooltip with
 //! the shortcut, disabled with the reason); `ui.rs` builds the widgets and rebuilds them only when the buttons changed.
 
+use std::sync::{Arc, Weak};
+
+use daidalos_model::document::Document;
+
 use super::registry::ToolRegistry;
 use crate::session::Snapshot;
 
@@ -70,8 +74,9 @@ pub fn normalise_shortcut(label: &str) -> String {
 #[derive(Debug, Default)]
 pub struct EditBarState {
   shown: Option<Option<Vec<EditButton>>>,
-  /// The document (by identity) the buttons were worked out for.
-  document: Option<usize>,
+  /// The document (by identity) the buttons were worked out for. A `Weak` keeps the allocation reserved, so the address
+  /// of a document that is gone cannot be taken by a new one and mistaken for it.
+  document: Option<Weak<Document>>,
 }
 
 impl EditBarState {
@@ -81,13 +86,18 @@ impl EditBarState {
   }
 
   /// Whether the buttons have to be worked out again: `document` is the document of a visible bar (`None`: hidden).
-  pub fn needs_work(&self, document: Option<usize>) -> bool {
-    self.shown.is_none() || self.document != document
+  pub fn needs_work(&self, document: Option<&Arc<Document>>) -> bool {
+    let same = match (&self.document, document) {
+      (None, None) => true,
+      (Some(known), Some(document)) => known.ptr_eq(&Arc::downgrade(document)),
+      _ => false,
+    };
+    self.shown.is_none() || !same
   }
 
-  pub fn set(&mut self, shown: Option<Vec<EditButton>>, document: Option<usize>) {
+  pub fn set(&mut self, shown: Option<Vec<EditButton>>, document: Option<&Arc<Document>>) {
     self.shown = Some(shown);
-    self.document = document;
+    self.document = document.map(Arc::downgrade);
   }
 
   /// The buttons on screen, when the bar is shown.
@@ -182,7 +192,7 @@ mod tests {
     let shown = Some(buttons(&registry, &empty(), &keys));
     let mut state = EditBarState::default();
     assert!(state.needs_update(&shown) && state.needs_update(&None));
-    state.set(shown.clone(), Some(1));
+    state.set(shown.clone(), Some(&doc()));
     assert!(!state.needs_update(&shown));
     assert!(state.needs_update(&None));
     assert_eq!(state.buttons().map(<[EditButton]>::len), shown.as_ref().map(Vec::len));
@@ -191,15 +201,31 @@ mod tests {
     assert!(state.needs_update(&shown));
   }
 
+  fn doc() -> Arc<Document> {
+    Arc::new(Document::new())
+  }
+
   #[test]
   fn the_buttons_are_worked_out_again_only_for_another_document() {
+    let (first, second) = (doc(), doc());
     let mut state = EditBarState::default();
-    assert!(state.needs_work(Some(1)) && state.needs_work(None));
-    state.set(Some(Vec::new()), Some(1));
-    assert!(!state.needs_work(Some(1)));
-    assert!(state.needs_work(Some(2)) && state.needs_work(None));
+    assert!(state.needs_work(Some(&first)) && state.needs_work(None));
+    state.set(Some(Vec::new()), Some(&first));
+    assert!(!state.needs_work(Some(&first)));
+    assert!(state.needs_work(Some(&second)) && state.needs_work(None));
     state.set(None, None);
-    assert!(!state.needs_work(None) && state.needs_work(Some(1)));
+    assert!(!state.needs_work(None) && state.needs_work(Some(&first)));
+  }
+
+  #[test]
+  fn a_new_document_is_not_mistaken_for_a_freed_one_that_had_its_address() {
+    let mut state = EditBarState::default();
+    let old = doc();
+    state.set(Some(Vec::new()), Some(&old));
+    drop(old);
+    for _ in 0..64 {
+      assert!(state.needs_work(Some(&doc())));
+    }
   }
 
   #[test]

@@ -4,7 +4,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
@@ -92,23 +91,24 @@ fn edit_bar() -> (gtk::ScrolledWindow, gtk::Box) {
 const EDIT_BAR_MARGIN: i32 = 12;
 const CUBE_ROOM: i32 = (crate::viewport::cube::CUBE_SIZE + crate::viewport::cube::CUBE_MARGIN) as i32 + 12;
 
+/// The least the bar may be wide, in a viewport too narrow for the cube room: it scrolls instead of vanishing.
+const EDIT_BAR_MIN_WIDTH: i32 = 96;
+
 /// The most the bar may be wide in a viewport of `width`: it never reaches the view cube.
 pub fn edit_bar_max_width(width: i32) -> i32 {
-  (width - EDIT_BAR_MARGIN - CUBE_ROOM).max(0)
+  (width - EDIT_BAR_MARGIN - CUBE_ROOM).max(EDIT_BAR_MIN_WIDTH)
 }
 
-/// Keeps the bar's width limit in step with the viewport's width.
+/// Keeps the bar's width limit in step with the viewport's width (when it is resized and once for the width it has now).
 fn follow_width(scroll: &gtk::ScrolledWindow, viewport: &Rc<Viewport>) {
-  let weak = Rc::downgrade(viewport);
-  scroll.add_tick_callback(move |scroll, _| {
-    if let Some(viewport) = weak.upgrade() {
-      let wanted = edit_bar_max_width(viewport.widget.width());
-      if wanted > 0 && scroll.max_content_width() != wanted {
-        scroll.set_max_content_width(wanted);
-      }
+  let weak = scroll.downgrade();
+  let limit = move |width: i32| {
+    if let Some(scroll) = weak.upgrade() {
+      scroll.set_max_content_width(edit_bar_max_width(width));
     }
-    glib::ControlFlow::Continue
-  });
+  };
+  limit(viewport.widget.width());
+  viewport.connect_resized(limit);
 }
 
 /// The button that ends the sketch, in the bottom right corner of the viewport.
@@ -757,8 +757,8 @@ impl ToolsUi {
   /// Rebuilds the bar when its buttons or its visibility changed; it is hidden while a sketch is open (the sketch
   /// palette takes its place). The buttons depend on the document only, so nothing is worked out while it is the same.
   fn show_edit_bar(&self, visible: bool) {
-    let document = Arc::as_ptr(&self.session.snapshot().document) as usize;
-    if !self.edit_shows.borrow().needs_work(visible.then_some(document)) {
+    let document = self.session.snapshot().document;
+    if !self.edit_shows.borrow().needs_work(visible.then_some(&document)) {
       return;
     }
     let wanted = visible.then(|| {
@@ -780,7 +780,7 @@ impl ToolsUi {
         self.edit.append(&self.edit_button(button));
       }
     }
-    self.edit_shows.borrow_mut().set(wanted, visible.then_some(document));
+    self.edit_shows.borrow_mut().set(wanted, visible.then_some(&document));
   }
 
   /// A button of the bar: starts the tool; disabled with the reason in the tooltip when the tool cannot run. It keeps

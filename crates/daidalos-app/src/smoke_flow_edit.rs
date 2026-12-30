@@ -18,6 +18,7 @@ use crate::smoke_panels::wait_for;
 use crate::tools::builtin::{COMBINE_CUT, COMBINE_INTERSECT, COMBINE_JOIN, SKETCH};
 use crate::tools::context_menu::selected_bodies;
 use crate::tools::edit_bar::EditButton;
+use crate::viewport::selection::PickFilter;
 use crate::window::Shell;
 
 type Ctx<'a> = (&'a Shell, &'a RealInput, &'a Report);
@@ -126,6 +127,7 @@ async fn confirm_join(ctx: Ctx<'_>, what: &str, before: usize) {
 async fn every_button(ctx: Ctx<'_>, buttons: &[EditButton]) {
   let (shell, input, report) = ctx;
   let mut failed = Vec::new();
+  let mut leaked = Vec::new();
   let mut opened = 0;
   for button in buttons.iter().filter(|button| button.enabled && !is_special(button.id)) {
     shell.viewport.selection().clear();
@@ -139,9 +141,10 @@ async fn every_button(ctx: Ctx<'_>, buttons: &[EditButton]) {
     } else {
       failed.push(button.id);
     }
-    // The dialog's picker starts a moment after the panel is shown; closing before that leaves its pick filter behind.
-    sleep(400).await;
     close(shell, input).await;
+    if shell.viewport.pick_filter() != PickFilter::Smart {
+      leaked.push(button.id);
+    }
   }
   check(
     report,
@@ -149,6 +152,11 @@ async fn every_button(ctx: Ctx<'_>, buttons: &[EditButton]) {
       "the bar: a real click on each of its enabled buttons opens its dialog ({opened} opened, failed: {failed:?})"
     ),
     opened > 0 && failed.is_empty(),
+  );
+  check(
+    report,
+    &format!("the bar: closing a dialog with Escape leaves the pick filter as it was (left behind by: {leaked:?})"),
+    leaked.is_empty(),
   );
 }
 
