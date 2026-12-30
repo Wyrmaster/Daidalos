@@ -19,7 +19,7 @@ The header bar has the buttons you need in this tutorial:
 |---|---|---|
 | Left | Browser, New, Open, Recent Projects, Save, Undo, Redo | Browser panel toggle and the file and history actions |
 | Right | Measure (ruler), Parameters (calculator) | The measure tool and the parameters dialog |
-| Right | Create (plus sign) | The menu of every tool: Sketch, Solid, Modify, Transform, Construct |
+| Right | Create/Edit (plus sign) | The menu of every tool: Sketch, Solid, Modify, Transform, Construct |
 | Right | View (eye), Properties, Main Menu | View options, Properties panel toggle, and the menu with Save As, Import, Export, Help and About |
 
 If a step goes wrong, press `Ctrl+Z` to undo it. Every edit is one undo step. Hover over a button to see its name and
@@ -30,9 +30,9 @@ see [Units](files-and-export.md#units).
 
 ## Sketch the profile
 
-![The Create menu with its sections Sketch, Solid, Modify, Transform and Construct](images/create-menu.png)
+![The Create/Edit menu with its sections Sketch, Solid, Modify, Transform and Construct](images/create-menu.png)
 
-1. Open the Create menu (plus sign in the header bar) and choose New Sketch in the section Sketch. The shortcut is
+1. Open the Create/Edit menu (plus sign in the header bar) and choose New Sketch in the section Sketch. The shortcut is
    `Ctrl+Alt+S`. The menu in the picture writes the modifiers in the application's own order (`Shift+Ctrl+X`); this
    manual writes `Ctrl+Shift+X`, the same keys.
 2. The three origin planes appear in the 3D view, and a column of buttons at the left edge. Click the XY plane in the
@@ -81,7 +81,7 @@ sketch can be clicked in the 3D view, in the Browser or in the timeline: Extrude
 
 ## Extrude the profile
 
-1. Open the Create menu and choose Extrude in the section Solid (`Ctrl+Shift+X`). The dialog opens in the panel on the
+1. Open the Create/Edit menu and choose Extrude in the section Solid (`Ctrl+Shift+X`). The dialog opens in the panel on the
    right.
 2. The profile of your rectangle is already chosen in the Profile field (a sketch with exactly one closed region is
    picked for you). If it is not, click the Select button and click the shaded rectangle in the 3D view.
@@ -99,7 +99,7 @@ cube to look at the part from that side.
 
 ## Round the edges with a fillet
 
-1. Open the Create menu and choose Fillet in the section Modify (`Ctrl+Shift+F`).
+1. Open the Create/Edit menu and choose Fillet in the section Modify (`Ctrl+Shift+F`).
 2. In the Edges field click Select to switch picking on, then click the top face of the plate in the 3D view. A face
    adds all its edges, so the four edges of the top face are picked. Click an edge again to take it off.
 3. Leave Tangent chain off and type `2 mm` in the Radius field. The preview shows the rounded edges.

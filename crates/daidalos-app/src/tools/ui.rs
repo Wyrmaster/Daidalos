@@ -1,4 +1,4 @@
-//! The GTK side of the tools: the `win.tool-<id>` actions and the Create menu built from the registry, the hint line, the
+//! The GTK side of the tools: the `win.tool-<id>` actions and the Create/Edit menu built from the registry, the hint line, the
 //! overlay painter, the input controllers that feed the active tool (pointer, keys, selection), the clock that drives
 //! previews, and the toasts.
 
@@ -13,6 +13,7 @@ use gtk::gio::prelude::ActionGroupExt;
 use gtk::{gio, glib};
 
 use super::bar_state::BarState;
+use super::edit_bar::{EditBarState, EditButton, buttons as edit_buttons};
 use super::event::{DRAG_THRESHOLD, Modifiers, PointerPhase, ToolEvent, ToolKey};
 use super::failure::FailureWatcher;
 use super::gate::EventGate;
@@ -38,12 +39,12 @@ pub fn action_name(id: &str) -> String {
   format!("tool-{id}")
 }
 
-/// The Create menu: one section per registry section.
+/// The Create/Edit menu: one section per registry section.
 pub fn create_menu(registry: &ToolRegistry) -> gio::Menu {
   let menu = gio::Menu::new();
   for section in registry.sections() {
     let items = gio::Menu::new();
-    for def in registry.defs().iter().filter(|def| def.section == section) {
+    for def in registry.menu_defs().filter(|def| def.section == section) {
       let item = gio::MenuItem::new(Some(def.label), Some(&format!("win.{}", action_name(def.id))));
       item.set_icon(&gio::ThemedIcon::new(def.icon));
       items.append_item(&item);
@@ -61,6 +62,19 @@ fn palette_bar() -> gtk::Box {
   bar.set_halign(gtk::Align::Start);
   bar.set_valign(gtk::Align::Center);
   bar.set_margin_start(10);
+  bar.set_focusable(false);
+  bar.set_visible(false);
+  bar
+}
+
+/// The Create/Edit bar along the top of the work area: a row of icon buttons, one per tool (FR-20).
+fn edit_bar() -> gtk::Box {
+  let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+  bar.add_css_class("osd");
+  bar.add_css_class("daidalos-edit-bar");
+  bar.set_halign(gtk::Align::Center);
+  bar.set_valign(gtk::Align::Start);
+  bar.set_margin_top(10);
   bar.set_focusable(false);
   bar.set_visible(false);
   bar
@@ -174,6 +188,9 @@ pub struct ToolsUi {
   bar: gtk::Box,
   finish: gtk::Button,
   bar_shows: RefCell<BarState>,
+  /// The Create/Edit bar along the top and what it shows.
+  edit: gtk::Box,
+  edit_shows: RefCell<EditBarState>,
   /// The status line of the sketch and what it shows.
   status: gtk::Button,
   status_shows: RefCell<Option<ToolStatus>>,
@@ -202,6 +219,8 @@ impl ToolsUi {
     parts.viewport.add_overlay(&hint);
     let bar = palette_bar();
     parts.viewport.add_overlay(&bar);
+    let edit = edit_bar();
+    parts.viewport.add_overlay(&edit);
     let finish = finish_button();
     parts.viewport.add_overlay(&finish);
     let status = status_button();
@@ -239,11 +258,14 @@ impl ToolsUi {
       bar,
       finish,
       bar_shows: RefCell::default(),
+      edit,
+      edit_shows: RefCell::default(),
       status,
       status_shows: RefCell::new(None),
     });
     ui.finish.connect_clicked(ui.sender("finish"));
     ui.status.connect_clicked(ui.sender("status"));
+    super::context_menu::install(parts.viewport);
     ui.add_actions(app);
     ui.add_view_action(app);
     ui.cancel_when_measuring();
@@ -291,6 +313,7 @@ impl ToolsUi {
         action.set_enabled((def.enabled)(&snapshot));
       }
     }
+    self.refresh_edit_bar();
   }
 
   fn follow_session(self: &Rc<Self>) {
@@ -582,6 +605,7 @@ impl ToolsUi {
       live.extend(self.snap_marker());
     }
     self.show_palette(controller.palette());
+    self.show_edit_bar(controller.palette().is_none());
     self.show_status(controller.status());
     let shown = Shown {
       layer: Rc::clone(&self.layer.borrow()),
@@ -666,6 +690,75 @@ impl ToolsUi {
     });
     self.window.add_action(&action);
     app.set_accels_for_action("win.sketch-constraints", &["<Ctrl><Alt>k"]);
+  }
+
+  // ----- the Create/Edit bar -----
+
+  /// Shows or hides the bar after the document or the tool changed (not while a tool is being driven).
+  fn refresh_edit_bar(&self) {
+    let Ok(controller) = self.controller.try_borrow() else {
+      return;
+    };
+    self.show_edit_bar(controller.palette().is_none());
+  }
+
+  /// The buttons the Create/Edit bar shows now, `None` while it is hidden (for the smoke run).
+  pub fn edit_bar_buttons(&self) -> Option<Vec<EditButton>> {
+    self.edit_shows.borrow().buttons().map(<[EditButton]>::to_vec)
+  }
+
+  /// The label of the key of a tool ("Ctrl+Shift+X"), as the application has it.
+  fn shortcut_of(&self, id: &str) -> Option<String> {
+    let app = self.window.application()?;
+    let accel = app
+      .accels_for_action(&format!("win.{}", action_name(id)))
+      .into_iter()
+      .next()?;
+    let (key, modifiers) = gtk::accelerator_parse(accel.as_str())?;
+    Some(gtk::accelerator_get_label(key, modifiers).to_string())
+  }
+
+  /// Rebuilds the bar when its buttons or its visibility changed; it is hidden while a sketch is open (the sketch
+  /// palette takes its place).
+  fn show_edit_bar(&self, visible: bool) {
+    let wanted = visible.then(|| {
+      let snapshot = self.session.snapshot();
+      edit_buttons(&self.registry, &snapshot, &|id| self.shortcut_of(id))
+    });
+    if !self.edit_shows.borrow().needs_update(&wanted) {
+      return;
+    }
+    while let Some(child) = self.edit.first_child() {
+      self.edit.remove(&child);
+    }
+    self.edit.set_visible(wanted.is_some());
+    let mut last: Option<&'static str> = None;
+    for button in wanted.iter().flatten() {
+      if last.is_some_and(|section| section != button.section) {
+        self.edit.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+      }
+      last = Some(button.section);
+      self.edit.append(&self.edit_button(button));
+    }
+    self.edit_shows.borrow_mut().set(wanted);
+  }
+
+  /// A button of the bar: starts the tool; disabled with the reason in the tooltip when the tool cannot run.
+  fn edit_button(&self, item: &EditButton) -> gtk::Widget {
+    let button = gtk::Button::from_icon_name(item.icon);
+    button.add_css_class("flat");
+    button.set_focusable(false);
+    button.set_focus_on_click(false);
+    button.set_sensitive(item.enabled);
+    button.set_tooltip_text(Some(&item.tip));
+    button.update_property(&[gtk::accessible::Property::Label(item.label)]);
+    let (weak, id) = (self.me.clone(), item.id);
+    button.connect_clicked(move |_| {
+      if let Some(ui) = weak.upgrade() {
+        ui.start(id);
+      }
+    });
+    button.upcast()
   }
 
   // ----- the palette bar -----

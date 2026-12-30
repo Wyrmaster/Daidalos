@@ -226,7 +226,7 @@ Faces and edges are only picked in the viewport: select mode of a Face, Edge, Pl
 `FormSession::set_picking`, which makes `FeatureTool` show the real model instead of the preview (so a pick resolves
 against it, see the rule below) and ends again after one pick.
 
-**Feature dialogs (T-38).** All are `StepEditor`s in the Create menu (section Solid), with accelerators that carry
+**Feature dialogs (T-38).** All are `StepEditor`s in the Create/Edit menu (section Solid), with accelerators that carry
 modifiers (Ctrl+Shift+X for Extrude, R, W, L, B; none is a key that IBus or a GTK entry takes; a registry test keeps them unique), a symbolic icon each (`data/icons`), an enabled predicate (a profile; Sweep also a
 path; Loft two profiles; Combine two bodies) and "Edit Feature..." through `win.edit-step` (the browser's body menu; a
 feature that makes no body of its own, such as a join or a combine, has no row until T-40's timeline).
@@ -269,13 +269,29 @@ The requirements recorded for T-35 to T-38 are done (`Arc` and `Glyph` in T-36, 
 snap sources in T-37 and T-38); T-39 reuses `RefKind::Plane` and `Axis` (construction geometry, mirror, pattern) and `Sketch`.
 
 **Demo and smoke.** `--demo solids` has the sketches of the solid dialogs and no body: a 40 x 20 base rectangle, a 10 x 10 ring profile, a circle of radius 5, a vertical 40 mm line on XZ, a plane 30 mm above XY with a 10 x 10 rectangle (Revolve, Sweep, Loft, Combine, Extrude to a plane), `smoke_features.rs` runs those dialogs on it and writes `features-{revolve,loft,combine}-{light,dark}.png`. `--demo sketch` is one sketch with a 40 x 20 mm rectangle and the parameter `height`, no body: start the
-Extrude dialog with the Create menu or Ctrl+Shift+X. `smoke_tools.rs` runs the dialog through the window's actions on that
+Extrude dialog with the Create/Edit menu or Ctrl+Shift+X. `smoke_tools.rs` runs the dialog through the window's actions on that
 demo (open, edit with a burst of edits, preview body in the scene with the session untouched, inline expression error,
 OK with the analytic volume, undo, Escape, a step the kernel refuses) and writes `tools-extrude-{preview,error}-{dark,light}.png`.
 
+## Create/Edit bar and Combine in the context menus (FR-20, FR-21; T-93 to T-97)
+
+The header button is "Create/Edit". `ToolDef` has `show: Show::{Both, Menu, Bar}` and `needs` (the reason a disabled
+button says in its tooltip); `registry.menu_defs()` feeds the menu, `registry.bar_defs()` the bar. Combine is `Show::Menu`;
+the bar has the presets `combine-join`, `combine-cut`, `combine-intersect` (`Show::Bar`, no accelerator, the Combine dialog
+through `CombineEditor::new(operation)`; they also have `win.tool-<id>` actions, which the context menus use).
+The selection made before a dialog opens is taken over by the form's picker (`forms/picker.rs`, `Router`: with two bodies
+selected the first fills the empty Combine target, the second the tools); `FeatureTool::activate` itself only takes profiles.
+
+The bar is a second overlay along the top of the work area (`ToolsUi::edit`, class `daidalos-edit-bar`, same look as the sketch
+palette), built from the pure `tools/edit_bar.rs` (`buttons`, `tooltip`, `EditBarState`: rebuilt only when buttons or visibility
+change) and hidden while the tool has a palette (a sketch is open). `ToolsUi::refresh_enabled` and `refresh` keep it current.
+`tools/context_menu.rs`: a secondary click without drag on a selected body, with two or more bodies selected, pops up Join, Cut
+and Intersect (`combine_section`, also appended by the browser's `menu_for`). Real-input checks: `smoke_flow_edit.rs`
+(after the plate and block of `smoke_flow_picks.rs`).
+
 ## Modify, transform and construct dialogs (T-39, `src/forms/`)
 
-Eleven more `StepEditor`s in the Create menu (sections **Modify**, **Transform**, **Construct**), each with a symbolic icon, an
+Eleven more `StepEditor`s in the Create/Edit menu (sections **Modify**, **Transform**, **Construct**), each with a symbolic icon, an
 accelerator with modifiers (a registry test keeps them unique and free of IBus keys), an enabled predicate (the modify, mirror
 and pattern dialogs need a solid body, move and scale any body, the construction dialogs nothing), "Edit Feature..." through
 `win.edit-step` (a fillet, a hole and the like have no browser row until T-40's timeline; plane and axis steps are rows of the
@@ -447,7 +463,7 @@ chip and the block kept, the menu (suppress, unsuppress, rename dialog), double 
 
 ## Sketch mode (T-35, `src/sketching/`)
 
-**Starting.** "New Sketch" (Create menu, Ctrl+Alt+S, `win.tool-sketch`) is `SketchTool`: with a planar face selected it
+**Starting.** "New Sketch" (Create/Edit menu, Ctrl+Alt+S, `win.tool-sketch`) is `SketchTool`: with a planar face selected it
 sketches on that face (`Model::face_plane` and `face_reference`); otherwise the palette bar over the viewport offers
 the plane buttons XY, XZ, YZ and the construction planes of the model (a column of buttons on the left edge of the
 viewport). The step is made by one command ("New Sketch",
@@ -980,7 +996,7 @@ xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
 `daidalos --screenshots <dir>` opens the window at a fixed size (1280 x 800 content, whatever the window manager or a shadow does; it makes the window ask for that size; the images show a dialog only when it is the window's own visible dialog and the run fails when two images are byte-identical) in the light colour scheme,
 drives the application into each state of the table `SHOTS` (empty document, sketch with constraints, Extrude dialog,
 Fillet dialog, timeline, Parameters dialog, Export dialog, Import dialog, measure card, browser, the plane buttons of
-New Sketch, the Create menu, the properties panel and the 14 dialogs of Revolve, Sweep, Loft, Combine, Chamfer, Shell,
+New Sketch, the Create/Edit menu, the properties panel and the 14 dialogs of Revolve, Sweep, Loft, Combine, Chamfer, Shell,
 Hole, Draft, Mirror, Pattern, Move / Copy, Scale, Construction Plane and Construction Axis: 27 images, `tools.rs` has
 the tool dialogs, which are opened and filled but never committed) with the drivers of
 the smoke run (`smoke_constraints`, `smoke_features`, `smoke_modify`, `smoke_panels`, `smoke_transfer`), renders the
@@ -997,7 +1013,7 @@ does for the project thumbnail). No screenshot portal, no X root capture (`magic
 `screenshots/guard.rs` fails the tests when such a name appears in a source, script or CI file. Do not make a manual
 image by hand either; add a state to `SHOTS` and a driver to `scenes.rs`.
 
-The Create menu is a popover, a surface of its own that the window's paintable does not hold: `render_menu` renders the
+The Create/Edit menu is a popover, a surface of its own that the window's paintable does not hold: `render_menu` renders the
 popover's own widget tree (`Area::Menu`). The software renderer is not byte-exact between runs for the 3D view (a few
 pixels differ by one colour level), so regenerate and commit the images in the CI image and do not compare them byte for
 byte. A shot that exceeds the budget on another renderer is made again at 85 % of its scale, up to four times.

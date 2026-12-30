@@ -99,7 +99,7 @@ fn render(shell: &Shell, area: Area, scale: f64) -> Result<Vec<u8>, String> {
   super::png::from_texture(&renderer.render_texture(node, Some(&scaled)))
 }
 
-/// The popover of the Create menu button, if it is open.
+/// The popover of the Create/Edit menu button, if it is open.
 fn create_popover(shell: &Shell) -> Option<gtk::Popover> {
   create_button(shell).and_then(|button| button.popover())
 }
@@ -110,7 +110,7 @@ pub fn create_button(shell: &Shell) -> Option<gtk::MenuButton> {
   let mut stack = vec![shell.window.clone().upcast::<gtk::Widget>()];
   while let Some(widget) = stack.pop() {
     if let Some(button) = widget.downcast_ref::<gtk::MenuButton>()
-      && button.tooltip_text().as_deref() == Some("Create")
+      && button.tooltip_text().as_deref() == Some("Create/Edit")
     {
       found = Some(button.clone());
       break;
@@ -124,10 +124,10 @@ pub fn create_button(shell: &Shell) -> Option<gtk::MenuButton> {
   found
 }
 
-/// Renders the open popover of the Create menu from its own widget tree (a popover is a surface of its own, the window's
+/// Renders the open popover of the Create/Edit menu from its own widget tree (a popover is a surface of its own, the window's
 /// paintable does not hold it).
 fn render_menu(shell: &Shell, scale: f64) -> Result<Vec<u8>, String> {
-  let popover = create_popover(shell).ok_or("the Create menu has no popover")?;
+  let popover = create_popover(shell).ok_or("the Create/Edit menu has no popover")?;
   let (width, height) = (popover.width(), popover.height());
   let snapshot = gtk::Snapshot::new();
   snapshot.scale(scale as f32, scale as f32);

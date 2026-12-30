@@ -2,7 +2,7 @@
 
 ## Tool index
 
-Every tool of the Create menu and every dialog has one entry below. The ids are the internal names of the tools.
+Every tool of the Create/Edit menu and every dialog has one entry below. The ids are the internal names of the tools.
 
 | Tool | Id |
 |---|---|
@@ -34,12 +34,22 @@ Every tool of the Create menu and every dialog has one entry below. The ids are 
 
 ![The properties panel at the right edge of the window, showing the properties of the selected body](images/properties-panel.png)
 
-**The Create menu.** The plus button in the header bar opens the Create menu. It has five sections: Sketch, Solid
+**The Create/Edit menu.** The plus button in the header bar opens the Create/Edit menu. It has five sections: Sketch, Solid
 (Extrude, Revolve, Sweep, Loft, Combine; the groups below call this "Features"), Modify, Transform and Construct. A tool
 that cannot work yet is greyed out: Extrude and Revolve need a sketch with a closed region, Sweep needs such a region
 and a path, Loft needs two regions, Combine needs two solid bodies, Fillet, Chamfer, Shell, Hole, Draft, Mirror and
 Pattern need a solid body, Move / Copy and Scale need any body (imported mesh bodies included), and the Construct
 tools always work. Every tool has a shortcut, listed in [Keyboard shortcuts](shortcuts.md).
+
+**The Create/Edit bar.** A bar along the top of the 3D view has the same tools as the menu, one button each, so a tool is
+one click away. Hover over a button to see its name and shortcut. Combine appears as three buttons, Join, Cut and
+Intersect, which open the Combine dialog with that operation set. A button of a tool that cannot work yet is greyed out and
+its tooltip says what it needs (for example "Needs a solid body"). The bar is hidden while a sketch is open; the sketch
+tools take its place. A click opens the same dialog as the menu, with what you had selected already taken over.
+
+**Combine in the context menu.** With two or more bodies selected, a right click on one of them in the 3D view, or on one
+of them in the browser, shows Join, Cut and Intersect. Each opens the Combine dialog with the selected bodies taken over
+(the first becomes the target, the others the tools) and the operation set. Nothing happens before you press OK.
 
 **Dialogs.** Every tool except New Sketch opens its dialog in the panel on the right. The dialog shows a live preview in
 the 3D view, validates every field as you type (a problem is shown under the field, for example "Select a profile." or
@@ -91,7 +101,7 @@ selected edges"); the model keeps the bodies of the last good step. See [Trouble
 Extrude, Revolve, Sweep and Loft turn into solids. Sketches are driven by constraints and dimensions, so a part can be
 resized later by changing numbers.
 
-**Start it.** Create menu, Sketch, New Sketch (`Ctrl+Alt+S`). With a flat face selected in the 3D view the sketch is made
+**Start it.** Create/Edit menu, Sketch, New Sketch (`Ctrl+Alt+S`). With a flat face selected in the 3D view the sketch is made
 on that face. Without one, a column of buttons at the left edge of the 3D view asks for the plane: XY, XZ, YZ and one
 button for every construction plane of the document. To edit an existing sketch, double-click its row in the Browser or
 its chip in the timeline, or choose Edit Sketch in their menus.
@@ -250,7 +260,7 @@ constraints: Length 20 mm (Line 3).").
 
 **Purpose.** Pushes a closed sketch region straight out into a solid. The most common way to start a 3D printed part.
 
-**Start it.** Create menu, Solid, Extrude (`Ctrl+Shift+X`). It needs a sketch with a closed region.
+**Start it.** Create/Edit menu, Solid, Extrude (`Ctrl+Shift+X`). It needs a sketch with a closed region.
 
 **Fields.**
 
@@ -279,7 +289,7 @@ by ... . Join, Cut or Intersect would remove it: delete or change ... first.").
 
 **Purpose.** Turns a closed sketch region about an axis: pulleys, knobs, vases, anything round.
 
-**Start it.** Create menu, Solid, Revolve (`Ctrl+Shift+R`). It needs a sketch with a closed region.
+**Start it.** Create/Edit menu, Solid, Revolve (`Ctrl+Shift+R`). It needs a sketch with a closed region.
 
 **Fields.** Profile; Axis (a sketch line, an origin or construction axis, or a straight edge); Full revolution (switch,
 default on, a 360 degree turn); Angle (default 90 deg, shown when Full revolution is off, from a very small angle up to 360
@@ -293,7 +303,7 @@ degrees); Operation and Target body as for Extrude.
 
 **Purpose.** Moves a closed profile along a path: pipes, rails, handles.
 
-**Start it.** Create menu, Solid, Sweep (`Ctrl+Shift+W`). It needs a profile and a path (lines, arcs and circles of a sketch).
+**Start it.** Create/Edit menu, Solid, Sweep (`Ctrl+Shift+W`). It needs a profile and a path (lines, arcs and circles of a sketch).
 
 **Fields.** Profile (a closed region across the start of the path); Path (curves of a sketch that touch end to end);
 Orientation (Corrected Frenet follows the path without twisting and is the usual choice, Frenet turns with the curvature
@@ -307,7 +317,7 @@ and can twist on straight parts, Fixed keeps the profile orientation); Operation
 
 **Purpose.** Builds a solid that passes through several profiles: transitions from a circle to a square, bottles.
 
-**Start it.** Create menu, Solid, Loft (`Ctrl+Shift+L`). It needs two closed regions.
+**Start it.** Create/Edit menu, Solid, Loft (`Ctrl+Shift+L`). It needs two closed regions.
 
 **Fields.** Profiles (in the order the loft passes through them, at least two; the message is "A loft needs at least two
 profiles."); Surface: Smooth (a smooth surface through all profiles) or Ruled (straight surfaces between neighbours);
@@ -321,7 +331,7 @@ Operation and Target body.
 
 **Purpose.** Joins, cuts or intersects whole bodies with each other.
 
-**Start it.** Create menu, Solid, Combine (`Ctrl+Shift+B`). It needs two solid bodies.
+**Start it.** Create/Edit menu, Solid, Combine (`Ctrl+Shift+B`). It needs two solid bodies.
 
 **Fields.** Target body (kept and changed); Tool bodies (one or more; joined, cut away or intersected); Operation (Join, Cut
 or Intersect); Keep tools (off by default: the tool bodies are used up and disappear; on: they stay as bodies of their own).
@@ -336,7 +346,7 @@ or Intersect); Keep tools (off by default: the tool bodies are used up and disap
 
 **Purpose.** Rounds edges. On a printed part, rounded outer corners print better and are stronger.
 
-**Start it.** Create menu, Modify, Fillet (`Ctrl+Shift+F`). It needs a solid body.
+**Start it.** Create/Edit menu, Modify, Fillet (`Ctrl+Shift+F`). It needs a solid body.
 
 **Fields.** Edges (switch Select on and click edges of one body; clicking a face adds all its edges; click an edge again to
 take it off); Tangent chain (a picked edge brings the edges that continue it without a corner); Radius (default 1 mm,
@@ -354,7 +364,7 @@ may be too large for the selected edges".
 **Purpose.** Cuts a flat bevel on edges instead of a round. A 45 degree chamfer prints without support where a fillet
 would overhang.
 
-**Start it.** Create menu, Modify, Chamfer (`Ctrl+Shift+H`). It needs a solid body.
+**Start it.** Create/Edit menu, Modify, Chamfer (`Ctrl+Shift+H`). It needs a solid body.
 
 **Fields.** Edges and Tangent chain as for Fillet; Distance (default 1 mm, from 0.001 mm to 1 000 000 000 mm, how far the bevel reaches along both faces).
 
@@ -366,7 +376,7 @@ would overhang.
 
 **Purpose.** Hollows a body out and leaves walls of a given thickness: covers, enclosures, lightweight parts.
 
-**Start it.** Create menu, Modify, Shell (`Ctrl+Shift+T`). It needs a solid body.
+**Start it.** Create/Edit menu, Modify, Shell (`Ctrl+Shift+T`). It needs a solid body.
 
 **Fields.** Body; Faces to remove (switch Select on and click the faces that are left open; at least one); Wall thickness
 (default 2 mm, at least 0.001 mm, the walls grow inwards).
@@ -382,7 +392,7 @@ would overhang.
 
 **Purpose.** Drills simple, counterbored or countersunk holes.
 
-**Start it.** Create menu, Modify, Hole (`Ctrl+Alt+H`). It needs a solid body.
+**Start it.** Create/Edit menu, Modify, Hole (`Ctrl+Alt+H`). It needs a solid body.
 
 **Fields.** Position: On a face (Face, Offset X and Offset Y from the middle of the face, in mm) or At the points of a sketch
 (a Sketch on a face of the body: every point and every circle centre gets a hole); Diameter (default 5 mm); Type: Simple,
@@ -401,7 +411,7 @@ with several positions cannot be changed in its dialog ("delete it and make the 
 
 **Purpose.** Tilts faces by an angle, for example so that a part leaves a mould.
 
-**Start it.** Create menu, Modify, Draft (`Ctrl+Shift+D`). It needs a solid body.
+**Start it.** Create/Edit menu, Modify, Draft (`Ctrl+Shift+D`). It needs a solid body.
 
 **Fields.** Faces (switch Select on); Neutral plane (a plane or a flat face; the faces keep their place where they meet it);
 Pull direction (an axis or a straight edge); Angle (default 5 deg; positive narrows the body along the pull direction; at
@@ -418,7 +428,7 @@ selected face cannot be drafted with this angle and direction".
 
 **Purpose.** Makes the mirror image of bodies or earlier features about a plane and joins it to the body.
 
-**Start it.** Create menu, Transform, Mirror (`Ctrl+Shift+M`). It needs a solid body.
+**Start it.** Create/Edit menu, Transform, Mirror (`Ctrl+Shift+M`). It needs a solid body.
 
 **Fields.** Bodies (to mirror); Features (earlier joins and cuts to repeat on the other side); Mirror plane (an origin or
 construction plane, or click a flat face).
@@ -431,7 +441,7 @@ construction plane, or click a flat face).
 
 **Purpose.** Repeats bodies or features: a row or grid of holes, ribs around a hub.
 
-**Start it.** Create menu, Transform, Pattern (`Ctrl+Shift+P`). It needs a solid body.
+**Start it.** Create/Edit menu, Transform, Pattern (`Ctrl+Shift+P`). It needs a solid body.
 
 **Fields.** Bodies or Features to repeat; Pattern: Rectangular (Direction, Count and Spacing, and a Second direction with
 Second count and Second spacing for a grid), Circular (Axis, Count, Full circle, or Angle given as Total angle or Angle between
@@ -446,7 +456,7 @@ features to repeat.", "Select the direction.", "Select the second direction.", "
 
 **Purpose.** Moves and rotates bodies, or makes a moved copy. Works on solid and imported mesh bodies.
 
-**Start it.** Create menu, Transform, Move / Copy (`Ctrl+Alt+M`). It needs a body.
+**Start it.** Create/Edit menu, Transform, Move / Copy (`Ctrl+Alt+M`). It needs a body.
 
 **Fields.** Bodies; Move X, Move Y, Move Z (mm); Rotate (switch) with Axis and Angle (turns about the axis before the move);
 Copy (leave the original and make a new body for every copied body).
@@ -461,7 +471,7 @@ Copy (leave the original and make a new body for every copied body).
 
 **Purpose.** Scales bodies about the origin by one factor in every direction. Works on solid and imported mesh bodies.
 
-**Start it.** Create menu, Transform, Scale (`Ctrl+Alt+C`). It needs a body.
+**Start it.** Create/Edit menu, Transform, Scale (`Ctrl+Alt+C`). It needs a body.
 
 **Fields.** Bodies; Factor (default 2, from 0.001 to 1000; 2 doubles every size).
 
@@ -475,7 +485,7 @@ Copy (leave the original and make a new body for every copied body).
 
 **Purpose.** A plane you can sketch on or mirror about, where no face exists.
 
-**Start it.** Create menu, Construct, Construction Plane (`Ctrl+Alt+P`). It always works.
+**Start it.** Create/Edit menu, Construct, Construction Plane (`Ctrl+Alt+P`). It always works.
 
 **Fields.** Type: Offset from a plane (Plane, and Distance along its normal, negative goes the other way), Angle to a plane
 (Plane, Axis that the plane turns about, Angle), or Through three points (First, Second and Third point: switch Select on and
@@ -489,7 +499,7 @@ click a corner of a body, or choose the origin).
 
 **Purpose.** An axis for Revolve, Pattern, Draft or Move.
 
-**Start it.** Create menu, Construct, Construction Axis (`Ctrl+Alt+A`). It always works.
+**Start it.** Create/Edit menu, Construct, Construction Axis (`Ctrl+Alt+A`). It always works.
 
 **Fields.** Type: Through two points (First and Second point) or Along an edge (Edge: switch Select on and click a straight edge).
 

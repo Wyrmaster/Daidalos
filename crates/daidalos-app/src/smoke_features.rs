@@ -121,7 +121,7 @@ fn check_registered(shell: &Shell, report: &Report) {
     .into_iter()
     .all(|name| icon_found(&format!("daidalos-{name}-symbolic")));
   report.borrow_mut().check(
-    "features: Revolve, Sweep, Loft and Combine are in the Create menu with icons; Combine needs two bodies",
+    "features: Revolve, Sweep, Loft and Combine are in the Create/Edit menu with icons; Combine needs two bodies",
     enabled("revolve") && enabled("sweep") && enabled("loft") && !enabled("combine") && icons,
   );
   let wanted = gtk::accelerator_parse("<Ctrl><Shift>x");

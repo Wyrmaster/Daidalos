@@ -1,6 +1,6 @@
 //! The launch audit (`--smoke-launch`): the window as the normal `activate()` leaves it, with nothing holding the shell
 //! or any widget but the application and its widget tree. Actions that hold only weak references to the tool UI do
-//! nothing when the shell was dropped (the Create menu once did nothing for this reason), so every function is driven
+//! nothing when the shell was dropped (the Create/Edit menu once did nothing for this reason), so every function is driven
 //! through the window's action group, its header and palette buttons, its dialogs and the key controllers, and the
 //! effect is read from the widget tree and from weak handles (`Probe`).
 //!

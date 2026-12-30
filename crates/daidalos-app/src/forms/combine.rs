@@ -15,7 +15,23 @@ pub const KEEP: &str = "keep";
 const OPERATIONS: [&str; 3] = ["Join", "Cut", "Intersect"];
 const BOOLEANS: [BooleanOp; 3] = [BooleanOp::Join, BooleanOp::Cut, BooleanOp::Intersect];
 
-pub struct CombineEditor;
+/// The dialog; `operation` is what the Operation field starts with (the Join, Cut and Intersect buttons).
+#[derive(Clone, Copy, Debug)]
+pub struct CombineEditor {
+  pub operation: BooleanOp,
+}
+
+impl CombineEditor {
+  pub fn new(operation: BooleanOp) -> Self {
+    Self { operation }
+  }
+}
+
+impl Default for CombineEditor {
+  fn default() -> Self {
+    Self::new(BooleanOp::Join)
+  }
+}
 
 fn bodies_of(values: &FormValues, field: &str) -> Vec<daidalos_model::document::BodyId> {
   values
@@ -80,7 +96,8 @@ impl StepEditor for CombineEditor {
     let mut values = FormValues::default();
     values.set(TARGET, FieldValue::Refs(Vec::new()));
     values.set(TOOLS, FieldValue::Refs(Vec::new()));
-    values.set(OPERATION, FieldValue::Choice(0));
+    let preset = BOOLEANS.iter().position(|known| *known == self.operation).unwrap_or(0);
+    values.set(OPERATION, FieldValue::Choice(preset));
     values.set(KEEP, FieldValue::Bool(false));
     values
   }
