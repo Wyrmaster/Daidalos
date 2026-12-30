@@ -50,6 +50,48 @@ fn scale_multiplies_the_volume_by_the_cube() {
 }
 
 #[test]
+fn scale_axes_stretches_each_direction_about_the_centre() {
+  let kernel = Kernel::lock();
+  let scaled = kernel
+    .scale_axes(&lopsided_box(&kernel), [1.0, 1.0, 1.0], [2.0, 1.0, 0.5])
+    .unwrap();
+  assert_near(kernel.volume(&scaled).unwrap(), 6.0);
+  let bounds = kernel.bounding_box(&scaled).unwrap();
+  assert_close(bounds.min, [-1.0, 0.0, 0.5]);
+  assert_close(bounds.max, [1.0, 2.0, 2.0]);
+}
+
+#[test]
+fn scale_axes_with_equal_factors_matches_the_uniform_scale() {
+  let kernel = Kernel::lock();
+  let scaled = kernel
+    .scale_axes(&lopsided_box(&kernel), [1.0, 1.0, 1.0], [2.0; 3])
+    .unwrap();
+  assert_near(kernel.volume(&scaled).unwrap(), 48.0);
+}
+
+#[test]
+fn scale_axes_turns_a_cylinder_into_a_valid_elliptic_one() {
+  let kernel = Kernel::lock();
+  let cylinder = kernel.make_cylinder(2.0, 5.0).unwrap();
+  let scaled = kernel.scale_axes(&cylinder, [0.0; 3], [2.0, 1.0, 1.0]).unwrap();
+  // the volume of the approximated surface is integrated numerically
+  let volume = kernel.volume(&scaled).unwrap() / PI;
+  assert!((volume - 40.0).abs() < 0.02 * 40.0, "{volume}");
+  let bounds = kernel.bounding_box(&scaled).unwrap();
+  assert!((bounds.max[0] - 4.0).abs() < 1e-3 && (bounds.max[1] - 2.0).abs() < 1e-3);
+}
+
+#[test]
+fn scale_axes_refuses_bad_factors() {
+  let kernel = Kernel::lock();
+  let shape = lopsided_box(&kernel);
+  for factors in [[0.0, 1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, f64::NAN]] {
+    assert!(failure(kernel.scale_axes(&shape, [0.0; 3], factors)).contains("scale factor"));
+  }
+}
+
+#[test]
 fn mirror_flips_the_shape_and_keeps_a_positive_volume() {
   let kernel = Kernel::lock();
   let mirrored = kernel

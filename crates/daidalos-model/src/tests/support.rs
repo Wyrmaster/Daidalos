@@ -293,6 +293,8 @@ pub fn every_kind_document() -> Document {
     StepKind::Scale(ScaleStep {
       bodies: vec![body],
       factor: expression("1.5"),
+      centre: crate::document::ScaleCentre::Origin,
+      factors: None,
     }),
     StepKind::Combine(CombineStep {
       target: body,

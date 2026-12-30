@@ -428,7 +428,8 @@ fn scaling_by_two_multiplies_the_volume_by_eight_and_the_bounds_by_two() {
   form.set_refs(transform::BODIES, vec![RefValue::Body(body)]);
   let model = preview_of(&form);
   near(volume(&model, body), 8.0 * 500.0);
-  assert_bounds(&model, body, [0.0, 0.0, 0.0], [20.0, 20.0, 10.0]);
+  // the default keeps the centre of the block where it is
+  assert_bounds(&model, body, [-5.0, -5.0, -2.5], [15.0, 15.0, 7.5]);
   form.set_text(transform::FACTOR, "0.5");
   near(volume(&preview_of(&form), body), 500.0 / 8.0);
   for text in ["0", "-1", "2000", "two"] {
@@ -438,6 +439,108 @@ fn scaling_by_two_multiplies_the_volume_by_eight_and_the_bounds_by_two() {
   let kind = made(&real_form_with(&kit, body, "1.5"), &kit.document);
   let loaded = ScaleEditor.load(&kind, &kit.document).unwrap();
   assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), kind);
+}
+
+/// A scale form for the block with "Scale about" set to `about`, factor 2.
+fn scale_about(kit: &Kit, body: BodyId, about: usize) -> Rc<FormSession> {
+  let form = real_form(ScaleEditor, kit.shared(), FormMode::Create);
+  form.set_refs(transform::BODIES, vec![RefValue::Body(body)]);
+  form.set_choice(transform::ABOUT, about);
+  form
+}
+
+#[test]
+fn each_scale_about_choice_keeps_its_point_fixed() {
+  let (kit, step, body) = small_block();
+  // the coordinate origin
+  let form = scale_about(&kit, body, 1);
+  assert_bounds(&preview_of(&form), body, [0.0; 3], [20.0, 20.0, 10.0]);
+  // a point
+  let form = scale_about(&kit, body, 3);
+  form.set_refs(transform::CENTRE_POINT, vec![RefValue::Point([10.0, 0.0, 5.0])]);
+  assert_bounds(&preview_of(&form), body, [-10.0, 0.0, -5.0], [10.0, 20.0, 5.0]);
+  let kind = made(&form, &kit.document);
+  let loaded = ScaleEditor.load(&kind, &kit.document).unwrap();
+  assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), kind);
+  // the centre of the top face (5, 5, 5)
+  let form = scale_about(&kit, body, 2);
+  let face = top_face(&rebuilt(&kit.document), body, step);
+  form.set_refs(transform::CENTRE_FACE, vec![RefValue::Face(face)]);
+  assert_bounds(&preview_of(&form), body, [-5.0, -5.0, -5.0], [15.0, 15.0, 5.0]);
+  let kind = made(&form, &kit.document);
+  let loaded = ScaleEditor.load(&kind, &kit.document).unwrap();
+  assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), kind);
+  // and the body centre, with the marker of the fixed point in the viewport
+  let form = scale_about(&kit, body, 0);
+  preview_of(&form);
+  assert!(!form.overlay().is_empty());
+}
+
+#[test]
+fn the_pick_fields_follow_the_scale_about_choice_and_need_a_pick() {
+  let (kit, _, body) = small_block();
+  let form = scale_about(&kit, body, 0);
+  assert!(!visible(&form, transform::CENTRE_FACE) && !visible(&form, transform::CENTRE_POINT));
+  form.set_choice(transform::ABOUT, 2);
+  assert!(visible(&form, transform::CENTRE_FACE) && !visible(&form, transform::CENTRE_POINT));
+  assert!(!form.view().can_confirm);
+  form.set_choice(transform::ABOUT, 3);
+  assert!(!visible(&form, transform::CENTRE_FACE) && visible(&form, transform::CENTRE_POINT));
+  assert!(!form.view().can_confirm);
+  form.set_refs(transform::CENTRE_POINT, vec![RefValue::Point([1.0, 2.0, 3.0])]);
+  assert!(form.view().can_confirm);
+  assert_eq!(form.candidates(transform::CENTRE_POINT, RefKind::Point).len(), 1);
+}
+
+#[test]
+fn a_uniform_switch_gives_three_factors_and_the_hint_about_approximated_surfaces() {
+  let (kit, _, body) = small_block();
+  let form = scale_about(&kit, body, 0);
+  assert!(visible(&form, transform::FACTOR));
+  assert!(
+    ![transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z]
+      .iter()
+      .any(|id| visible(&form, id))
+  );
+  form.set_bool(transform::UNIFORM, false);
+  assert!(!visible(&form, transform::FACTOR));
+  assert!(visible(&form, transform::FACTOR_X) && visible(&form, transform::FACTOR_Z));
+  assert!(
+    !hint(&form, transform::UNIFORM)
+      .unwrap_or_default()
+      .contains("approximated")
+  );
+  form.set_text(transform::FACTOR_X, "2");
+  form.set_text(transform::FACTOR_Z, "0.5");
+  assert!(hint(&form, transform::UNIFORM).unwrap().contains("approximated"));
+  assert_bounds(&preview_of(&form), body, [-5.0, 0.0, 1.25], [15.0, 10.0, 3.75]);
+  for text in ["0", "-1", "2000", "x"] {
+    form.set_text(transform::FACTOR_Y, text);
+    assert!(status(&form, transform::FACTOR_Y).is_problem(), "{text}");
+  }
+  form.set_text(transform::FACTOR_Y, "1");
+  let kind = made(&form, &kit.document);
+  let StepKind::Scale(step) = &kind else {
+    panic!("a scale")
+  };
+  assert_eq!(step.factors.as_ref().unwrap()[2].as_str(), "0.5");
+  let loaded = ScaleEditor.load(&kind, &kit.document).unwrap();
+  assert!(!loaded.flag(transform::UNIFORM));
+  assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), kind);
+}
+
+#[test]
+fn an_old_scale_step_opens_as_the_coordinate_origin() {
+  let (kit, _, body) = small_block();
+  let old = StepKind::Scale(daidalos_model::document::ScaleStep {
+    bodies: vec![body],
+    factor: daidalos_model::document::Expression::new("3").unwrap(),
+    centre: daidalos_model::document::ScaleCentre::Origin,
+    factors: None,
+  });
+  let loaded = ScaleEditor.load(&old, &kit.document).unwrap();
+  assert_eq!(loaded.choice(transform::ABOUT), 1);
+  assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), old);
 }
 
 fn real_form_with(kit: &Kit, body: BodyId, factor: &str) -> Rc<FormSession> {

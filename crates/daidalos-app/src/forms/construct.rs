@@ -52,7 +52,10 @@ fn point_field(id: &'static str, label: &'static str) -> FieldDesc {
 }
 
 /// A point kept as expressions, as a point reference (the value of the expressions, in mm).
-fn load_point(points: &[daidalos_model::document::Expression; 3], document: &Document) -> Result<RefValue, String> {
+pub(super) fn load_point(
+  points: &[daidalos_model::document::Expression; 3],
+  document: &Document,
+) -> Result<RefValue, String> {
   let mut position = [0.0; 3];
   for (slot, expression) in position.iter_mut().zip(points) {
     match check_expression(expression.as_str(), ExprKind::Length, document) {

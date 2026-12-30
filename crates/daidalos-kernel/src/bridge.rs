@@ -68,6 +68,13 @@ pub(crate) mod ffi {
     rotation_angle: f64,
   }
 
+  /// A scale about a centre with one factor per axis (x, y, z).
+  #[derive(Debug, Clone, Copy)]
+  struct AxisScaleSpec {
+    centre: [f64; 3],
+    factors: [f64; 3],
+  }
+
   /// How a sweep orients the profile along the path.
   #[derive(Debug, Clone, Copy)]
   enum SweepFrame {
@@ -220,6 +227,7 @@ pub(crate) mod ffi {
 
     fn move_shape(shape: &OcctShape, movement: &MoveSpec) -> Result<UniquePtr<OcctShape>>;
     fn scale_shape(shape: &OcctShape, cx: f64, cy: f64, cz: f64, factor: f64) -> Result<UniquePtr<OcctShape>>;
+    fn scale_axes_shape(shape: &OcctShape, scale: &AxisScaleSpec) -> Result<UniquePtr<OcctShape>>;
     fn mirror_shape(shape: &OcctShape, plane: &AxisSpec) -> Result<UniquePtr<OcctShape>>;
   }
 }

@@ -3,7 +3,7 @@
 use super::feature::{
   AxisDefinition, CombineStep, ConstructionAxisStep, ConstructionPlaneStep, DraftStep, EdgeDressUp, Extent,
   ExtentTarget, ExtrudeStep, HoleStep, ImportedStep, LoftStep, MirrorStep, MoveStep, Operation, PatternKind,
-  PatternStep, PlaneDefinition, RevolveStep, ScaleStep, ShellStep, SketchStep, SweepStep,
+  PatternStep, PlaneDefinition, RevolveStep, ScaleCentre, ScaleStep, ShellStep, SketchStep, SweepStep,
 };
 use super::ids::{BodyId, StepId};
 use super::reference::{AxisRef, EdgeRef, FaceRef, PathRef, PlaneRef, ProfileRef};
@@ -235,6 +235,9 @@ impl StepPayload for MoveStep {
 impl StepPayload for ScaleStep {
   fn collect(&self, c: &mut Collector) {
     c.bodies(&self.bodies);
+    if let ScaleCentre::Face { face } = &self.centre {
+      c.face(face);
+    }
   }
 }
 

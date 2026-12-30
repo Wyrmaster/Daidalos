@@ -30,6 +30,8 @@ fn scale_step(bodies: Vec<BodyId>) -> StepKind {
   StepKind::Scale(ScaleStep {
     bodies,
     factor: expr("2"),
+    centre: crate::document::ScaleCentre::Origin,
+    factors: None,
   })
 }
 

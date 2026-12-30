@@ -322,6 +322,8 @@ fn move_and_scale_steps_place_a_mesh_body() {
       StepKind::Scale(ScaleStep {
         bodies: vec![mesh],
         factor: expr("2"),
+        centre: crate::document::ScaleCentre::Origin,
+        factors: None,
       }),
     )
     .unwrap();
@@ -330,6 +332,37 @@ fn move_and_scale_steps_place_a_mesh_body() {
   let bounds = model.mesh(mesh).unwrap().bounds();
   assert_eq!(bounds.min, [10.0, 0.0, 0.0]);
   assert_eq!(bounds.max, [30.0, 20.0, 20.0]);
+}
+
+#[test]
+fn a_mesh_body_scales_about_the_body_centre_and_per_axis() {
+  let (mut document, _, mesh) = plate_and_mesh(Unit::Mm);
+  document
+    .add_step(
+      None,
+      StepKind::Scale(ScaleStep {
+        bodies: vec![mesh],
+        factor: expr("1"),
+        centre: crate::document::ScaleCentre::BodyCentre,
+        factors: Some([expr("2"), expr("1"), expr("0.5")]),
+      }),
+    )
+    .unwrap();
+  let model = rebuild(&engine_with("scan.stl", cube(10.0)), &document);
+  assert!(model.is_complete(), "{:?}", model.reports());
+  let bounds = model.mesh(mesh).unwrap().bounds();
+  assert_eq!(bounds.min, [-5.0, 0.0, 2.5]);
+  assert_eq!(bounds.max, [15.0, 10.0, 7.5]);
+}
+
+#[test]
+fn scaled_about_keeps_its_centre_and_refuses_bad_factors() {
+  let mesh = cube(10.0);
+  let scaled = mesh.scaled_about([10.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap();
+  assert_eq!(scaled.bounds().min, [-10.0, 0.0, 0.0]);
+  assert_eq!(scaled.bounds().max, [10.0, 20.0, 20.0]);
+  assert!(mesh.scaled_about([0.0; 3], [1.0, 0.0, 1.0]).is_err());
+  assert!(mesh.scaled_about([f64::NAN, 0.0, 0.0], [1.0; 3]).is_err());
 }
 
 #[test]
@@ -548,6 +581,8 @@ fn moving_a_mesh_body_that_did_not_load_names_the_load_error() {
       StepKind::Scale(ScaleStep {
         bodies: vec![mesh],
         factor: expr("2"),
+        centre: crate::document::ScaleCentre::Origin,
+        factors: None,
       }),
     )
     .unwrap();
