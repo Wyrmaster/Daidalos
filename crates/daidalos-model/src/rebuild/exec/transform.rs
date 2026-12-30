@@ -10,7 +10,7 @@ use super::super::context::Exec;
 use super::super::error::{StepError, StepResult};
 use super::super::model::ToolRecord;
 use super::feature::{boolean_of, combine_into};
-use crate::document::{BodyId, MirrorStep, MoveStep, Operation, ScaleCentre, ScaleStep, StepId};
+use crate::document::{BodyId, MirrorStep, MoveStep, Operation, ScaleCentre, ScaleStep, StepId, unique_bodies};
 
 /// The tool of an earlier feature step: the solid and what was done with it.
 pub fn feature_tool(cx: &Exec, step: StepId) -> StepResult<(Arc<Shape>, Operation)> {
@@ -67,7 +67,7 @@ pub fn mirror(cx: &mut Exec, step: &MirrorStep) -> StepResult<()> {
     return Err(StepError::failed("choose bodies or features to mirror"));
   }
   let plane = cx.plane(&step.plane).map_err(|error| error.context("mirror plane"))?;
-  mirror_bodies(cx, &step.bodies, &plane)?;
+  mirror_bodies(cx, &unique_bodies(&step.bodies), &plane)?;
   mirror_features(cx, &step.features, &plane)
 }
 
@@ -126,7 +126,7 @@ pub fn move_bodies(cx: &mut Exec, step: &MoveStep) -> StepResult<()> {
     .point(&step.translation)
     .map_err(|error| error.context("translation"))?;
   let rotation = rotation(cx, step)?;
-  for body in &step.bodies {
+  for body in &unique_bodies(&step.bodies) {
     cx.check_cancel()?;
     if cx.meshes.contains_key(body) {
       move_mesh(cx, *body, translation, rotation, step.copy)?;
@@ -199,7 +199,7 @@ fn common_centre(cx: &Exec, bodies: &[BodyId]) -> StepResult<[f64; 3]> {
 fn scale_centre(cx: &Exec, step: &ScaleStep) -> StepResult<[f64; 3]> {
   match &step.centre {
     ScaleCentre::Origin => Ok([0.0; 3]),
-    ScaleCentre::BodyCentre => common_centre(cx, &step.bodies),
+    ScaleCentre::BodyCentre => common_centre(cx, &unique_bodies(&step.bodies)),
     ScaleCentre::Point { point } => cx.eval.point(point).map_err(|error| error.context("scale about")),
     ScaleCentre::Face { face } => {
       let body = face.body.or_else(|| step.bodies.first().copied());
@@ -232,7 +232,7 @@ pub fn scale(cx: &mut Exec, step: &ScaleStep) -> StepResult<()> {
   }
   let factors = scale_factors(cx, step)?;
   let centre = scale_centre(cx, step)?;
-  for body in &step.bodies {
+  for body in &unique_bodies(&step.bodies) {
     cx.check_cancel()?;
     scale_body(cx, *body, centre, factors)?;
   }

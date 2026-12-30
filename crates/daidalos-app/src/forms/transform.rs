@@ -5,7 +5,7 @@
 
 use daidalos_kernel::{Kernel, MAX_SIZE};
 use daidalos_model::document::{
-  BodyKind, Document, Expression, MoveStep, RotationSpec, ScaleCentre, ScaleStep, StepId, StepKind,
+  BodyKind, Document, Expression, MoveStep, RotationSpec, ScaleCentre, ScaleStep, StepId, StepKind, unique_bodies,
 };
 use daidalos_model::rebuild::Model;
 use glam::Vec3;
@@ -189,7 +189,7 @@ impl StepEditor for MoveEditor {
 /// How many bodies the step makes.
 fn copies_of(kind: &StepKind) -> usize {
   match kind {
-    StepKind::Move(step) if step.copy => step.bodies.len(),
+    StepKind::Move(step) if step.copy => unique_bodies(&step.bodies).len(),
     _ => 0,
   }
 }

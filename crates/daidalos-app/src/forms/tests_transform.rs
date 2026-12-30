@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use daidalos_kernel::Kernel;
 use daidalos_model::document::{
-  AxisDefinition, AxisRef, BodyId, Document, Expression, OriginAxis, OriginPlane, PathRef, PatternKind, PlaneRef,
-  StepId, StepKind, StepState,
+  AxisDefinition, AxisRef, BodyId, Document, Expression, MoveStep, OriginAxis, OriginPlane, PathRef, PatternKind,
+  PlaneRef, StepId, StepKind, StepState,
 };
 use daidalos_model::rebuild::Model;
 
@@ -365,6 +365,32 @@ fn moving_a_body_keeps_its_volume_and_shifts_its_bounds_and_rotation_comes_first
   let turned = preview_of(&form);
   // Turned a quarter about Z, the block lies in x -10..0, then it moves by 30 along x.
   assert_bounds(&turned, body, [20.0, 0.0, 2.0], [30.0, 10.0, 7.0]);
+}
+
+#[test]
+fn a_hand_edited_move_listing_a_body_twice_makes_one_copy_record() {
+  let (kit, _, body) = small_block();
+  let mut document = kit.document.clone();
+  let kind = |copy| {
+    StepKind::Move(MoveStep {
+      bodies: vec![body, body],
+      translation: [
+        Expression::new("20 mm").unwrap(),
+        Expression::new("0").unwrap(),
+        Expression::new("0").unwrap(),
+      ],
+      rotation: None,
+      copy,
+    })
+  };
+  let before = document.bodies().len();
+  let id = MoveEditor.add(&mut document, kind(true)).unwrap();
+  assert_eq!(document.bodies().len(), before + 1, "one record for the one copy");
+  assert_eq!(document.bodies_created_by(id).len(), 1);
+  MoveEditor.replace(&mut document, id, kind(false)).unwrap();
+  assert_eq!(document.bodies().len(), before, "nothing orphaned");
+  MoveEditor.replace(&mut document, id, kind(true)).unwrap();
+  assert_eq!(document.bodies_created_by(id).len(), 1);
 }
 
 #[test]
