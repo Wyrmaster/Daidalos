@@ -48,7 +48,7 @@ pub(crate) fn sketch_steps(shell: &Shell) -> usize {
 }
 
 /// The window position of a point of the sketch plane (u, v in mm).
-fn sketch_pixel(shell: &Shell, uv: (f64, f64)) -> Option<(f64, f64)> {
+pub(crate) fn sketch_pixel(shell: &Shell, uv: (f64, f64)) -> Option<(f64, f64)> {
   let frame = shell.tools.sketch_frame()?;
   world_pixel(shell, frame.to_world(uv.0, uv.1).as_vec3())
 }
@@ -70,38 +70,85 @@ pub(crate) fn selected(shell: &Shell) -> Vec<SelectionItem> {
   shell.viewport.selection().items()
 }
 
-/// New Sketch on XY and a rectangle drawn with two real clicks.
-async fn draw_rectangle(shell: &Shell, input: &RealInput, report: &Report) -> bool {
+/// New Sketch on the XY plane; waits until the sketch is open.
+pub(crate) async fn start_sketch(shell: &Shell) -> bool {
   ActionGroupExt::activate_action(&shell.window, "tool-sketch", None);
   wait_for(|| shell.tools.active_tool() == Some("sketch")).await;
   action(shell, "plane-xy");
-  let started = wait_for(|| shell.tools.sketch_frame().is_some()).await;
-  shell.viewport.settle_camera();
-  sleep(300).await;
+  wait_for(|| shell.tools.sketch_frame().is_some()).await
+}
+
+/// How often the rectangle is tried: the first real click after the sketch started can reach the window before the
+/// viewport has settled its camera, which is a property of the private compositor and not of the application.
+const RECTANGLE_ATTEMPTS: u32 = 3;
+
+/// Waits until the sketch plane stays where it is on the screen (the camera has stopped and the layout is done).
+pub(crate) async fn settle_view(shell: &Shell) -> bool {
+  let at = |shell: &Shell| (sketch_pixel(shell, (0.0, 0.0)), sketch_pixel(shell, (WIDTH, HEIGHT)));
+  let mut last = at(shell);
+  let mut steady = 0;
+  for _ in 0..60 {
+    shell.viewport.settle_camera();
+    sleep(100).await;
+    let now = at(shell);
+    steady = if now == last && now.0.is_some() { steady + 1 } else { 0 };
+    last = now;
+    if steady >= 3 {
+      return true;
+    }
+  }
+  false
+}
+
+/// Two real clicks with the rectangle tool; the corners are looked up again for each attempt.
+async fn click_corners(shell: &Shell, input: &RealInput) -> Option<((f64, f64), bool)> {
   action(shell, "rectangle");
-  let corners = (sketch_pixel(shell, (0.0, 0.0)), sketch_pixel(shell, (WIDTH, HEIGHT)));
-  let (Some(first), Some(second)) = corners else {
-    report
-      .borrow_mut()
-      .check("flow: the sketch plane is on the screen", false);
-    return false;
-  };
-  let moved = input.click(first).await && input.click(second).await;
+  let first = sketch_pixel(shell, (0.0, 0.0))?;
+  let second = sketch_pixel(shell, (WIDTH, HEIGHT))?;
+  // The pointer first rests on the corner, so the window has seen it (and the tool its move) before the press.
+  let rested = input.move_to(first).await;
+  sleep(200).await;
+  let moved = rested && input.click(first).await && input.click(second).await;
   wait_idle(shell).await;
+  Some((first, moved))
+}
+
+/// New Sketch on XY and a rectangle drawn with two real clicks.
+async fn draw_rectangle(shell: &Shell, input: &RealInput, report: &Report) -> bool {
+  let started = start_sketch(shell).await;
+  let settled = settle_view(shell).await;
+  let (mut first, mut moved, mut attempts) = ((0.0, 0.0), false, 0);
+  while attempts < RECTANGLE_ATTEMPTS && !(moved && status(shell).contains("freedom")) {
+    attempts += 1;
+    match click_corners(shell, input).await {
+      Some((corner, done)) => (first, moved) = (corner, done),
+      None => break,
+    }
+  }
   let text = status(shell);
   let (count, x, y) = input.presses();
   let (mode, under) = (shell.viewport.mode(), widget_at(shell, first));
   report.borrow_mut().check(
     &format!(
-      "flow: two real clicks draw a rectangle (status: '{text}'; viewport mode {mode:?}, widget under the first corner: {under}; aimed at {first:.1?} and {second:.1?}, pointer now {:.1?}, window saw {count} presses, last at ({x:.1}, {y:.1}))",
-      input.pointer()
+      "flow: two real clicks draw a rectangle (status: '{}'; attempts {}, view settled: {}; viewport mode {:?}, \
+      widget under the first corner: {}; pointer now {:.1?}, window saw {} presses, last at ({:.1}, {:.1}))",
+      text,
+      attempts,
+      settled,
+      mode,
+      under,
+      input.pointer(),
+      count,
+      x,
+      y
     ),
     started && moved && text.contains("freedom"),
   );
-  started && moved
+  started && moved && text.contains("freedom")
 }
 
-/// The Finish Sketch button, pressed with a real click; what it does is read from the button, the tool and the timeline.
+/// The Finish Sketch button, pressed with a real click; what it does is read from the button, the tool and the
+/// timeline.
 async fn finish(shell: &Shell, input: &RealInput, report: &Report) -> bool {
   let fired = Rc::new(Cell::new(0u32));
   let button = button_labelled(shell, "Finish Sketch");
@@ -117,7 +164,9 @@ async fn finish(shell: &Shell, input: &RealInput, report: &Report) -> bool {
   wait_idle(shell).await;
   report.borrow_mut().check(
     &format!(
-      "flow: a real click on 'Finish Sketch' ends sketch mode (button found: {clicked} at {aimed:.1?}, widget under it: {under}, tool ended: {ended}, button signal fired {} times, the button saw (presses, releases) {:?}, sketch steps {})",
+      "flow: a real click on 'Finish Sketch' ends sketch mode (button found: {clicked} at {aimed:.1?}, \
+      widget under it: {under}, tool ended: {ended}, button signal fired {} times, the button saw \
+      (presses, releases) {:?}, sketch steps {})",
       fired.get(),
       reached.map(|counts| counts.get()),
       sketch_steps(shell)
@@ -133,13 +182,19 @@ async fn check_finished_screen(shell: &Shell, report: &Report) {
   let gone = wait_for(|| button_labelled(shell, "Finish Sketch").is_none()).await;
   report.borrow_mut().check(
     &format!(
-      "flow: after Finish Sketch the button and the palette are gone and the viewport picks again (button gone: {gone}, sketch drawn in the viewport: {} overlay items, palette bar on screen: {}, viewport mode {:?}, active tool {:?})",
+      "flow: after Finish Sketch the button and the palette are gone and the viewport picks again (button \
+      gone: {gone}, sketch drawn in the viewport: {} overlay items, palette bar on screen: {}, viewport \
+      mode {:?}, active tool {:?})",
       shell.tools.overlay_items().len(),
       smoke_input::class_mapped(shell, "daidalos-palette"),
       shell.viewport.mode(),
       shell.tools.active_tool()
     ),
-    gone && !shell.tools.overlay_items().is_empty() && !smoke_input::class_mapped(shell, "daidalos-palette") && shell.viewport.mode().picks() && shell.tools.active_tool().is_none(),
+    gone
+      && !shell.tools.overlay_items().is_empty()
+      && !smoke_input::class_mapped(shell, "daidalos-palette")
+      && shell.viewport.mode().picks()
+      && shell.tools.active_tool().is_none(),
   );
 }
 
@@ -153,7 +208,8 @@ fn sketch_points(shell: &Shell) -> Option<[(f64, f64); 3]> {
   ])
 }
 
-/// Whether a sketch element is a point (a vertex) and not a curve (an edge); `None` when the sketch has no such element.
+/// Whether a sketch element is a point (a vertex) and not a curve (an edge); `None` when the sketch has no such
+/// element.
 fn element_is_point(shell: &Shell, item: &SelectionItem) -> Option<bool> {
   let SelectionItem::SketchElement { sketch, element } = *item else {
     return None;
@@ -217,7 +273,8 @@ async fn reopen_sketch(shell: &Shell, input: &RealInput, report: &Report) -> boo
   let open = wait_for(|| shell.tools.active_tool() == Some("sketch") && shell.tools.sketch_frame().is_some()).await;
   report.borrow_mut().check(
     &format!(
-      "flow: a real double click on the sketch chip in the timeline opens the sketch again (open: {open}, active tool {:?}, chip at {chip:.1?}, widget there: {})",
+      "flow: a real double click on the sketch chip in the timeline opens the sketch again (open: {open}, \
+      active tool {:?}, chip at {chip:.1?}, widget there: {})",
       shell.tools.active_tool(),
       widget_at(shell, chip)
     ),
@@ -238,7 +295,8 @@ async fn finish_reopened(shell: &Shell, input: &RealInput, report: &Report) -> b
     .map(|step| matches!(step.kind, StepKind::Sketch(_)));
   report.borrow_mut().check(
     &format!(
-      "flow: finishing the reopened sketch ends sketch mode and keeps its place (clicked: {clicked}, ended: {ended}, sketch steps {}, first step is the sketch: {first:?})",
+      "flow: finishing the reopened sketch ends sketch mode and keeps its place (clicked: {clicked}, \
+      ended: {ended}, sketch steps {}, first step is the sketch: {first:?})",
       sketch_steps(shell)
     ),
     clicked && ended && sketch_steps(shell) == 1 && first == Some(true),
@@ -262,7 +320,8 @@ async fn finish_empty(shell: &Shell, input: &RealInput, report: &Report, (name, 
   let after = shell.session.document().timeline().len();
   report.borrow_mut().check(
     &format!(
-      "flow: {name} in a new sketch with nothing drawn ends sketch mode and adds no step (started: {started}, ended: {ended}, steps {before} -> {after})"
+      "flow: {name} in a new sketch with nothing drawn ends sketch mode and adds no step (started: \
+      {started}, ended: {ended}, steps {before} -> {after})"
     ),
     started && ended && before == after,
   );
@@ -275,7 +334,8 @@ async fn prepare(shell: &Shell, report: &Report) -> bool {
   sleep(500).await;
   report.borrow_mut().check(
     &format!(
-      "flow: the window of the private compositor (active: {}, focus: {:?}; a private mutter gives no keyboard focus, keys still arrive)",
+      "flow: the window of the private compositor (active: {}, focus: {:?}; a private mutter gives no \
+      keyboard focus, keys still arrive)",
       shell.window.is_active(),
       GtkWindowExt::focus(&shell.window).map(|widget| widget.type_().name())
     ),
@@ -297,6 +357,7 @@ async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
   finish_empty(shell, input, report, ("Enter", RETURN, 1)).await;
   finish_empty(shell, input, report, ("Escape (the first only asks)", ESCAPE, 2)).await;
   crate::smoke_flow_tools::run(shell, input, report).await;
+  crate::smoke_flow_settings::run(shell, input, report).await;
 }
 
 pub async fn run(shell: &Shell, report: &Report) {

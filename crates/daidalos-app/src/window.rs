@@ -287,6 +287,8 @@ fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>)
 /// `real_run` is false for smoke and bench runs: they neither autosave, nor offer recovery, nor touch the recent list.
 pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> Shell {
   let manual_store = Rc::clone(&store);
+  let settings_store = Rc::clone(&store);
+  crate::settings_window::follow_grid_precision(&store);
   let keeper = LayoutKeeper::new(store);
   let layout = keeper.current();
 
@@ -358,6 +360,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
   let transfer = Transfer::install(&window, &session, files.clone(), &viewport.selection(), &toasts);
   let manual = Manual::install(app, &window, manual_store);
   add_parameters_action(&window, &session);
+  crate::settings_window::install(&window, &settings_store);
   add_measure_action(&window, &measure);
   let tools = ToolsUi::install(
     app,

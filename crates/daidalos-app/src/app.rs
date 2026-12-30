@@ -114,7 +114,7 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   options
 }
 
-pub const ACCELERATORS: [(&str, &[&str]); 15] = [
+pub const ACCELERATORS: [(&str, &[&str]); 16] = [
   ("app.quit", &["<Primary>q"]),
   ("win.new", &["<Primary>n"]),
   ("win.open", &["<Primary>o"]),
@@ -128,6 +128,7 @@ pub const ACCELERATORS: [(&str, &[&str]); 15] = [
   ("win.redo", &["<Primary><Shift>z"]),
   ("win.parameters", &["<Primary><Alt>r"]),
   ("win.measure", &["<Primary>m"]),
+  ("win.settings", &["<Primary>comma"]),
   ("app.shortcuts", &["<Primary>question"]),
   ("app.help", &[crate::manual::ACCELERATOR]),
 ];

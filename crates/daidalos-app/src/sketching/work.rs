@@ -18,7 +18,7 @@ use super::dimension::flow::DimFlow;
 use super::draw::{Ctx, DrawResult, Drawing, Input, Outcome, Request, drawing};
 use super::geom::Pt;
 use super::glyphs::{Placed, place_glyphs};
-use super::grid::{GRID_CELLS, grid_spacing};
+use super::grid::{GRID_CELLS, grid_spacing, precision};
 use super::pick::nearest;
 use super::reference::{combine, items as projected_items};
 use super::render::{Marks, profile_fills, sketch_items};
@@ -96,6 +96,7 @@ pub struct Work {
   /// Alt was held at the last pointer event.
   pub no_inference: bool,
   pub tolerance: f64,
+  /// The distance of the drawn grid lines (a multiple of the precision); snapping uses `precision()`.
   pub spacing: f64,
   /// The pointer in sketch coordinates and in pixels.
   pub raw: Option<Pt>,
@@ -271,7 +272,7 @@ impl Work {
     };
     self.pixel_size = pixel_size;
     self.tolerance = pixel_size * SNAP_PIXELS;
-    self.spacing = grid_spacing(pixel_size);
+    self.spacing = grid_spacing(pixel_size, precision());
   }
 
   /// Reloads from the document when its step is not the one this sketch came from. `Err` when the sketch is gone.
@@ -315,7 +316,6 @@ impl Work {
       frame,
       construction,
       tolerance,
-      spacing,
       grid_snap,
       no_inference,
       env,
@@ -331,7 +331,7 @@ impl Work {
       frame: *frame,
       construction: *construction,
       tolerance: *tolerance,
-      grid: grid_snap.then_some(*spacing),
+      grid: grid_snap.then(precision),
       no_inference: *no_inference,
       expressions: &mut expressions,
       env,
@@ -606,6 +606,7 @@ impl Work {
 
   /// What changes with the pointer: the veil, the grid, the rubber band, the snap marker and the readout.
   pub fn overlay(&mut self, document: &Document, bounds: Option<(f64, f64, f64, f64)>) -> Vec<OverlayItem> {
+    self.spacing = grid_spacing(self.pixel_size, precision());
     let reach = self.spacing * f64::from(GRID_CELLS);
     let mut items = vec![
       OverlayItem::Veil,
@@ -631,7 +632,6 @@ impl Work {
       frame,
       construction,
       tolerance,
-      spacing,
       grid_snap,
       pixel,
       no_inference,
@@ -650,7 +650,7 @@ impl Work {
       frame: *frame,
       construction: *construction,
       tolerance: *tolerance,
-      grid: grid_snap.then_some(*spacing),
+      grid: grid_snap.then(precision),
       no_inference: *no_inference,
       expressions: &mut unused,
       env,

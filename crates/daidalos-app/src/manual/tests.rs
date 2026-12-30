@@ -221,7 +221,7 @@ fn every_tool_section_of_the_reference_shows_a_screenshot() {
 // --- The shortcut tables against the registered accelerators (AC-11.6) -----------------------------------------------
 
 /// The title the shortcut tables give to an action that is not a tool.
-const TITLES: [(&str, &str); 28] = [
+const TITLES: [(&str, &str); 29] = [
   ("app.quit", "Quit"),
   ("win.new", "New"),
   ("win.open", "Open"),
@@ -235,6 +235,7 @@ const TITLES: [(&str, &str); 28] = [
   ("win.redo", "Redo"),
   ("win.parameters", "Parameters"),
   ("win.measure", "Measure"),
+  ("win.settings", "Settings"),
   ("app.shortcuts", "Keyboard Shortcuts"),
   ("app.help", "Help"),
   ("win.view-fit", "Zoom to Fit"),

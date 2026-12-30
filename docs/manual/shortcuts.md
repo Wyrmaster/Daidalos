@@ -24,6 +24,7 @@ same keys.
 | Redo | Ctrl+Shift+Z |
 | Parameters | Ctrl+Alt+R |
 | Measure | Ctrl+M |
+| Settings | Ctrl+, |
 | Keyboard Shortcuts | Ctrl+? |
 | Help | F1 |
 | Zoom to Fit | Ctrl+Home |

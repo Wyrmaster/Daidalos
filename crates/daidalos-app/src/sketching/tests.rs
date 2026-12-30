@@ -1353,6 +1353,86 @@ fn finishing_a_new_sketch_with_nothing_drawn_removes_its_step_and_says_so() {
 }
 
 #[test]
+fn a_re_edited_sketch_that_became_empty_is_removed_with_a_note() {
+  let mut mode = Mode::on_xy();
+  mode.action("circle");
+  mode.click((10.0, 10.0));
+  mode.click((14.0, 10.0));
+  let step = mode.step();
+  mode.action("finish");
+  assert_eq!(mode.session.document().timeline().len(), 1);
+  mode.controller.start(SketchTool::edit(step), &mut mode.host);
+  mode.session.undo();
+  mode.tick();
+  assert_eq!(
+    mode.working_entities(),
+    0,
+    "the circle is undone while the sketch is open"
+  );
+  mode.action("finish");
+  assert_eq!(mode.controller.last_end(), Some(("sketch", ToolState::Committed)));
+  assert!(mode.session.document().timeline().is_empty(), "no empty step stays");
+  assert_eq!(
+    mode.host.errors.last().map(String::as_str),
+    Some("Nothing is left in the sketch, so it was removed.")
+  );
+}
+
+#[test]
+fn a_sketch_with_only_projected_edges_is_not_empty() {
+  use daidalos_model::document::EdgeRef;
+  let mut mode = Mode::new();
+  let plane = || PlaneRef::Origin { plane: OriginPlane::Xy };
+  let earlier = mode
+    .session
+    .edit("Earlier sketch", move |document| {
+      super::commit::add_sketch(document, plane())
+    })
+    .unwrap();
+  mode.controller.start(
+    SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }),
+    &mut mode.host,
+  );
+  let step = mode.step_of_last();
+  let edge = EdgeRef {
+    step: earlier,
+    key: "e1".into(),
+    body: None,
+    hint: None,
+  };
+  mode
+    .session
+    .edit("Project", move |document| {
+      super::commit::add_projected_edges(document, step, vec![edge]).map(|()| Some(step))
+    })
+    .unwrap();
+  mode.tick();
+  mode.action("finish");
+  assert_eq!(
+    mode.session.document().timeline().len(),
+    2,
+    "projected edges make the sketch"
+  );
+  assert!(mode.host.errors.is_empty(), "{:?}", mode.host.errors);
+}
+
+#[test]
+fn a_sketch_with_only_a_point_or_only_construction_geometry_is_kept() {
+  let mut mode = Mode::on_xy();
+  mode.action("construction");
+  mode.action("line");
+  mode.click((0.0, 0.0));
+  mode.click((20.0, 0.0));
+  mode.action("finish");
+  assert_eq!(
+    mode.session.document().timeline().len(),
+    1,
+    "a construction line is geometry"
+  );
+  assert!(mode.host.errors.is_empty(), "{:?}", mode.host.errors);
+}
+
+#[test]
 fn finishing_a_sketch_with_a_drawing_keeps_its_step_and_adds_no_note() {
   let mut mode = Mode::on_xy();
   mode.action("rectangle");

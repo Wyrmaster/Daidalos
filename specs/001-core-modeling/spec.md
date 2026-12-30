@@ -155,13 +155,13 @@ placed or dragged snap to the nearest multiple of that precision, measured from 
 Snapping to points, midpoints and projected geometry keeps its priority over the grid (AC-3.7). A toolbar button in the
 sketch palette switches grid snapping on and off.
 
-- [ ] <a id="ac-12-1"></a>**AC-12.1** The main menu has a "Settings" entry (Ctrl+,) that opens a settings window with a number field "Grid snap precision" in mm with the default 1 mm; the value is stored with the other settings and is still there after a restart
-- [ ] <a id="ac-12-2"></a>**AC-12.2** A value that is not a number, zero, negative, or outside 0.001 to 1000 mm is refused with a message that names the allowed range, and the previous value stays in use
-- [ ] <a id="ac-12-3"></a>**AC-12.3** With grid snapping on, a point placed with the mouse lies on a multiple of the precision (for 0.25 mm: x and y are multiples of 0.25) at any zoom level; zooming does not change where points snap
-- [ ] <a id="ac-12-4"></a>**AC-12.4** The grid lines drawn follow the precision; when they would be closer than 14 pixels on the screen, every n-th line is drawn (a multiple of the precision), but the snapping still uses the precision itself
-- [ ] <a id="ac-12-5"></a>**AC-12.5** Grid snapping is on when a sketch starts; the sketch palette has a button that switches it off and on, and the button shows its state
-- [ ] <a id="ac-12-6"></a>**AC-12.6** Changing the precision in the settings takes effect at once in an open sketch, without restarting the application
-- [ ] <a id="ac-12-7"></a>**AC-12.7** Endpoint, midpoint and projected-geometry snaps still win over the grid when the pointer is near them, and values typed into a dimension or numeric field are never rounded to the grid
+- [x] <a id="ac-12-1"></a>**AC-12.1** The main menu has a "Settings" entry (Ctrl+,) that opens a settings window with a number field "Grid snap precision" in mm with the default 1 mm; the value is stored with the other settings and is still there after a restart
+- [x] <a id="ac-12-2"></a>**AC-12.2** A value that is not a number, zero, negative, or outside 0.001 to 1000 mm is refused with a message that names the allowed range, and the previous value stays in use
+- [x] <a id="ac-12-3"></a>**AC-12.3** With grid snapping on, a point placed with the mouse lies on a multiple of the precision (for 0.25 mm: x and y are multiples of 0.25) at any zoom level; zooming does not change where points snap
+- [x] <a id="ac-12-4"></a>**AC-12.4** The grid lines drawn follow the precision; when they would be closer than 14 pixels on the screen, every n-th line is drawn (a multiple of the precision), but the snapping still uses the precision itself
+- [x] <a id="ac-12-5"></a>**AC-12.5** Grid snapping is on when a sketch starts; the sketch palette has a button that switches it off and on, and the button shows its state
+- [x] <a id="ac-12-6"></a>**AC-12.6** Changing the precision in the settings takes effect at once in an open sketch, without restarting the application
+- [x] <a id="ac-12-7"></a>**AC-12.7** Endpoint, midpoint and projected-geometry snaps still win over the grid when the pointer is near them, and values typed into a dimension or numeric field are never rounded to the grid
 - [ ] <a id="ac-12-8"></a>**AC-12.8** The manual (tool reference and shortcuts or settings page) describes the grid snap precision and the toolbar button
 
 ### FR-13 Finish Sketch

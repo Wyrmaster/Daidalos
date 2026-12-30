@@ -49,6 +49,7 @@ fn main_menu() -> gio::Menu {
   general.append(Some("Save _As…"), Some("win.save-as"));
   general.append(Some("_Import…"), Some("win.import"));
   general.append(Some("_Export…"), Some("win.export"));
+  general.append(Some("_Settings"), Some("win.settings"));
   general.append(Some("_Keyboard Shortcuts"), Some("app.shortcuts"));
   general.append(Some("_Help"), Some("app.help"));
   menu.append_section(None, &general);

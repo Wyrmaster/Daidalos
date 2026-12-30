@@ -128,13 +128,13 @@ proved in the running application, because the old tests passed while the real w
 There is no settings window yet, so one is added (main menu, Settings, or Ctrl+,). It has a field "Grid snap precision" in mm.
 While you sketch, points snap to that precision from the sketch origin, whatever the zoom. A button in the sketch palette
 turns grid snapping on and off. Corners and midpoints of existing lines still win over the grid, and numbers you type are never rounded.
-- [ ] [AC-12.1](spec.md#ac-12-1) Settings window with the field, default 1 mm, kept after a restart
-- [ ] [AC-12.2](spec.md#ac-12-2) Wrong values (text, zero, negative, outside 0.001 to 1000 mm) are refused with a message
-- [ ] [AC-12.3](spec.md#ac-12-3) Points snap to multiples of the precision at any zoom
-- [ ] [AC-12.4](spec.md#ac-12-4) Drawn grid lines follow the precision and are thinned when too dense
-- [ ] [AC-12.5](spec.md#ac-12-5) Snapping is on when a sketch starts; a palette button switches it
-- [ ] [AC-12.6](spec.md#ac-12-6) A new precision works at once in an open sketch
-- [ ] [AC-12.7](spec.md#ac-12-7) Endpoint and midpoint snaps win; typed values are not rounded
+- [x] [AC-12.1](spec.md#ac-12-1) Settings window with the field, default 1 mm, kept after a restart
+- [x] [AC-12.2](spec.md#ac-12-2) Wrong values (text, zero, negative, outside 0.001 to 1000 mm) are refused with a message
+- [x] [AC-12.3](spec.md#ac-12-3) Points snap to multiples of the precision at any zoom
+- [x] [AC-12.4](spec.md#ac-12-4) Drawn grid lines follow the precision and are thinned when too dense
+- [x] [AC-12.5](spec.md#ac-12-5) Snapping is on when a sketch starts; a palette button switches it
+- [x] [AC-12.6](spec.md#ac-12-6) A new precision works at once in an open sketch
+- [x] [AC-12.7](spec.md#ac-12-7) Endpoint and midpoint snaps win; typed values are not rounded
 - [ ] [AC-12.8](spec.md#ac-12-8) The manual describes the setting and the button
 
 **Finish Sketch** ([FR-13](spec.md#fr-13-finish-sketch))

@@ -515,7 +515,7 @@ fn every_edit_tool_is_one_undo_step_and_trim_keeps_the_constraint_indices_of_the
     "and its expression"
   );
   assert_ne!(after.to_data(), before.to_data());
-  assert!(has_line(&after, (0.0, 0.0), (6.0, 0.0)), "{:?}", lines_of(&after));
+  assert!(has_line(&after, (0.0, 0.0), (5.0, 0.0)), "{:?}", lines_of(&after));
   mode.session.undo();
   assert_eq!(mode.session.undo_label(), undo_before, "one undo takes the trim back");
   mode.tick();

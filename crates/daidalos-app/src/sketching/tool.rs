@@ -9,11 +9,12 @@ use daidalos_kernel::Plane;
 use daidalos_model::document::{OriginPlane, PlaneRef, StepId, StepKind};
 use daidalos_model::rebuild::StepStatus;
 
-use super::commit::{add_sketch, discard_sketch, load};
+use super::commit::{add_sketch, discard_sketch, has_projected_edges, load};
 use super::constrain::kind::ConstraintTool;
 use super::dimension::plan::DimTool;
 use super::draw::{Input, buttons};
 use super::edit::EDIT_TOOLS;
+use super::grid::{button_tip, precision};
 use super::snap::{SOURCES, remember};
 use super::work::Work;
 use crate::tools::command::Command;
@@ -133,21 +134,29 @@ impl SketchTool {
     Self::with(Start::Edit(step))
   }
 
-  /// Ends sketch mode (Finish Sketch, Enter, Escape). A new sketch that nothing was drawn in is not kept: its step is
-  /// removed and the owner is told (AC-13.5). When that is refused the owner sees why and the sketch stays open (AC-13.4).
+  /// Ends sketch mode (Finish Sketch, Enter, Escape). A sketch that nothing is drawn in is not kept, a new one and a
+  /// re-edited one alike: its step is removed and the owner is told (AC-13.5). A sketch with any entity (also only a
+  /// point or only construction geometry) is kept. When removing is refused the owner sees why and the sketch stays
+  /// open (AC-13.4).
   fn leave(&mut self, host: &mut dyn ToolHost) {
-    let empty = self.work.as_ref().is_some_and(|work| work.sketch.entity_count() == 0);
-    let discard = self
-      .created
-      .filter(|step| empty && self.work.as_ref().is_some_and(|work| work.step == *step));
-    let Some(step) = discard else {
+    let document = host.document();
+    let empty = self
+      .work
+      .as_ref()
+      .filter(|work| work.sketch.entity_count() == 0 && !has_projected_edges(&document, work.step));
+    let Some(step) = empty.map(|work| work.step) else {
       self.state = ToolState::Committed;
       return;
+    };
+    let note = if self.created == Some(step) {
+      "Nothing was drawn, so no sketch was added."
+    } else {
+      "Nothing is left in the sketch, so it was removed."
     };
     let command = Command::new("Discard empty sketch", move |document| discard_sketch(document, step));
     match host.execute(command) {
       Ok(_) => {
-        host.report_error("Nothing was drawn, so no sketch was added.");
+        host.report_error(note);
         self.state = ToolState::Committed;
       }
       Err(message) => host.report_error(&format!("The sketch could not be finished: {message}")),
@@ -598,7 +607,7 @@ impl Tool for SketchTool {
     }
     groups.push(vec![
       icon_button("construction", "Construction geometry (X)", Some(work.construction)),
-      icon_button("grid", "Snap to the grid", Some(work.grid_snap)),
+      icon_button("grid", &button_tip(work.grid_snap, precision()), Some(work.grid_snap)),
       icon_button(
         "project",
         &tool_tip("project", EDIT_TOOLS[8].2),

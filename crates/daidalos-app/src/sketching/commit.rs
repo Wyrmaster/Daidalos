@@ -23,7 +23,7 @@ pub fn add_sketch(document: &mut Document, plane: PlaneRef) -> EditResult<StepId
   Ok(document.add_step(None, StepKind::Sketch(step))?)
 }
 
-/// Removes an empty sketch that was just made (a sketch that nothing was drawn in is not kept, AC-13.5).
+/// Removes an empty sketch, new or re-edited (a sketch that nothing is drawn in is not kept, AC-13.5).
 pub fn discard_sketch(document: &mut Document, step: StepId) -> EditResult<Option<StepId>> {
   document.delete_step(step)?;
   Ok(None)
@@ -112,6 +112,11 @@ pub fn remove_projected_edge(document: &mut Document, step: StepId, index: usize
       sketch.projected_edges.remove(index);
     }
   })?)
+}
+
+/// Whether the sketch step holds projected body edges (they make profiles without any drawn entity).
+pub fn has_projected_edges(document: &Document, step: StepId) -> bool {
+  projected_edges_of(document, step).is_ok_and(|edges| !edges.is_empty())
 }
 
 fn projected_edges_of(document: &Document, step: StepId) -> EditResult<Vec<EdgeRef>> {

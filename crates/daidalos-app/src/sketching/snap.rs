@@ -698,6 +698,28 @@ mod tests {
   }
 
   #[test]
+  fn endpoints_midpoints_and_projected_geometry_win_over_the_grid() {
+    let (sketch, a, _, line) = sketch();
+    // The grid point nearest to the pointer is (0, 0) in each case with 0.25 mm, but the snap source is closer in rank.
+    let end = go(&sketch, (0.12, 0.05), Some(0.25));
+    assert_eq!((end.label, end.target), ("Endpoint", Target::Point(a)));
+    let middle = go(&sketch, (5.1, 0.05), Some(0.25));
+    assert_eq!(
+      (middle.label, middle.point, middle.target),
+      ("Midpoint", (5.0, 0.0), Target::Midpoint(line))
+    );
+    let mut env = SnapEnv::default();
+    env.projected.push(vec![ProjectedCurve::Line {
+      a: (20.1, 0.0),
+      b: (20.1, 10.1),
+    }]);
+    let projected = with_env(&sketch, (20.2, 10.0), Some(0.25), &env);
+    assert_eq!((projected.label, projected.point), ("Projected point", (20.1, 10.1)));
+    let away = go(&sketch, (3.37, 4.81), Some(0.25));
+    assert_eq!((away.label, away.point), ("Grid", (3.25, 4.75)));
+  }
+
+  #[test]
   fn an_alignment_keeps_the_other_coordinate_on_the_grid() {
     let (sketch, ..) = sketch();
     let level = go(&sketch, (23.4, 0.2), Some(2.0));

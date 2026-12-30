@@ -6,6 +6,7 @@ use adw::prelude::*;
 use super::audit::Audit;
 use super::widgets::{all_of, button_labelled, header_widget, press};
 use crate::parameters::dialog::ParametersDialog;
+use crate::settings_window::SettingsDialog;
 use crate::smoke::sleep;
 use crate::smoke_panels::wait_for;
 use crate::viewport::camera::{OrbitMode, Projection};
@@ -290,6 +291,41 @@ pub async fn check_parameters(audit: &Audit) {
     "dialog.parameters",
     "the applied parameter is in the document as one undo step",
     kept,
+  );
+}
+
+/// What the Settings window does with a bad and a good precision: (refused with the range named, taken at once).
+fn try_precisions(dialog: &SettingsDialog) -> (bool, bool) {
+  let before = crate::sketching::grid::precision();
+  dialog.type_text("abc");
+  let refused = dialog
+    .shown_message()
+    .is_some_and(|message| message.contains("0.001 to 1000 mm"))
+    && crate::sketching::grid::precision() == before;
+  dialog.type_text("0.25");
+  let taken = dialog.shown_message().is_none() && crate::sketching::grid::precision() == 0.25;
+  dialog.type_text("0.5");
+  crate::sketching::grid::set_precision(before);
+  (refused, taken)
+}
+
+/// The Settings window: opens by `win.settings`, refuses a bad precision with the message and keeps the old value, takes a
+/// good one at once, and closes.
+pub async fn check_settings(audit: &Audit) {
+  audit.act("win.settings", None);
+  let opened = wait_for(|| SettingsDialog::open().is_some()).await;
+  let Some(dialog) = SettingsDialog::open().filter(|_| opened) else {
+    audit.ran("win.settings", "the action opens the Settings window", false);
+    return;
+  };
+  wait_for(|| audit.window.visible_dialog().is_some_and(|shown| shown.is_mapped())).await;
+  let (refused, taken) = try_precisions(&dialog);
+  dialog.dismiss();
+  let closed = wait_for(|| audit.window.visible_dialog().is_none()).await;
+  audit.ran(
+    "win.settings",
+    "the Settings window opens, refuses a bad precision with a message and takes a good one at once",
+    refused && taken && closed && dialog.text() == "0.5",
   );
 }
 

@@ -11,7 +11,7 @@ use glam::Vec2;
 
 use super::audit::Audit;
 use super::drive::{idle, labelled};
-use super::table::{ask_and_answer, check_parameters, press_in_dialog};
+use super::table::{ask_and_answer, check_parameters, check_settings, press_in_dialog};
 use super::widgets::{all_of, button_with_icon, header_widget, press, press_key_on, scroll};
 use crate::smoke::sleep;
 use crate::smoke_panels::wait_for;
@@ -415,6 +415,7 @@ async fn exchanging(audit: &Audit) {
   }
   save(audit).await;
   check_parameters(audit).await;
+  check_settings(audit).await;
 }
 
 pub async fn run(audit: &Audit, saved: Option<PathBuf>) {

@@ -3,10 +3,13 @@
 //! GSettings needs an installed (or compiled) schema. When none is found the store falls back to memory only, so the
 //! application never panics because of missing settings.
 
+pub mod grid_precision;
+
 use gtk::gio;
 use gtk::gio::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// GSettings schema id, also the application id.
 pub const SCHEMA_ID: &str = "io.github.Wyrmaster.Daidalos";
@@ -99,12 +102,19 @@ impl WindowLayout {
   }
 }
 
+/// The observers of the grid precision.
+type GridWatchers = RefCell<Vec<Box<dyn Fn(f64)>>>;
+
 /// Persistent store for the layout: GSettings when the schema is available, otherwise memory only.
 pub struct LayoutStore {
   settings: Option<gio::Settings>,
   memory: RefCell<WindowLayout>,
   /// The last manual page when there are no settings.
   manual_page: RefCell<String>,
+  /// The grid precision when there are no settings.
+  grid_precision: Cell<f64>,
+  /// Who wants to know when the grid precision changes (the settings window, an open sketch).
+  grid_watchers: Rc<GridWatchers>,
 }
 
 /// Directories with compiled schemas to try before the system installation: the entries of `GSETTINGS_SCHEMA_DIR`
@@ -153,6 +163,8 @@ impl LayoutStore {
       settings: None,
       memory: RefCell::new(WindowLayout::default()),
       manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
+      grid_precision: Cell::new(grid_precision::DEFAULT_MM),
+      grid_watchers: Rc::default(),
     }
   }
 
@@ -163,12 +175,65 @@ impl LayoutStore {
       return Self::in_memory();
     };
     let backend = ephemeral.then(gio::memory_settings_backend_new);
-    let settings = gio::Settings::new_full(&schema, backend.as_ref(), None);
+    Self::on_backend(&schema, backend.as_ref())
+  }
+
+  fn on_backend(schema: &gio::SettingsSchema, backend: Option<&gio::SettingsBackend>) -> Self {
     Self {
-      settings: Some(settings),
+      settings: Some(gio::Settings::new_full(schema, backend, None)),
       memory: RefCell::new(WindowLayout::default()),
       manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
+      grid_precision: Cell::new(grid_precision::DEFAULT_MM),
+      grid_watchers: Rc::default(),
     }
+  }
+
+  /// The grid snap precision in mm (FR-12); a stored value outside the range gives the default.
+  pub fn grid_precision(&self) -> f64 {
+    let value = match &self.settings {
+      Some(settings) => settings.double("grid-precision"),
+      None => self.grid_precision.get(),
+    };
+    grid_precision::or_default(value)
+  }
+
+  /// Stores a new grid precision and tells the watchers. A value outside the range is refused and nothing changes.
+  pub fn set_grid_precision(&self, value: f64) -> Result<(), String> {
+    if !grid_precision::is_valid(value) {
+      return Err(grid_precision::parse(&value.to_string()).err().unwrap_or_default());
+    }
+    match &self.settings {
+      Some(settings) => {
+        settings
+          .set_double("grid-precision", value)
+          .map_err(|error| error.to_string())?;
+        gio::Settings::sync();
+      }
+      None => self.grid_precision.set(value),
+    }
+    self.notify_grid_watchers(value);
+    Ok(())
+  }
+
+  fn notify_grid_watchers(&self, value: f64) {
+    self.grid_watchers.borrow().iter().for_each(|watcher| watcher(value));
+  }
+
+  /// Calls `on_change` with the new precision whenever it is set, here or from outside (`gsettings set`).
+  pub fn watch_grid_precision(&self, on_change: impl Fn(f64) + 'static) {
+    self.grid_watchers.borrow_mut().push(Box::new(on_change));
+  }
+
+  /// Makes changes made from outside the application reach the watchers.
+  pub fn follow_outside_grid_changes(&self) {
+    let Some(settings) = &self.settings else {
+      return;
+    };
+    let watchers = Rc::clone(&self.grid_watchers);
+    settings.connect_changed(Some("grid-precision"), move |settings, key| {
+      let value = grid_precision::or_default(settings.double(key));
+      watchers.borrow().iter().for_each(|watcher| watcher(value));
+    });
   }
 
   /// The manual page the reader was on last (a file name; the manual checks that it exists).
@@ -383,5 +448,66 @@ mod tests {
       assert!(xml.contains(&format!("<choice value=\"{}\"/>", preset.as_str())));
     }
     assert_eq!(xml.matches("<choice ").count(), 3);
+  }
+
+  #[test]
+  fn the_grid_precision_defaults_to_one_and_a_refused_value_changes_nothing() {
+    let store = LayoutStore::in_memory();
+    assert_eq!(store.grid_precision(), 1.0);
+    assert_eq!(default_of("grid-precision"), "1.0");
+    assert!(store.set_grid_precision(0.25).is_ok());
+    assert_eq!(store.grid_precision(), 0.25);
+    for bad in [0.0, -1.0, 0.0001, 5000.0, f64::NAN] {
+      assert!(store.set_grid_precision(bad).is_err(), "{bad}");
+      assert_eq!(store.grid_precision(), 0.25, "the previous value stays in use");
+    }
+  }
+
+  /// A store on a settings file at `path`, as a real installation keeps them; `None` without the compiled schema.
+  fn store_on_file(path: &std::path::Path) -> Option<LayoutStore> {
+    let schema = find_schema()?;
+    let backend = gio::keyfile_settings_backend_new(path.to_str()?, "/io/github/Wyrmaster/Daidalos/", Some("daidalos"));
+    Some(LayoutStore::on_backend(&schema, Some(&backend)))
+  }
+
+  #[test]
+  fn the_grid_precision_is_still_there_after_a_restart() {
+    let directory = std::env::temp_dir().join(format!("daidalos-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("settings.ini");
+    let first = store_on_file(&file).expect("the schema is compiled by build.rs in a debug build");
+    assert_eq!(first.grid_precision(), 1.0, "a fresh file gives the default");
+    first.set_grid_precision(0.125).unwrap();
+    drop(first);
+    let second = store_on_file(&file).unwrap();
+    assert_eq!(
+      second.grid_precision(),
+      0.125,
+      "a new store, as after a restart, reads the stored value"
+    );
+    std::fs::remove_dir_all(&directory).unwrap();
+  }
+
+  #[test]
+  fn watchers_hear_about_a_new_grid_precision() {
+    let store = LayoutStore::in_memory();
+    let heard = Rc::new(Cell::new(0.0));
+    let seen = Rc::clone(&heard);
+    store.watch_grid_precision(move |value| seen.set(value));
+    store.set_grid_precision(0.5).unwrap();
+    assert_eq!(heard.get(), 0.5);
+    let _ = store.set_grid_precision(0.0);
+    assert_eq!(heard.get(), 0.5, "a refused value is not announced");
+  }
+
+  #[test]
+  fn the_schema_range_of_the_grid_precision_matches_the_limits() {
+    let xml = key_xml("grid-precision");
+    assert!(xml.contains("type=\"d\""));
+    for (name, value) in [("min", grid_precision::MIN_MM), ("max", grid_precision::MAX_MM)] {
+      let start = xml.find(&format!("{name}=\"")).unwrap() + name.len() + 2;
+      let end = start + xml[start..].find('"').unwrap();
+      assert_eq!(xml[start..end].parse::<f64>().unwrap(), value, "{name}");
+    }
   }
 }

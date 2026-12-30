@@ -122,6 +122,7 @@ fn general() -> gtk::ShortcutsGroup {
       ("Undo", "win.undo"),
       ("Redo", "win.redo"),
       ("Parameters", "win.parameters"),
+      ("Settings", "win.settings"),
       ("Keyboard Shortcuts", "app.shortcuts"),
       ("Quit", "app.quit"),
     ],

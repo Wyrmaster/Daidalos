@@ -85,7 +85,8 @@ async fn pick_into_profile(shell: &Shell, input: &RealInput, report: &Report, di
   let (held, items) = (field(dialog, PROFILE), selected(shell));
   report.borrow_mut().check(
     &format!(
-      "flow: Extrude, {when}: a real click inside the sketch fills the profile field (field: {held:?}; selection: {items:?}; select toggle: {:?}; viewport mode {:?})",
+      "flow: Extrude, {when}: a real click inside the sketch fills the profile field (field: {held:?}; \
+      selection: {items:?}; select toggle: {:?}; viewport mode {:?})",
       toggle_on(dialog, PROFILE),
       shell.viewport.mode()
     ),
@@ -105,7 +106,8 @@ async fn extrude_dialog(shell: &Shell, input: &RealInput, report: &Report) -> Op
   let taken = field(&dialog, PROFILE);
   report.borrow_mut().check(
     &format!(
-      "flow: Extrude opened with the keys fills the only profile of the sketch by itself (not a take-over: selection before: {before:?}; profile field: {taken:?}; select toggle on: {:?})",
+      "flow: Extrude opened with the keys fills the only profile of the sketch by itself (not a take-over: \
+      selection before: {before:?}; profile field: {taken:?}; select toggle on: {:?})",
       toggle_on(&dialog, PROFILE)
     ),
     !taken.is_empty(),
@@ -160,7 +162,8 @@ fn edges_check(shell: &Shell, report: &Report, dialog: &Dialog, what: &str, want
   let (held, items) = (field(dialog, dressup::EDGES), selected(shell));
   report.borrow_mut().check(
     &format!(
-      "flow: Fillet, {what} (field: {} edges, wanted at least {wanted}; selection: {items:?}; select toggle: {:?}; viewport mode {:?})",
+      "flow: Fillet, {what} (field: {} edges, wanted at least {wanted}; selection: {items:?}; select \
+      toggle: {:?}; viewport mode {:?})",
       held.len(),
       toggle_on(dialog, dressup::EDGES),
       shell.viewport.mode()

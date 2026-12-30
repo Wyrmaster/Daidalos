@@ -46,5 +46,11 @@
       <default>"index.md"</default>
       <summary>Last page of the manual</summary>
     </key>
+    <key name="grid-precision" type="d">
+      <range min="0.001" max="1000.0"/>
+      <default>1.0</default>
+      <summary>Grid snap precision in millimetres</summary>
+      <description>Points placed or dragged in a sketch snap to a multiple of this distance from the sketch origin.</description>
+    </key>
   </schema>
 </schemalist>
