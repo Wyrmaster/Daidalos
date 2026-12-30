@@ -94,8 +94,11 @@ fn row_of(item: GroupItem) -> RowKey {
 }
 
 /// The rows of the groups that were picked and are not any more, when the owner deselected the group row itself (Ctrl+click
-/// on it): then all of the group's rows are still selected and go with it. When only some of them remain, the owner
-/// clicked a row inside the group (a plain click), and that row is kept.
+/// on it). The list selection alone cannot tell that from a plain click on a row inside the group, so only a clear case
+/// counts: the group has at least two rows in the list and all of them are still selected. Anything else (one row, no
+/// rows because the group is collapsed, some rows gone) is read as a plain click and keeps what was clicked; an empty
+/// selection after a click is worse than members left selected after a Ctrl+click on a group. Rows of a group that is
+/// still picked (a nested one) stay.
 fn items_of_gone_groups(
   document: &Document,
   (prev, now): (&[RowKey], &[RowKey]),
@@ -115,8 +118,16 @@ fn items_of_gone_groups(
       .into_iter()
       .map(row_of)
       .collect();
-    if rows.iter().filter(|row| row_exists(row)).all(|row| now.contains(row)) {
+    let shown: Vec<&RowKey> = rows.iter().filter(|row| row_exists(row)).collect();
+    if shown.len() >= 2 && shown.iter().all(|row| now.contains(row)) {
       gone.extend(rows);
+    }
+  }
+  for key in now {
+    if let RowKey::UserGroup(id) = key {
+      for item in document.group_items(*id).unwrap_or_default() {
+        gone.remove(&row_of(item));
+      }
     }
   }
   gone
@@ -418,9 +429,82 @@ mod tests {
   }
 
   #[test]
+  fn a_plain_click_on_the_only_member_of_a_group_picks_it() {
+    let mut document = bracket();
+    let body = document.bodies()[0].id;
+    let group = document.create_group("one".into(), GroupKind::Bodies, None).unwrap();
+    document.move_item(GroupItem::Body(body), Some(group), None).unwrap();
+    let prev = vec![RowKey::UserGroup(group), RowKey::Body(body)];
+    let now = vec![RowKey::Body(body)];
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    assert_eq!(bodies_of(&picked), [body], "not an empty selection");
+  }
+
+  #[test]
+  fn a_plain_click_on_a_row_beside_a_collapsed_sub_group_keeps_it() {
+    let mut document = bracket();
+    let [a, m] = [document.bodies()[0].id, document.bodies()[1].id];
+    let outer = document.create_group("O".into(), GroupKind::Bodies, None).unwrap();
+    let inner = document
+      .create_group("I".into(), GroupKind::Bodies, Some(outer))
+      .unwrap();
+    document.move_item(GroupItem::Body(a), Some(outer), None).unwrap();
+    document.move_item(GroupItem::Body(m), Some(inner), None).unwrap();
+    let hidden = |key: &RowKey| *key != RowKey::Body(m);
+    let prev = vec![RowKey::UserGroup(outer), RowKey::Body(a)];
+    let now = vec![RowKey::Body(a)];
+    let picked = picked_with_history(&document, (&prev, &now), &hidden);
+    assert_eq!(
+      bodies_of(&picked),
+      [a],
+      "the row clicked stays, whatever the collapsed rows are"
+    );
+  }
+
+  #[test]
+  fn deselecting_an_outer_group_leaves_a_still_picked_inner_group_alone() {
+    let mut document = bracket();
+    let [a, m, n] = {
+      let step = document.timeline()[1].id;
+      let extra = document
+        .add_body(None, daidalos_model::document::BodyKind::Solid { created_by: step })
+        .unwrap();
+      [document.bodies()[0].id, document.bodies()[1].id, extra]
+    };
+    let outer = document.create_group("O".into(), GroupKind::Bodies, None).unwrap();
+    let inner = document
+      .create_group("I".into(), GroupKind::Bodies, Some(outer))
+      .unwrap();
+    document.move_item(GroupItem::Body(a), Some(outer), None).unwrap();
+    document.move_item(GroupItem::Body(m), Some(inner), None).unwrap();
+    document.move_item(GroupItem::Body(n), Some(inner), None).unwrap();
+    let prev = vec![
+      RowKey::UserGroup(outer),
+      RowKey::UserGroup(inner),
+      RowKey::Body(a),
+      RowKey::Body(m),
+      RowKey::Body(n),
+    ];
+    let now = vec![
+      RowKey::UserGroup(inner),
+      RowKey::Body(a),
+      RowKey::Body(m),
+      RowKey::Body(n),
+    ];
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    let mut found = bodies_of(&picked);
+    found.sort();
+    assert_eq!(
+      found,
+      [m, n],
+      "the outer group's own body goes, the inner group stays picked"
+    );
+  }
+
+  #[test]
   fn a_shift_click_from_the_group_to_an_outsider_adds_the_range() {
     let (document, group, bodies) = group_and_outsider();
-    let prev = vec![RowKey::UserGroup(group)];
+    let prev = keys_of(group, &bodies[..2]);
     let now = keys_of(group, &bodies);
     let picked = picked_with_history(&document, (&prev, &now), &|_| true);
     let mut found = bodies_of(&picked);

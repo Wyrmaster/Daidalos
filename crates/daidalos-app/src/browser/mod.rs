@@ -432,10 +432,16 @@ impl Browser {
   }
 
   fn writing<R>(&self, write: impl FnOnce() -> R) -> R {
+    /// Counts one write while it lives, also when `write` panics.
+    struct Writing<'a>(&'a Cell<u32>);
+    impl Drop for Writing<'_> {
+      fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
+      }
+    }
     self.syncing.set(self.syncing.get() + 1);
-    let result = write();
-    self.syncing.set(self.syncing.get() - 1);
-    result
+    let _guard = Writing(&self.syncing);
+    write()
   }
 
   /// The user picked rows: bodies become the viewport selection (a group of bodies stands for all its bodies, nested
