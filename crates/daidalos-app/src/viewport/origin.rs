@@ -68,31 +68,67 @@ fn axis_direction(axis: OriginAxis) -> Vec3 {
 }
 
 /// Distance along the ray of the point of the axis half line (as drawn) that is nearest to the ray.
-fn axis_depth(direction: Vec3, length: f32, ray: &Ray) -> f32 {
+fn axis_depth(direction: Vec3, (near, far): (f32, f32), ray: &Ray) -> f32 {
   let b = direction.dot(ray.direction);
   let denominator = 1.0 - b * b;
   let s = if denominator < 1e-6 {
-    0.0
+    near
   } else {
     // Lines `direction * s` and `origin + ray * u`; the vector between the two start points is `-origin`.
     let (d, e) = (-direction.dot(ray.origin), -ray.direction.dot(ray.origin));
-    ((b * e - d) / denominator).clamp(0.0, length)
+    ((b * e - d) / denominator).clamp(near, far)
   };
   (direction * s - ray.origin).dot(ray.direction)
+}
+
+/// The visible parameter range of an axis and the screen points of its two ends.
+type AxisPart = ((f32, f32), (Vec2, Vec2));
+
+/// Bisection steps that find where an axis crosses the camera's near plane.
+const CLIP_STEPS: u32 = 24;
+
+/// The last parameter between `seen` (in front of the eye) and `hidden` (behind it) that is still in front of the eye.
+fn bisect_edge(at: &dyn Fn(f32) -> Option<Vec2>, mut seen: f32, mut hidden: f32) -> f32 {
+  for _ in 0..CLIP_STEPS {
+    let middle = (seen + hidden) / 2.0;
+    if at(middle).is_some() {
+      seen = middle;
+    } else {
+      hidden = middle;
+    }
+  }
+  seen
+}
+
+/// The part of the axis half line `0..=length` that is in front of the eye, as the two parameters and their screen points.
+/// `project` gives `None` for a point behind the eye; the axis crosses that boundary at most once, so it is bisected.
+fn visible_part(project: &dyn Fn(Vec3) -> Option<Vec2>, direction: Vec3, length: f32) -> Option<AxisPart> {
+  let at = |s: f32| project(direction * s);
+  match (at(0.0), at(length)) {
+    (Some(a), Some(b)) => Some(((0.0, length), (a, b))),
+    (Some(a), None) => {
+      let seen = bisect_edge(&at, 0.0, length);
+      Some(((0.0, seen), (a, at(seen)?)))
+    }
+    (None, Some(b)) => {
+      let seen = bisect_edge(&at, length, 0.0);
+      Some(((seen, length), (at(seen)?, b)))
+    }
+    (None, None) => None,
+  }
 }
 
 /// The axis line nearest to the pointer within `AXIS_PICK_RADIUS`, with its depth along the ray. An axis seen end-on is a
 /// point on the screen and still hit there; of two axes at the same distance the nearer one to the eye wins.
 pub fn origin_axis_at(view: &OriginView) -> Option<(OriginAxis, f32)> {
   let length = view.half * AXIS_REACH;
-  let origin = (view.project)(Vec3::ZERO)?;
   [OriginAxis::X, OriginAxis::Y, OriginAxis::Z]
     .into_iter()
     .filter_map(|axis| {
       let direction = axis_direction(axis);
-      let end = (view.project)(direction * length)?;
-      let (distance, _) = segment_distance(view.at, origin, end);
-      (distance <= AXIS_PICK_RADIUS).then(|| (axis, distance, axis_depth(direction, length, view.ray)))
+      let (range, (from, to)) = visible_part(view.project, direction, length)?;
+      let (distance, _) = segment_distance(view.at, from, to);
+      (distance <= AXIS_PICK_RADIUS).then(|| (axis, distance, axis_depth(direction, range, view.ray)))
     })
     .reduce(|best, next| {
       let nearer = next.1 + SAME_DISTANCE < best.1 || (next.1 < best.1 + SAME_DISTANCE && next.2 < best.2);
@@ -208,7 +244,10 @@ mod tests {
     };
     let view = view_of(&project, &ray, Vec2::new(420.0, 300.0));
     let (axis, _) = origin_axis_at(&view).unwrap();
-    let (x, y) = (axis_depth(Vec3::X, 57.5, &ray), axis_depth(Vec3::Y, 57.5, &ray));
+    let (x, y) = (
+      axis_depth(Vec3::X, (0.0, 57.5), &ray),
+      axis_depth(Vec3::Y, (0.0, 57.5), &ray),
+    );
     assert_eq!(axis == OriginAxis::X, x < y);
   }
 
@@ -218,13 +257,13 @@ mod tests {
       origin: Vec3::new(10.0, 0.0, 100.0),
       direction: -Vec3::Z,
     };
-    assert!((axis_depth(Vec3::X, 57.5, &ray) - 100.0).abs() < 1e-3);
+    assert!((axis_depth(Vec3::X, (0.0, 57.5), &ray) - 100.0).abs() < 1e-3);
     let beyond = Ray {
       origin: Vec3::new(90.0, 0.0, 100.0),
       direction: -Vec3::Z,
     };
     assert!(
-      (axis_depth(Vec3::X, 57.5, &beyond) - 100.0).abs() < 1e-3,
+      (axis_depth(Vec3::X, (0.0, 57.5), &beyond) - 100.0).abs() < 1e-3,
       "the line ends at its length"
     );
   }

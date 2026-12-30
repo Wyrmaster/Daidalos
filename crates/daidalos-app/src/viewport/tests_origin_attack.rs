@@ -17,7 +17,6 @@ fn view<'a>(project: &'a dyn Fn(Vec3) -> Option<Vec2>, ray: &'a Ray, at: Vec2, h
 }
 
 #[test]
-#[ignore = "bug F-1: an origin axis whose far end is behind the eye cannot be picked, although its near part is on screen"]
 fn a_zoomed_in_camera_can_still_pick_the_visible_part_of_an_axis() {
   let mut camera = Camera::default();
   camera.set_size(800.0, 600.0);
@@ -63,4 +62,25 @@ fn a_ray_parallel_to_a_plane_or_not_finite_picks_no_plane_and_does_not_panic() {
       None,
     );
   }
+}
+
+#[test]
+fn an_axis_wholly_behind_the_eye_is_not_picked_and_does_not_panic() {
+  let ray = Ray {
+    origin: Vec3::ZERO,
+    direction: Vec3::X,
+  };
+  let nowhere = |_: Vec3| None;
+  assert!(origin_pick_at(AXES, &view(&nowhere, &ray, Vec2::new(10.0, 10.0), 50.0), None).is_none());
+}
+
+#[test]
+fn an_axis_starting_behind_the_eye_is_picked_where_it_comes_into_view() {
+  // The eye looks along +X from x = 10; points with x < 10 are behind it, so the +X axis (0..92) is visible from 10 on.
+  let project = |point: Vec3| (point.x > 10.0).then(|| Vec2::new(100.0 + point.y * 10.0, 100.0 + point.z * 10.0));
+  let ray = Ray {
+    origin: Vec3::new(10.0, 0.0, 0.0),
+    direction: Vec3::X,
+  };
+  assert!(origin_pick_at(AXES, &view(&project, &ray, Vec2::new(100.0, 100.0), 80.0), None).is_some());
 }
