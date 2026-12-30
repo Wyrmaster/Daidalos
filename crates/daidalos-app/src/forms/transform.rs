@@ -266,7 +266,8 @@ fn face_centre(values: &FormValues) -> Option<[f64; 3]> {
 
 /// The centre of the common bounding box of the bodies in the model of the preview (it does not change by scaling).
 fn body_centre(bodies: &[daidalos_model::document::BodyId], model: &Model) -> Option<[f64; 3]> {
-  let kernel = Kernel::lock();
+  // never wait for the rebuild on the UI thread: without the kernel the marker is left out until the next refresh
+  let kernel = Kernel::try_lock()?;
   let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
   for body in bodies {
     let bounds = match (model.body(*body), model.meshes().get(body)) {
@@ -301,7 +302,7 @@ impl StepEditor for ScaleEditor {
       ref_field(
         CENTRE_FACE,
         "Face",
-        "The centre of this face stays where it is",
+        "The centroid of this face stays where it is",
         RefKind::Face,
         false,
       ),
@@ -397,7 +398,7 @@ impl StepEditor for ScaleEditor {
     }
     let factors = Self::per_axis(values)?;
     let factor = if factors.is_some() {
-      Expression::new("1").unwrap_or_default()
+      Expression::new("1").expect("1 is a short expression")
     } else {
       expression_of(values, FACTOR)?
     };

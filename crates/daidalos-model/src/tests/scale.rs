@@ -168,14 +168,28 @@ fn a_cylinder_becomes_an_elliptic_one_and_stays_valid() {
 }
 
 #[test]
-fn a_factor_the_kernel_refuses_is_a_step_error() {
+fn a_factor_of_zero_is_a_step_error() {
   let mut plate = plate();
   let kind = scale_kind(vec![plate.body], "1", ScaleCentre::BodyCentre, Some(["1", "0", "1"]));
   let step: StepId = plate.document.add_step(None, kind).unwrap();
   let model = rebuild(&Engine::new(), &plate.document);
   match &model.report(step).unwrap().status {
-    StepStatus::Failed(message) => assert!(message.contains("scale factor"), "{message}"),
+    StepStatus::Failed(message) => assert!(message.contains("between 0.001 and 1000"), "{message}"),
     other => panic!("expected a failure, got {other:?}"),
+  }
+}
+
+#[test]
+fn a_factor_outside_the_range_of_the_dialog_is_a_step_error() {
+  for (factor, factors) in [("2000", None), ("0.0001", None), ("1", Some(["1", "1", "5000"]))] {
+    let mut plate = plate();
+    let kind = scale_kind(vec![plate.body], factor, ScaleCentre::BodyCentre, factors);
+    let step: StepId = plate.document.add_step(None, kind).unwrap();
+    let model = rebuild(&Engine::new(), &plate.document);
+    match &model.report(step).unwrap().status {
+      StepStatus::Failed(message) => assert!(message.contains("between 0.001 and 1000"), "{message}"),
+      other => panic!("expected a failure, got {other:?}"),
+    }
   }
 }
 

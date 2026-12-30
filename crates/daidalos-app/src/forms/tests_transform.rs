@@ -473,7 +473,15 @@ fn each_scale_about_choice_keeps_its_point_fixed() {
   // and the body centre, with the marker of the fixed point in the viewport
   let form = scale_about(&kit, body, 0);
   preview_of(&form);
-  assert!(!form.overlay().is_empty());
+  // the marker is left out while the kernel is busy (other tests use it too), so ask again
+  let shown = (0..6000).any(|_| {
+    let shown = !form.overlay().is_empty();
+    if !shown {
+      std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    shown
+  });
+  assert!(shown);
 }
 
 #[test]

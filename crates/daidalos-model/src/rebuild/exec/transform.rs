@@ -151,17 +151,30 @@ fn move_solid(
   Ok(())
 }
 
+/// The factors the dialog allows: a thousandth up to a thousand times.
+const SCALE_RANGE: std::ops::RangeInclusive<f64> = 1e-3..=1e3;
+
+/// A scale factor; a step loaded from a file is held to the range of the dialog.
+fn scale_factor(cx: &Exec, expression: &crate::document::Expression, name: &str) -> StepResult<f64> {
+  let value = cx.eval.number(expression).map_err(|error| error.context(name))?;
+  if SCALE_RANGE.contains(&value) {
+    Ok(value)
+  } else {
+    Err(StepError::failed(format!(
+      "the {name} must be between 0.001 and 1000, not {value}"
+    )))
+  }
+}
+
 /// The factors of a scale: one per axis, or the single factor three times.
 fn scale_factors(cx: &Exec, step: &ScaleStep) -> StepResult<[f64; 3]> {
   match &step.factors {
-    Some(factors) => {
-      let mut values = [0.0; 3];
-      for ((value, expression), axis) in values.iter_mut().zip(factors).zip(["x factor", "y factor", "z factor"]) {
-        *value = cx.eval.number(expression).map_err(|error| error.context(axis))?;
-      }
-      Ok(values)
-    }
-    None => Ok([cx.eval.number(&step.factor).map_err(|error| error.context("factor"))?; 3]),
+    Some([x, y, z]) => Ok([
+      scale_factor(cx, x, "x factor")?,
+      scale_factor(cx, y, "y factor")?,
+      scale_factor(cx, z, "z factor")?,
+    ]),
+    None => Ok([scale_factor(cx, &step.factor, "factor")?; 3]),
   }
 }
 
