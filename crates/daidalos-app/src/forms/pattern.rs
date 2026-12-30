@@ -13,6 +13,8 @@ use super::candidates;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::{HandleContext, axis_line};
+use super::handles::HandleSpec;
 use super::helpers::{
   axis_in, bodies_in, choice_field, expression_field, expression_of, features_in, flag_field, optional_refs_field,
   ref_field,
@@ -329,6 +331,31 @@ impl StepEditor for PatternEditor {
       return vec![FormProblem::on(BODIES, "Select bodies or features to repeat.")];
     }
     Vec::new()
+  }
+
+  /// Rectangular patterns: an arrow along each direction, at the centre of the bodies, drives its spacing (AC-26.4).
+  fn handles(&self, values: &FormValues, document: &Document, context: &HandleContext) -> Vec<HandleSpec> {
+    if values.choice(KIND) != RECTANGULAR {
+      return Vec::new();
+    }
+    let centre = context.centre(&bodies_in(values, BODIES));
+    let mut specs = Vec::new();
+    let mut add = |direction: &str, spacing: &'static str| {
+      let line = axis_in(values, direction).and_then(|axis| axis_line(document, &axis, context.latest()));
+      if let Some(line) = line {
+        specs.push(HandleSpec::arrow(
+          spacing,
+          spacing,
+          (centre.unwrap_or(line.0), line.1),
+          1.0,
+        ));
+      }
+    };
+    add(DIRECTION_A, SPACING_A);
+    if values.flag(SECOND) {
+      add(DIRECTION_B, SPACING_B);
+    }
+    specs
   }
 
   fn build(&self, values: &FormValues, _: &Document) -> Result<StepKind, FormProblem> {

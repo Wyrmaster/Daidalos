@@ -220,6 +220,25 @@ impl RealInput {
     arrived
   }
 
+  /// A left drag from one point to another (window coordinates) in steps, the way a hand moves; `false` when the pointer
+  /// could not be put at the start.
+  pub async fn drag(&self, from: (f64, f64), to: (f64, f64)) -> bool {
+    let arrived = self.move_to(from).await;
+    sleep(80).await;
+    self.button(BUTTON_LEFT, true).await;
+    sleep(80).await;
+    for step in 1..=6 {
+      let t = f64::from(step) / 6.0;
+      self
+        .move_to((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t))
+        .await;
+      sleep(40).await;
+    }
+    self.button(BUTTON_LEFT, false).await;
+    sleep(200).await;
+    arrived
+  }
+
   /// A double click: two presses at one point, fast enough for GTK to count them as one.
   pub async fn double_click(&self, target: (f64, f64)) -> bool {
     let arrived = self.move_to(target).await;

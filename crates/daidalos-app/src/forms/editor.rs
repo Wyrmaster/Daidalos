@@ -7,6 +7,8 @@ use daidalos_model::rebuild::Model;
 
 use super::capture::PickRules;
 use super::field::{FieldDesc, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::HandleContext;
+use super::handles::HandleSpec;
 use super::session::FormMode;
 use crate::session::{EditError, EditResult};
 use crate::tools::overlay::OverlayItem;
@@ -90,5 +92,10 @@ pub trait StepEditor {
     _preview: Option<(&Model, StepId)>,
   ) -> Vec<OverlayItem> {
     self.overlay(values, document)
+  }
+  /// The handles to drag in the viewport for these values (FR-26): each drives one expression field. The model of the last
+  /// good preview, the model that was on screen when the dialog opened and a cache come in the `HandleContext`.
+  fn handles(&self, _values: &FormValues, _document: &Document, _context: &HandleContext) -> Vec<HandleSpec> {
+    Vec::new()
   }
 }

@@ -10,14 +10,18 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use daidalos_model::document::{BodyId, Document, StepId, StepKind};
+use daidalos_model::rebuild::Model;
 
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
+use super::handle_geometry::HandleContext;
+use super::handles::{self, HandleSpec};
 use super::preview::{PreviewBackend, PreviewController, PreviewStatus};
 use super::route::Target;
 use crate::tools::command::Command;
 use crate::tools::overlay::OverlayItem;
+use crate::viewport::handles::HandleModel;
 use crate::viewport::selection::SelectionItem;
 
 /// Whether the form makes a new step or edits one.
@@ -107,6 +111,8 @@ pub struct FormSession {
   /// The reference field whose "Select" toggle is on (set by the picker).
   selecting: Cell<Option<(&'static str, RefKind)>>,
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
+  base_model: RefCell<Option<Arc<Model>>>,
+  bounds_cache: super::handle_geometry::BoundsCache,
 }
 
 fn note_of(notes: &[(Option<&'static str>, String)], field: Option<&'static str>) -> Option<String> {
@@ -215,6 +221,8 @@ impl FormSession {
       observers: RefCell::default(),
       picking: Cell::new(false),
       selecting: Cell::new(None),
+      base_model: RefCell::default(),
+      bounds_cache: RefCell::default(),
     }))
   }
 
@@ -659,9 +667,8 @@ impl FormSession {
     self.state.borrow().preview.counts()
   }
 
-  /// What the editor draws over the viewport.
-  pub fn overlay(&self) -> Vec<OverlayItem> {
-    let values = self.values();
+  /// Calls `read` with the model of the last good preview and the id of the step the form makes or edits.
+  fn with_preview<R>(&self, read: impl FnOnce(Option<(&Model, StepId)>) -> R) -> R {
     let model = self.preview_model();
     let step = match self.mode {
       FormMode::Edit(id) => Some(id),
@@ -669,8 +676,78 @@ impl FormSession {
         .as_ref()
         .and_then(|model| model.document().timeline().last().map(|step| step.id)),
     };
-    let preview = model.as_deref().zip(step);
-    self.editor.overlay_with(&values, &self.base, preview)
+    read(model.as_deref().zip(step))
+  }
+
+  /// What the editor draws over the viewport.
+  pub fn overlay(&self) -> Vec<OverlayItem> {
+    let values = self.values();
+    self.with_preview(|preview| self.editor.overlay_with(&values, &self.base, preview))
+  }
+
+  // ----- handles (FR-26) -----
+
+  /// The model that is on screen when the dialog opens: handles of Move, Scale and the like sit on the bodies as they were.
+  pub fn set_base_model(&self, model: Option<Arc<Model>>) {
+    *self.base_model.borrow_mut() = model;
+    self.notify();
+  }
+
+  fn handle_specs(&self) -> Vec<HandleSpec> {
+    let values = self.values();
+    let base = self.base_model.borrow().clone();
+    self.with_preview(|preview| {
+      let context = HandleContext {
+        preview,
+        base: base.as_deref(),
+        cache: &self.bounds_cache,
+      };
+      self.editor.handles(&values, &self.base, &context)
+    })
+  }
+
+  /// The handles for the viewport, from the field texts now (a handle follows what is typed in the field).
+  pub fn handle_models(&self) -> Vec<HandleModel> {
+    let values = self.values();
+    self
+      .handle_specs()
+      .iter()
+      .filter_map(|spec| handles::model_of(spec, values.text(spec.field), &self.base))
+      .collect()
+  }
+
+  /// The text of the field handle `id` drives.
+  pub fn handle_field_text(&self, id: &str) -> Option<String> {
+    let field = self.handle_specs().into_iter().find(|spec| spec.id == id)?.field;
+    Some(self.values().text(field).to_string())
+  }
+
+  /// Puts back the text a cancelled drag started from.
+  pub fn restore_handle_text(&self, id: &str, text: &str) {
+    if let Some(spec) = self.handle_specs().into_iter().find(|spec| spec.id == id) {
+      self.set_text(spec.field, text);
+    }
+  }
+
+  /// A drag gives handle `id` the value `world`: the field gets the number as text. A field that holds anything but a plain
+  /// number is left alone (the handle is locked, but the text may have changed since it was asked for).
+  pub fn set_handle_value(&self, id: &str, world: f64) {
+    let values = self.values();
+    let written = self
+      .handle_specs()
+      .into_iter()
+      .find(|spec| spec.id == id && handles::is_plain_number(values.text(spec.field)))
+      .and_then(|spec| {
+        let range = self
+          .descs()
+          .iter()
+          .find(|desc| desc.id == spec.field)
+          .and_then(|desc| desc.range);
+        handles::text_for(&spec, world, range).map(|text| (spec.field, text))
+      });
+    if let Some((field, text)) = written {
+      self.set_text(field, &text);
+    }
   }
 
   // ----- buttons and closing -----
