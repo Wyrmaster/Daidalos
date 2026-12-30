@@ -248,16 +248,16 @@ The view in the work area (zoom, pan, orientation) must not change by itself. Th
 ### FR-20 Create/Edit bar
 Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit, and a bar like the sketch palette gives the same tools at one click.
 
-- [ ] <a id="ac-20-1"></a>**AC-20.1** The menu "Create" is renamed "Create/Edit" (menu button, tooltip, accessible label, manual); it keeps all its entries
-- [ ] <a id="ac-20-2"></a>**AC-20.2** A bar in the work area, built like the sketch palette, offers every tool of the Create/Edit menu, one button each with icon, tooltip and shortcut; Combine appears as Join, Cut and Intersect
-- [ ] <a id="ac-20-3"></a>**AC-20.3** A click on a button opens that tool's usual dialog on the right side with the selection taken over (FR-17); with Join, Cut or Intersect the Combine dialog opens with that operation set
-- [ ] <a id="ac-20-4"></a>**AC-20.4** Buttons whose tool cannot run (nothing to work on) are disabled with the reason in the tooltip; the bar is hidden while a sketch is open (the sketch palette takes its place)
-- [ ] <a id="ac-20-5"></a>**AC-20.5** The menu and all dialogs are unchanged otherwise
+- [x] <a id="ac-20-1"></a>**AC-20.1** The menu "Create" is renamed "Create/Edit" (menu button, tooltip, accessible label, manual); it keeps all its entries
+- [x] <a id="ac-20-2"></a>**AC-20.2** A bar in the work area, built like the sketch palette, offers every tool of the Create/Edit menu, one button each with icon, tooltip and shortcut; Combine appears as Join, Cut and Intersect
+- [x] <a id="ac-20-3"></a>**AC-20.3** A click on a button opens that tool's usual dialog on the right side with the selection taken over (FR-17); with Join, Cut or Intersect the Combine dialog opens with that operation set
+- [x] <a id="ac-20-4"></a>**AC-20.4** Buttons whose tool cannot run (nothing to work on, or no built solid body for tools that need one) are disabled with the reason in the tooltip; the bar is hidden while a sketch is open (the sketch palette takes its place)
+- [x] <a id="ac-20-5"></a>**AC-20.5** The menu and all dialogs are unchanged otherwise
 
 ### FR-21 Combine in the context menu
-- [ ] <a id="ac-21-1"></a>**AC-21.1** A right click on one of the selected bodies, with two or more bodies selected, shows Join, Cut and Intersect in the context menu (a right click elsewhere shows nothing; the browser menu shows them for two or more selected body rows)
-- [ ] <a id="ac-21-2"></a>**AC-21.2** Each entry opens the Combine dialog on the right with the selected bodies taken over and the operation set; nothing runs before the owner confirms
-- [ ] <a id="ac-21-3"></a>**AC-21.3** With fewer than two bodies selected the entries are not shown
+- [x] <a id="ac-21-1"></a>**AC-21.1** A right click on one of the selected bodies, with two or more bodies selected, shows Join, Cut and Intersect in the context menu (a right click elsewhere shows nothing; the browser menu shows them for two or more selected body rows)
+- [x] <a id="ac-21-2"></a>**AC-21.2** Each entry opens the Combine dialog on the right with the selected bodies taken over and the operation set; nothing runs before the owner confirms
+- [x] <a id="ac-21-3"></a>**AC-21.3** With fewer than two built solid bodies selected the entries are not shown
 
 ### FR-22 Colour scheme of the work area
 - [x] <a id="ac-22-1"></a>**AC-22.1** The settings window has "Work area": Follow the app (default), Light, Dark
@@ -276,15 +276,15 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 The browser lists sketches and bodies in its fixed sections. The owner can collect them in groups with free names, nested to any depth, to keep a bigger model tidy. Groups are a way to organise and to act on several bodies at once; the timeline (the build order) stays flat and is not changed by groups.
 
 - [x] <a id="ac-24-1"></a>**AC-24.1** A group holds either sketches or bodies, never both; groups of the same kind nest to any depth, and the browser shows them as a tree inside the Sketches and Bodies sections
-- [ ] <a id="ac-24-2"></a>**AC-24.2** The owner makes a group in three ways: a "New group" button in the browser, "Group" in the context menu with the current selection, and by drag and drop of items and groups into and out of a group. Dropping an item of the wrong kind into a group is refused with a note
+- [x] <a id="ac-24-2"></a>**AC-24.2** The owner makes a group in three ways: a "New group" button in the browser, "Group" in the context menu with the current selection, and by drag and drop of items and groups into and out of a group. Dropping an item of the wrong kind into a group is refused with a note
 - [x] <a id="ac-24-3"></a>**AC-24.3** Every group has a free name (any text, duplicates allowed), renamed in the browser like other items
-- [ ] <a id="ac-24-4"></a>**AC-24.4** Show/hide, select all and collapse/expand on a group apply to everything inside it, including nested groups
-- [ ] <a id="ac-24-5"></a>**AC-24.5** When a group of bodies is selected, every operation with a body field (Transform with move, rotate and scale, Mirror, Pattern, Combine, Fillet, Shell and so on) takes all bodies in the group, nested ones included, as if they were selected one by one. Sketches in a group are not affected by this
+- [x] <a id="ac-24-4"></a>**AC-24.4** Show/hide, select all and collapse/expand on a group apply to everything inside it, including nested groups
+- [x] <a id="ac-24-5"></a>**AC-24.5** When a group of bodies is selected, every operation with a body field (Transform with move, rotate and scale, Mirror, Pattern, Combine, Fillet, Shell and so on) takes all bodies in the group, nested ones included, as if they were selected one by one. Sketches in a group are not affected by this
 - [x] <a id="ac-24-6"></a>**AC-24.6** Dissolving a group, or deleting it, moves its contents to the group above (or to the section); the contents are never deleted with it. Deleting an item deletes only that item
 - [x] <a id="ac-24-7"></a>**AC-24.7** Groups are saved in the project file and load back as saved; a file written by an older version loads without groups, and the timeline and the geometry are the same with and without groups
-- [ ] <a id="ac-24-8"></a>**AC-24.8** A body made from bodies of different groups (Combine) lands in the group of the first (target) body; a body made by a feature lands in the group of the body it came from, or in the section when it has none
+- [x] <a id="ac-24-8"></a>**AC-24.8** A body made from bodies of different groups (Combine) lands in the group of the first (target) body; a body made by a feature lands in the group of the body it came from, or in the section when it has none
 - [x] <a id="ac-24-9"></a>**AC-24.9** Export, measuring and the viewport treat groups as they treat their contents; groups are not exported
-- [ ] <a id="ac-24-10"></a>**AC-24.10** The smoke run makes a group, nests another, scales the outer group and checks every body, then saves, reloads and checks the tree
+- [x] <a id="ac-24-10"></a>**AC-24.10** The smoke run makes a group, nests another, scales the outer group and checks every body, then saves, reloads and checks the tree
 
 ### FR-25 Scale keeps the position
 Scaling a body today also moves it: the step always scales about the coordinate origin (`ScaleStep` has only the bodies and the factor, the Scale dialog has no way to choose another point), so the result depends on where the body is. Moving is the job of Move; Scale only changes the size.
@@ -316,12 +316,12 @@ While a dialog is open, the owner can drag a handle in the viewport instead of t
 ### FR-27 Pick origin axes and planes in the viewport
 Axes and planes of the origin can only be chosen in the dialog's list today (a decision of FR-17). The owner wants to click them in the viewport too, for every field that asks for an axis or a plane. The list stays.
 
-- [ ] <a id="ac-27-1"></a>**AC-27.1** While a dialog field asks for an axis, the X, Y and Z lines of the origin are pickable: they highlight on hover and a click fills the field; straight edges and construction axes pick as before
-- [ ] <a id="ac-27-2"></a>**AC-27.2** While a dialog field asks for a plane, the three origin plane quads are drawn and pickable: they highlight on hover and a click fills the field; planar faces and construction planes pick as before
-- [ ] <a id="ac-27-3"></a>**AC-27.3** The quads are drawn only while a field (or a new sketch, FR-18) asks for a plane; otherwise they stay hidden, and the axis lines stay always visible without reacting to the pointer
+- [x] <a id="ac-27-1"></a>**AC-27.1** While a dialog field asks for an axis, the X, Y and Z lines of the origin are pickable: they highlight on hover and a click fills the field; straight edges and construction axes pick as before
+- [x] <a id="ac-27-2"></a>**AC-27.2** While a dialog field asks for a plane, the three origin plane quads are drawn and pickable: they highlight on hover and a click fills the field; planar faces and construction planes pick as before
+- [x] <a id="ac-27-3"></a>**AC-27.3** The quads are drawn only while a field (or a new sketch, FR-18) asks for a plane; otherwise they stay hidden, and the axis lines stay always visible without reacting to the pointer
 - [ ] <a id="ac-27-4"></a>**AC-27.4** It works for every axis and plane field of every dialog (Move and Rotate, Pattern, Revolve, Mirror, Draft, construction planes, Extrude and other extents to a plane, Sketch plane); the list of fields is found in the code and named in the plan
-- [ ] <a id="ac-27-5"></a>**AC-27.5** The viewport says what is wanted ("Pick an axis", "Pick a plane") and only matching items highlight (AC-17.4); a click on a body picks nothing for these fields unless the body offers a matching edge or face
-- [ ] <a id="ac-27-6"></a>**AC-27.6** The smoke run clicks an origin axis and an origin plane with real pointer events for at least Rotate, Mirror and a construction plane and checks the field and the result
+- [x] <a id="ac-27-5"></a>**AC-27.5** The viewport says what is wanted ("Pick an axis", "Pick a plane") and only matching items highlight (AC-17.4); a click on a body picks nothing for these fields unless the body offers a matching edge or face
+- [x] <a id="ac-27-6"></a>**AC-27.6** The smoke run clicks an origin axis and an origin plane with real pointer events for at least Rotate, Mirror and a construction plane and checks the field and the result
 
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials
