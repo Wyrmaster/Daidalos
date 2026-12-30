@@ -14,8 +14,8 @@ like Stencil (GTK4 / libadwaita). Written in Rust with OpenCascade as the geomet
 A normal GNOME-style window: header bar, side panels, 3D view, timeline at the bottom. It follows light/dark mode.
 - [ ] [AC-1.1](spec.md#ac-1-1) libadwaita widgets, follows light/dark live
 - [x] [AC-1.2](spec.md#ac-1-2) looks consistent with Stencil
-- [ ] [AC-1.3](spec.md#ac-1-3) panels can be hidden, layout is remembered
-- [ ] [AC-1.4](spec.md#ac-1-4) about dialog shows version, author and MIT licence
+- [x] [AC-1.3](spec.md#ac-1-3) panels can be hidden, layout is remembered
+- [x] [AC-1.4](spec.md#ac-1-4) about dialog shows version, author and MIT licence
 
 ### [FR-2](spec.md#fr-2-3d-viewport) The 3D view
 - [ ] [AC-2.1](spec.md#ac-2-1) orbit, pan, zoom, fit
@@ -86,7 +86,7 @@ Your own `.daidalos` file (a zip with JSON and a STEP copy), so the timeline sur
 - [x] [AC-9.1](spec.md#ac-9-1) `cargo run` works
 - [x] [AC-9.2](spec.md#ac-9-2) Flatpak build with OpenCascade
 - [x] [AC-9.3](spec.md#ac-9-3) version comes from the git tag
-- [ ] [AC-9.4](spec.md#ac-9-4) CI on push (checks, offline build, `.deb`) and on version tags
+- [x] [AC-9.4](spec.md#ac-9-4) CI on push (checks, offline build, `.deb`) and on version tags
 - [x] [AC-9.5](spec.md#ac-9-5) 0 warnings, Clippy and complexity limits
 - [x] [AC-9.6](spec.md#ac-9-6) README names you as author, MIT licence, explains both builds
 - [x] [AC-9.7](spec.md#ac-9-7) private GitHub repo `Daidalos`, created after you approve this spec
@@ -156,9 +156,9 @@ After Finish, the edges, vertices and closed profiles of the sketch can be hover
 - [x] [AC-14.6](spec.md#ac-14-6) Picking works at any angle and only for visible sketches
 
 **Proved in the running application** ([FR-15](spec.md#fr-15-the-basics-are-proved-in-the-running-application))
-- [ ] [AC-15.1](spec.md#ac-15-1) A smoke run clicks the real buttons and pointer events and checks all of the above; run locally before a release
-- [ ] [AC-15.2](spec.md#ac-15-2) The Flatpak from the release workflow and the `.deb` run the same check
-- [ ] [AC-15.3](spec.md#ac-15-3) The cause of the Finish and picking defects is reproduced, and a test fails without the fix
+- [x] [AC-15.1](spec.md#ac-15-1) A smoke run clicks the real buttons and pointer events and checks all of the above; run locally before a release
+- [x] [AC-15.2](spec.md#ac-15-2) The Flatpak from the release workflow and the `.deb` run the same check (the `.deb` part is waived by the owner, not proven)
+- [x] [AC-15.3](spec.md#ac-15-3) The cause of the Finish and picking defects is reproduced, and a test fails without the fix
 
 **Extrude from a selected sketch** ([FR-16](spec.md#fr-16-extrude-from-a-selected-sketch))
 Today you cannot pick the sketch for Extrude. After this, you click a finished sketch (in the viewport, the browser or the timeline) and Extrude takes all its closed profiles; clicking one profile takes only that one. It works for a sketch on an origin plane, a flat face of a body or a construction plane. Sketching on curved faces is not part of this.

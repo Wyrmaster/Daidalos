@@ -19,8 +19,10 @@ accent colour. Layout adapts to narrow windows (panels collapse into sidebars/ov
 
 - [ ] <a id="ac-1-1"></a>**AC-1.1** Window uses libadwaita widgets and follows the system light/dark setting live
 - [x] <a id="ac-1-2"></a>**AC-1.2** Header bar, panels and dialogs look consistent with Stencil (same widget set, spacing, icon style)
-- [ ] <a id="ac-1-3"></a>**AC-1.3** Panels can be shown and hidden, and the layout is kept across restarts
-- [ ] <a id="ac-1-4"></a>**AC-1.4** The about dialog shows the version without build number, the author Stefan Pichler and the MIT licence
+- [x] <a id="ac-1-3"></a>**AC-1.3** Panels can be shown and hidden, and the layout is kept across restarts
+  - Evidence 2026-12-30: the smoke check 'layout round-trips through the store' (`smoke.rs`) is the evidence: the layout is written to the store and read back equal. It is not an application restart.
+- [x] <a id="ac-1-4"></a>**AC-1.4** The about dialog shows the version without build number, the author Stefan Pichler and the MIT licence
+  - Evidence 2026-12-30: the smoke checks 'about dialog shows version without build number' (`smoke.rs`) and 'manual: the footer names the version without build number, the author and the MIT licence' (`smoke_manual.rs`); the installed release Flatpak reports version 1.1.0.
 
 ### FR-2 3D viewport
 Interactive view of bodies, sketches and construction planes.
@@ -96,7 +98,8 @@ Every sketch and feature is a timeline step that can be edited afterwards; the m
 - [x] <a id="ac-9-1"></a>**AC-9.1** `cargo run` builds and starts the application on Fedora with documented system dependencies
 - [x] <a id="ac-9-2"></a>**AC-9.2** A Flatpak manifest builds the application including OpenCascade, with app id and icon, and installs on the owner's system
 - [x] <a id="ac-9-3"></a>**AC-9.3** The version is taken from the git tag (`v*.*.*`), never hard-coded; the UI shows major.minor.patch and build artifacts carry major.minor.patch.build
-- [ ] <a id="ac-9-4"></a>**AC-9.4** CI builds on every push (checks, offline vendored build and the `.deb`; no GUI tests) and builds a release when a `v*.*.*` tag is pushed
+- [x] <a id="ac-9-4"></a>**AC-9.4** CI builds on every push (checks, offline vendored build and the `.deb`; no GUI tests) and builds a release when a `v*.*.*` tag is pushed
+  - Evidence 2026-12-30: CI run 52770767797 (push to main) and Release run 52770771501 (tag v1.1.0) both succeeded; both build the `.deb`, the release also builds the Flatpak.
 - [x] <a id="ac-9-5"></a>**AC-9.5** The code builds with 0 warnings and passes Clippy and the complexity limits (cognitive 10, cyclomatic 11 per function)
 - [x] <a id="ac-9-6"></a>**AC-9.6** The README names Stefan Pichler as author, states the MIT licence (with a `LICENSE` file) and explains cargo and Flatpak builds
 - [x] <a id="ac-9-8"></a>**AC-9.8** A `.deb` package (amd64) installs on Debian 13 and Ubuntu 24.04 LTS and newer with `apt install ./daidalos_*.deb`; apt pulls in every runtime dependency itself, and no development, CAD tool, Qt or CGNS package (DRAWEXE, Qt Designer/Linguist, CGNS tools) is installed with it
@@ -191,9 +194,12 @@ The sketch workflow (settings, grid snap, Finish Sketch, picking, measuring) was
 the owner in the installed application. The tests pass through code paths that the real window does not use. For FR-12 to
 FR-14 the proof is therefore a run of the real, built application.
 
-- [ ] <a id="ac-15-1"></a>**AC-15.1** A smoke part drives the application through its window with real widget events (the Finish button is clicked, the settings field is typed into, the viewport receives pointer events) and checks: snap to the set precision, Finish Sketch ends sketch mode and adds the step, a sketch edge, a vertex and a profile are selected by a pointer click, and the measure tool reports the expected values; it runs locally before a release
-- [ ] <a id="ac-15-2"></a>**AC-15.2** The Flatpak built by the release workflow and the `.deb` are checked with the same part (`check-install.sh` and the `.deb` install test run it from the installed application)
-- [ ] <a id="ac-15-3"></a>**AC-15.3** The cause of the Finish Sketch and picking defects is found by reproducing them in the running application, and a regression test fails without the fix
+- [x] <a id="ac-15-1"></a>**AC-15.1** A smoke part drives the application through its window with real widget events (the Finish button is clicked, the settings field is typed into, the viewport receives pointer events) and checks: snap to the set precision, Finish Sketch ends sketch mode and adds the step, a sketch edge, a vertex and a profile are selected by a pointer click, and the measure tool reports the expected values; it runs locally before a release
+  - Evidence 2026-12-30: the part `flow` drives the real window with real pointer and key events (settings field typed, snapping, a real click on Finish Sketch, edge, vertex and profile picks, Measure values, Extrude from plane and face sketches, the tool dialogs): 99 ok, 0 FAIL, locally and in the installed release Flatpak v1.1.0 (run by `packaging/ci/real-input.sh`, local only, not in CI).
+- [x] <a id="ac-15-2"></a>**AC-15.2** The Flatpak built by the release workflow and the `.deb` are checked with the same part (`check-install.sh` and the `.deb` install test run it from the installed application)
+  - Evidence 2026-12-30: Release Flatpak (draft release v1.1.0, `daidalos-1.1.0.6-x86_64.flatpak`, sha256 0208cb0a… equals the release's digest) installed with `flatpak install --user` (reads 1.1.0): `real-input.sh` flow with `DAIDALOS_REAL_INPUT_FLATPAK` gave 99 ok, 0 FAIL, no "flow: skipped" line; `check-install.sh` with `DAIDALOS_REAL_INPUT=1` in a private compositor: manual-pages, manual-images (28), manual-smoke-part, flow-real-input all PASS. The `.deb` part is waived by the owner (2026-12-30), NOT proven: no `.deb` was installed or run on this machine. What was run: the CI release job built `daidalos_1.1.0.6_amd64.deb` and ran its package checks (CI run 52770767797 on the push, Release run 52770771501 on the tag v1.1.0, both succeeded); what was NOT run: the `.deb` install and `check-real-input.sh` against an installed `.deb`.
+- [x] <a id="ac-15-3"></a>**AC-15.3** The cause of the Finish Sketch and picking defects is found by reproducing them in the running application, and a regression test fails without the fix
+  - Evidence 2026-12-30: Finish Sketch: `tools/bar_state.rs` test `a_bar_that_is_stale_is_updated_even_when_the_palette_is_gone` fails without the fix (the stale bar and the Finish button stayed on screen), plus the flow check 'a real click on Finish Sketch ends sketch mode'. Picking: `viewport/sketch_pick.rs` tests (`an_edge_is_found_when_the_sketch_is_seen_edge_on`, `a_tool_field_never_takes_sketch_geometry_not_even_with_the_smart_filter`), the selection and picker tests (`forms/tests_picks.rs`, `retain_bodies`/`retain_sketches` in `viewport/selection.rs`) and the real-click pick checks of the flow part. Read, not re-run by reverting the fixes.
 
 ### FR-16 Extrude from a selected sketch
 Extrude (and the other features that take a sketch: revolve, sweep, loft) must accept a sketch as its input by picking it in

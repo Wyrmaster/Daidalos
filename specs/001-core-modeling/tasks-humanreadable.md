@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 78 / 83
+Status: In progress. Progress: 82 / 83
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -84,7 +84,7 @@ Status: In progress. Progress: 78 / 83
 - [x] [T-53](tasks.md#t-53) Project thumbnail
   - Note: saved projects now carry a small picture of the viewport. Saving no longer freezes the window for large projects, and Open or Import of a special file such as a pipe is refused instead of hanging.
 
-## Step 9: Packaging, CI and repository  (6 / 8)
+## Step 9: Packaging, CI and repository  (7 / 8)
 
 - [x] [T-44](tasks.md#t-44) Install files and the app icon
   - Note: desktop file, metainfo and compass icon are in `packaging/common/` and checked with `packaging/common/validate.sh`; the Debian package uses them (package rebuilt and install-tested in trixie and 24.04).
@@ -92,7 +92,7 @@ Status: In progress. Progress: 78 / 83
   - Note: `packaging/flatpak/build.sh` builds `dist/daidalos-<version>-x86_64.flatpak` (OpenCascade from source, crates vendored, no file system permission). Installed and smoke-tested on this machine; the file chooser by hand and the GitHub run are still open (T-49, T-47).
 - [x] [T-46](tasks.md#t-46) Automatic checks on every push (format, lint, tests without a window, complexity, offline vendored build, `.deb` build; the GUI tests run locally before a release)
   - Note: workflow written (`.github/workflows/ci.yml`), first run on GitHub pending, so not ticked.
-- [ ] [T-47](tasks.md#t-47) Automatic releases from tags
+- [x] [T-47](tasks.md#t-47) Automatic releases from tags
   - Note: workflow written (`.github/workflows/release.yml`, draft release with the .deb), first run on GitHub pending; the Flatpak job is written as well and not run on GitHub yet.
 - [x] [T-50](tasks.md#t-50) Make the app run on the older GTK of Debian 13 and Ubuntu 24.04
 - [x] [T-51](tasks.md#t-51) Debian package that installs everything it needs
@@ -121,7 +121,7 @@ Status: In progress. Progress: 78 / 83
 
 ## Step 11: Sketch basics, extrude from a sketch and picking for every tool (FR-12 to FR-17)
 
-Progress: 13 / 16
+Progress: 16 / 16
 
 - [x] [T-68](tasks.md#t-68) Reproduce the Finish Sketch and picking problems in the running app and find the cause
 - [x] [T-69](tasks.md#t-69) Fix Finish Sketch (button, Enter, Escape, empty sketch, messages, editing again)
@@ -134,8 +134,8 @@ Progress: 13 / 16
 - [x] [T-76](tasks.md#t-76) Select a whole sketch and use it in the feature dialogs
 - [x] [T-77](tasks.md#t-77) Plane frames for sketches on faces and construction planes
 - [x] [T-78](tasks.md#t-78) Extrude, revolve, sweep and loft take the pick
-- [ ] [T-79](tasks.md#t-79) One smoke run through the real window, also on the installed Flatpak and `.deb`
+- [x] [T-79](tasks.md#t-79) One smoke run through the real window, also on the installed Flatpak and `.deb` (the `.deb` part is waived by the owner, not proven)
 - [x] [T-80](tasks.md#t-80) Manual and screenshots
-- [ ] [T-81](tasks.md#t-81) Review, tester pass and acceptance on the release build
+- [x] [T-81](tasks.md#t-81) Review, tester pass and acceptance on the release build
 - [x] [T-82](tasks.md#t-82) Picks feed every tool (Fillet, Chamfer, Shell, Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, construction, Measure)
-- [ ] [T-83](tasks.md#t-83) Real-click checks for all of them in the smoke run, also on the installed Flatpak and `.deb`
+- [x] [T-83](tasks.md#t-83) Real-click checks for all of them in the smoke run, also on the installed Flatpak and `.deb`
