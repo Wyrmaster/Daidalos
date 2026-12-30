@@ -255,7 +255,7 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 - [ ] <a id="ac-20-5"></a>**AC-20.5** The menu and all dialogs are unchanged otherwise
 
 ### FR-21 Combine in the context menu
-- [ ] <a id="ac-21-1"></a>**AC-21.1** A right click on a body, with two or more bodies selected, shows Join, Cut and Intersect in the context menu
+- [ ] <a id="ac-21-1"></a>**AC-21.1** A right click on one of the selected bodies, with two or more bodies selected, shows Join, Cut and Intersect in the context menu (a right click elsewhere shows nothing; the browser menu shows them for two or more selected body rows)
 - [ ] <a id="ac-21-2"></a>**AC-21.2** Each entry opens the Combine dialog on the right with the selected bodies taken over and the operation set; nothing runs before the owner confirms
 - [ ] <a id="ac-21-3"></a>**AC-21.3** With fewer than two bodies selected the entries are not shown
 

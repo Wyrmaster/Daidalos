@@ -323,7 +323,7 @@ Status: Draft, waits for the owner's approval. Facts below were read from the co
 
 **FR-20 and FR-21 (T-93 to T-98)**
 - The Create menu comes from `tools/ui.rs` `create_menu(registry)`; each `ToolDef` has `enabled(&Snapshot)` and action `win.tool-<id>`. The new bar is a second `GtkOverlay` child along the top, built from `registry.defs()` with the palette's button code (`fill_bar`, `bar_button`) and hidden while a sketch is open. It is refreshed with the same stale check as `BarState`.
-- Combine presets: `CombineEditor` becomes `CombineEditor { operation }` and three tool ids (`combine-join`, `-cut`, `-intersect`) are registered; the menu keeps one Combine. `FeatureTool::activate` only takes profiles from the selection today; a `take_bodies` fills target and tools from selected bodies by the router (`forms/route.rs`).
+- Combine presets: `CombineEditor` becomes `CombineEditor { operation }` and three tool ids (`combine-join`, `-cut`, `-intersect`) are registered; the menu keeps one Combine. `FeatureTool::activate` only takes profiles from the selection today; **no `take_bodies` is added (decision after review): the form picker (`forms/picker.rs`, `Router`) already routes the existing selection when the panel opens, so two or more selected bodies fill target and tools; a second take duplicated the target into the tools field.**
 - The viewport has no context menu: add a secondary-click gesture (ignored when the press moved, since right-drag may be pan) with a `PopoverMenu`. The browser already has `menu_for`; the same entries are added there for two or more selected bodies.
 
 **FR-22 (T-99 to T-102)**
