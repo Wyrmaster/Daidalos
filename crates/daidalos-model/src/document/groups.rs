@@ -238,13 +238,17 @@ impl Document {
     self.dissolve_group(id)
   }
 
-  /// After a rebuild: new bodies join the group of the body they were made from. A body counts as new when it is not
-  /// in `known` (the bodies the caller had before the edit), is in no group, and its step refers to a body that is in
-  /// a group; the first body the step refers to decides (the target of a Combine). Returns the bodies that joined.
+  /// After an edit that added steps or bodies and was rebuilt: new bodies join the group of the body they were made
+  /// from. A body counts as new when it is not in `known` (the body ids from before that edit), is in no group, and
+  /// its step refers to a body that is in a group; the first body the step refers to decides (the target of a
+  /// Combine). Returns the bodies that joined. Pass `known` only after such an edit, never on undo, redo, load or a
+  /// stale rebuild: there every body that came back would count as new and be pulled into a group.
   pub fn adopt_new_bodies(&mut self, known: &BTreeSet<BodyId>) -> Vec<BodyId> {
     let mut joined = Vec::new();
+    let mut membership = self.membership();
     for body in self.bodies.clone() {
-      if known.contains(&body.id) || self.group_of(GroupItem::Body(body.id)).is_some() {
+      let item = GroupItem::Body(body.id);
+      if known.contains(&body.id) || membership.contains_key(&item) {
         continue;
       }
       let super::body::BodyKind::Solid { created_by } = body.kind else {
@@ -253,9 +257,10 @@ impl Document {
       let source = self
         .step(created_by)
         .and_then(|step| step.kind.references().bodies.first().copied());
-      let target = source.and_then(|source| self.group_of(GroupItem::Body(source)));
+      let target = source.and_then(|source| membership.get(&GroupItem::Body(source)).copied());
       if let Some(group) = target.and_then(|id| self.group_mut(id).ok()) {
-        group.members.push(GroupItem::Body(body.id));
+        group.members.push(item);
+        membership.insert(item, group.id);
         joined.push(body.id);
       }
     }
@@ -269,10 +274,11 @@ impl Document {
     if model.is_cancelled() {
       return Vec::new();
     }
-    let gone: Vec<BodyId> = self
+    let membership = self.membership();
+    let gone: BTreeSet<BodyId> = self
       .bodies
       .iter()
-      .filter(|body| self.group_of(GroupItem::Body(body.id)).is_some())
+      .filter(|body| membership.contains_key(&GroupItem::Body(body.id)))
       .filter(|body| Self::vanished(body, model))
       .map(|body| body.id)
       .collect();
@@ -281,7 +287,7 @@ impl Document {
         .members
         .retain(|member| !matches!(member, GroupItem::Body(id) if gone.contains(id)));
     }
-    gone
+    gone.into_iter().collect()
   }
 
   fn vanished(body: &super::body::Body, model: &Model) -> bool {
@@ -297,7 +303,8 @@ impl Document {
   }
 
   /// Both rebuild upkeep steps in the right order (new bodies first, so one that came from a vanished body still
-  /// joins its group). Returns whether any membership changed.
+  /// joins its group). `known` follows the rule of [`Document::adopt_new_bodies`]: only after an edit that added
+  /// steps or bodies, never on undo, redo, load or a stale rebuild. Returns whether any membership changed.
   pub fn apply_model_groups(&mut self, known: &BTreeSet<BodyId>, model: &Model) -> bool {
     if model.is_cancelled() {
       return false;
@@ -309,22 +316,30 @@ impl Document {
 
   /// Takes out the members that do not exist any more; called where bodies and steps are removed.
   pub(super) fn prune_groups(&mut self) {
-    let existing: BTreeMap<GroupId, Vec<GroupItem>> = self
+    let existing = self.existing_items();
+    for group in &mut self.groups {
+      group.members.retain(|item| existing.contains(item));
+    }
+  }
+
+  /// Every sketch and body of the document, once.
+  fn existing_items(&self) -> BTreeSet<GroupItem> {
+    let bodies = self.bodies.iter().map(|body| GroupItem::Body(body.id));
+    let sketches = self
+      .timeline
+      .iter()
+      .filter(|step| matches!(step.kind, StepKind::Sketch(_)))
+      .map(|step| GroupItem::Sketch(step.id));
+    bodies.chain(sketches).collect()
+  }
+
+  /// The group of every grouped item, built once for loops.
+  fn membership(&self) -> BTreeMap<GroupItem, GroupId> {
+    self
       .groups
       .iter()
-      .map(|group| {
-        let kept = group
-          .members
-          .iter()
-          .copied()
-          .filter(|item| self.item_exists(*item))
-          .collect();
-        (group.id, kept)
-      })
-      .collect();
-    for group in &mut self.groups {
-      group.members = existing.get(&group.id).cloned().unwrap_or_default();
-    }
+      .flat_map(|group| group.members.iter().map(|item| (*item, group.id)))
+      .collect()
   }
 
   fn group_mut(&mut self, id: GroupId) -> DocumentResult<&mut Group> {
@@ -411,17 +426,22 @@ impl Document {
   }
 
   fn check_group_members(&self) -> DocumentResult<()> {
+    let total: usize = self.groups.iter().map(|group| group.members.len()).sum();
+    if total > self.bodies.len() + self.timeline.len() {
+      return Err(bad("the groups hold more items than the document has"));
+    }
+    let existing = self.existing_items();
     let mut seen = BTreeSet::new();
     for group in &self.groups {
       for item in &group.members {
         if item.kind() != group.kind {
           return Err(bad(format!("group {} holds an item of the other kind", group.id)));
         }
-        if !self.item_exists(*item) {
-          return Err(bad(format!("group {} holds {item:?}, which does not exist", group.id)));
-        }
         if !seen.insert(*item) {
           return Err(bad(format!("{item:?} is in more than one group")));
+        }
+        if !existing.contains(item) {
+          return Err(bad(format!("group {} holds {item:?}, which does not exist", group.id)));
         }
       }
     }

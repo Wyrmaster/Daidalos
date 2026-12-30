@@ -34,7 +34,8 @@ references (T-15) call the kernel. It depends on `daidalos-sketch` (the sketch i
 ## Groups (FR-24, T-108, T-109, T-113)
 
 Named groups tidy the browser. They live in the document (`groups`, `next_group_id`, both left out of the file while
-empty, so the format version stays 1: an old file loads without groups, an old program refuses a file that has them
+empty (`next_group_id` can stay above 1 after the last group was dissolved, so it is then still written), so the format
+version stays 1: an old file loads without groups, an old program refuses a file that has them
 because of `deny_unknown_fields`). Groups are not steps; the timeline, the rebuild, export and measuring never read
 them.
 
@@ -45,9 +46,9 @@ them.
   kind, no cycle (also in long chains), members exist, are of the group's kind and are in one group only, at most
   `MAX_GROUPS`. A broken file is refused with `DocumentError::BadGroup`.
 - Edits (atomic, nothing changes on an error): `create_group(name, kind, parent)`, `rename_group`,
-  `move_group(id, parent)` (becomes the last sibling), `move_item(item, to: Option<GroupId>, index)` (`None` takes the
+  `move_group(id, parent)` (always becomes the last sibling; there is no way to place a group elsewhere), `move_item(item, to: Option<GroupId>, index)` (`None` takes the
   item out of every group), `dissolve_group` and `delete_group` (the same: contents move to the group above, nothing
-  inside is deleted). Wrong kind: `BadGroup`; unknown ids: `UnknownGroup`, `UnknownBody`, `UnknownStep`.
+  inside is deleted; the sub-groups do not take the dissolved group's slot but end up last among the siblings above). Wrong kind: `BadGroup`; unknown ids: `UnknownGroup`, `UnknownBody`, `UnknownStep`.
 - For the browser: `groups()`, `group(id)`, `group_of(item)`, `parent_of_group(id)`, `item_exists(item)`,
   `group_children(parent, kind)` (the rows below a parent or at the top of a section: sub-groups first, then items;
   at the top the items in no group), `ungrouped(kind)`.
@@ -60,7 +61,9 @@ them.
   and whose step refers to a grouped body into the group of the first body the step refers to (the target of a
   Combine); `drop_vanished_bodies(model)` takes a body out of its group when its step was built but the body is not in
   the model any more (a Combine tool). Bodies of suppressed, failed or rolled back steps stay; a cancelled model changes
-  nothing. A body the owner took out of a group is not pulled back, because it is in `known`.
+  nothing. A body the owner took out of a group is not pulled back, because it is in `known`. Pass `known` only after an
+  edit that added steps or bodies, never on undo, redo, load or a stale rebuild (every body that came back would count
+  as new). A Combine tool that left its group does not return when the Combine is suppressed later.
 
 ## Expressions
 

@@ -434,6 +434,45 @@ fn a_group_cycle_is_found_in_a_long_chain_too() {
 }
 
 #[test]
+fn a_chain_of_ten_thousand_groups_is_checked_quickly_and_its_cycle_found() {
+  let chain = |closed: bool| {
+    let groups: Vec<_> = (1..=10_000u64)
+      .map(|id| {
+        let parent = if id > 1 { Some(id - 1) } else { closed.then_some(10_000) };
+        serde_json::json!({ "id": id, "name": "g", "kind": "bodies", "parent": parent })
+      })
+      .collect();
+    serde_json::json!({
+      "format_version": 1,
+      "document": {
+        "parameters": [], "timeline": [], "bodies": [], "next_step_id": 1, "next_body_id": 1,
+        "groups": groups, "next_group_id": 10_001
+      }
+    })
+    .to_string()
+  };
+  let started = std::time::Instant::now();
+  assert_eq!(from_json(&chain(false)).unwrap().groups().len(), 10_000);
+  assert!(from_json(&chain(true)).is_err());
+  assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_million_duplicate_members_are_refused_fast() {
+  let (document, _, _) = two_and_two();
+  let started = std::time::Instant::now();
+  let result = load_with(&document, |d| {
+    d["next_group_id"] = 2.into();
+    d["groups"] = serde_json::json!([{
+      "id": 1, "name": "g", "kind": "bodies",
+      "members": vec![serde_json::json!({ "body": 1 }); 1_000_000]
+    }]);
+  });
+  assert!(matches!(result, Err(DocumentError::BadGroup(_))), "{result:?}");
+  assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+}
+
+#[test]
 fn the_group_count_is_limited() {
   let document = Document::new();
   let groups: Vec<_> = (1..=crate::document::MAX_GROUPS as u64 + 1)

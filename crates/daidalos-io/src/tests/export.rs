@@ -711,13 +711,24 @@ fn groups_are_not_exported_and_change_no_byte_of_the_file() {
   ] {
     let (a, _) = export(&plain_model, &[body], &options(format));
     let (b, _) = export(&grouped_model, &[body], &options(format));
-    if format != ExportFormat::Step {
-      assert_eq!(a, b, "{format:?}");
-    }
-    assert!(a.len().abs_diff(b.len()) < 8, "{format:?}");
+    assert_eq!(without_step_header(&a), without_step_header(&b), "{format:?}");
     assert!(
       !String::from_utf8_lossy(&b).contains("Outer"),
       "the group name is not in the {format:?} file"
     );
+  }
+}
+
+/// A STEP file without what differs per run: the FILE_NAME entry (name, time stamp) and the lines that carry the
+/// translator's running product number. Other formats are returned unchanged.
+fn without_step_header(bytes: &[u8]) -> Vec<u8> {
+  let text = String::from_utf8_lossy(bytes);
+  match (text.find("FILE_NAME("), text.find("FILE_SCHEMA(")) {
+    (Some(from), Some(to)) if from < to && text.starts_with("ISO-10303") => {
+      let rest = &text[to..];
+      let kept: Vec<&str> = rest.lines().filter(|line| !line.contains("STEP translator")).collect();
+      kept.join("\n").into_bytes()
+    }
+    _ => bytes.to_vec(),
   }
 }
