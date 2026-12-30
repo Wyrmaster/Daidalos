@@ -14,11 +14,12 @@ mod steps;
 pub mod view;
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use daidalos_io::import::AssetStore;
-use daidalos_model::document::{Document, StepId, StepState};
+use daidalos_model::document::{BodyId, Document, StepId, StepState};
 use daidalos_model::history::History;
 use daidalos_model::rebuild::{Engine, Model, Progress, RebuildHandle};
 
@@ -77,7 +78,7 @@ struct Inner {
   just_loaded: bool,
   /// The body ids from before the edits that the next current model has not seen yet (T-109): new bodies join the group
   /// of the body they came from. Never set by undo, redo or load, so bodies that come back are not "new".
-  known_bodies: Option<std::collections::BTreeSet<daidalos_model::document::BodyId>>,
+  known_bodies: Option<BTreeSet<BodyId>>,
 }
 
 /// A copy of what the panels draw from.
@@ -509,8 +510,7 @@ impl Session {
   ) -> EditResult<R> {
     let result = {
       let mut inner = self.inner.borrow_mut();
-      let bodies: std::collections::BTreeSet<_> =
-        inner.history.document().bodies().iter().map(|body| body.id).collect();
+      let bodies: BTreeSet<_> = inner.history.document().bodies().iter().map(|body| body.id).collect();
       let result = inner.history.edit(label, change)?;
       inner.just_loaded = false;
       inner.known_bodies.get_or_insert(bodies);
@@ -558,6 +558,9 @@ impl Session {
       return Ok(());
     }
     let label = format!("Rename to '{name}'");
+    if matches!(key, RowKey::UserGroup(_)) {
+      return self.edit_no_rebuild(label, |document| edit::rename(document, key, name));
+    }
     self.edit(label, |document| edit::rename(document, key, name))
   }
 
@@ -607,7 +610,11 @@ impl Session {
   /// Deletes `key`; returns the names of the steps that were flagged because they depended on it.
   pub fn delete(&self, key: &RowKey) -> EditResult<Vec<String>> {
     let what = self.delete_plan(key).map_or_else(String::new, |plan| plan.what);
-    self.edit(format!("Delete {what}"), |document| edit::delete(document, key))
+    let label = format!("Delete {what}");
+    if matches!(key, RowKey::UserGroup(_)) {
+      return self.edit_no_rebuild(label, |document| edit::delete(document, key));
+    }
+    self.edit(label, |document| edit::delete(document, key))
   }
 
   pub fn undo(&self) -> Option<String> {
@@ -619,15 +626,25 @@ impl Session {
   }
 
   fn travel(&self, step: impl FnOnce(&mut History) -> Option<String>) -> Option<String> {
-    let label = {
+    let (label, quiet) = {
       let mut inner = self.inner.borrow_mut();
+      let before = Arc::clone(inner.history.document());
       let label = step(&mut inner.history)?;
-      inner.known_bodies = None;
-      Self::after_edit(&mut inner);
-      label
+      // An entry that only changed groups or what is shown needs no rebuild, and the bodies of an edit still waiting
+      // for its rebuild stay "known".
+      let quiet = edit::same_build_input(&before, inner.history.document());
+      if quiet {
+        inner.quiet_edits += 1;
+      } else {
+        inner.known_bodies = None;
+        Self::after_edit(&mut inner);
+      }
+      (label, quiet)
     };
     self.notify(Change::Document);
-    self.kick();
+    if !quiet {
+      self.kick();
+    }
     Some(label)
   }
 

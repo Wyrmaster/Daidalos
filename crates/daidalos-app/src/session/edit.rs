@@ -202,6 +202,18 @@ fn rename_parameter(document: &mut Document, old: &str, new: &str) -> EditResult
   Ok(document.rename_parameter(old, new)?)
 }
 
+/// Whether two documents give the same rebuild: the timeline, the parameters, the rollback marker and the bodies (but not
+/// whether a body is shown) are equal; groups never matter. An undo or redo between such documents needs no rebuild.
+pub fn same_build_input(a: &Document, b: &Document) -> bool {
+  let same_bodies = a.bodies().len() == b.bodies().len()
+    && a
+      .bodies()
+      .iter()
+      .zip(b.bodies())
+      .all(|(x, y)| x.id == y.id && x.name == y.name && x.kind == y.kind);
+  same_bodies && a.timeline() == b.timeline() && a.parameters() == b.parameters() && a.rollback() == b.rollback()
+}
+
 /// The kinds of step the browser lists besides bodies and parameters.
 pub fn is_sketch(kind: &StepKind) -> bool {
   matches!(kind, StepKind::Sketch(_))
@@ -236,5 +248,28 @@ mod tests {
     assert_eq!(names(&document), ["width", "d"], "the place in the list is kept");
     assert!(rename(&mut document, &RowKey::Parameter("d".into()), "1x").is_err());
     assert!(rename(&mut document, &RowKey::Parameter("d".into()), "width").is_err());
+  }
+
+  #[test]
+  fn groups_and_visibility_do_not_change_the_rebuild_but_names_and_steps_do() {
+    let model = crate::viewport::demo::build_demo("block").unwrap();
+    let base = Document::clone(model.document());
+    let body = base.bodies()[0].id;
+    let mut grouped = base.clone();
+    let group = grouped
+      .create_group("g".into(), daidalos_model::document::GroupKind::Bodies, None)
+      .unwrap();
+    grouped
+      .move_item(daidalos_model::document::GroupItem::Body(body), Some(group), None)
+      .unwrap();
+    grouped.set_body_visible(body, false).unwrap();
+    assert!(same_build_input(&base, &grouped));
+    let mut renamed = base.clone();
+    renamed.rename_body(body, "Other".into()).unwrap();
+    assert!(!same_build_input(&base, &renamed));
+    let mut suppressed = base.clone();
+    let step = suppressed.timeline()[1].id;
+    suppressed.set_suppressed(step, true).unwrap();
+    assert!(!same_build_input(&base, &suppressed));
   }
 }

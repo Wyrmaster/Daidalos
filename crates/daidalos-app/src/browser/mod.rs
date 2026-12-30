@@ -29,6 +29,11 @@ use crate::viewport::selection::{SelectionEvent, SelectionItem, SelectionStore};
 /// Says whether a step has an edit dialog.
 type Editable = Box<dyn Fn(StepId) -> bool>;
 
+/// What the text of a drag of rows names (for the smoke tests).
+pub fn drag_carries(text: &str) -> Vec<String> {
+  drops::carried(text)
+}
+
 /// A row as the list holds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -45,6 +50,8 @@ pub struct Browser {
   viewport: Rc<SelectionStore>,
   entries: RefCell<Vec<Entry>>,
   collapsed: RefCell<Collapsed>,
+  /// The rows the list had selected after the last sync (what a new selection is compared with, see `picks`).
+  last_keys: RefCell<Vec<RowKey>>,
   editing: RefCell<Option<Editing>>,
   /// Greater than zero while one side of the selection sync writes to the other.
   syncing: Cell<u32>,
@@ -98,6 +105,7 @@ impl Browser {
       viewport: Rc::clone(viewport),
       entries: RefCell::default(),
       collapsed: RefCell::default(),
+      last_keys: RefCell::default(),
       editing: RefCell::default(),
       syncing: Cell::new(0),
       widgets: RefCell::default(),
@@ -418,6 +426,7 @@ impl Browser {
     self.writing(|| {
       self.selection.set_selection(&wanted, &all);
     });
+    *self.last_keys.borrow_mut() = self.selected_keys();
   }
 
   fn writing<R>(&self, write: impl FnOnce() -> R) -> R {
@@ -434,7 +443,9 @@ impl Browser {
       return;
     }
     let keys = self.selected_keys();
-    let picked = picks::picked(&self.session.document(), &keys);
+    let before = self.last_keys.borrow().clone();
+    let exists = |key: &RowKey| self.index_of(key).is_some();
+    let picked = picks::picked_with_history(&self.session.document(), (&before, &keys), &exists);
     // Rows that are not bodies stay selected next to bodies (Ctrl+click): the first is the focus of the properties.
     self.writing(|| {
       if picked.items.is_empty() {

@@ -106,13 +106,13 @@ for the selected row. The empty state is the `AdwStatusPage` "No Bodies Yet".
 
 **Groups** (FR-24, T-110 to T-112, T-114). The Bodies and Sketches sections list the groups of the document
 (`Document::groups`, model README "Groups") as a tree to any depth: `RowKey::UserGroup(GroupId)`, `build_rows(snapshot,
-&Collapsed)` with `tree::list` (linear: a chain of 10 000 groups is no problem; the depth of a row stops at 255), sub-groups
+&Collapsed)` with `tree::list` (linear, with id maps made once: a test lists 2000 nested groups and 1000 bodies in under 100 ms in a debug build; the depth of a row stops at 255 and the indentation at 12 levels), sub-groups
 before items, a folder row with the number of items inside (nested ones included), an eye that shows when anything inside
 shows (a click hides or shows everything inside, bodies as one undo entry "Hide 'Name'", sketches in the view state) and an
 arrow (click on it, or Enter) that collapses it (not saved). Rename like other rows (`Session::rename`, undoable). Picking
 a group row picks what is inside: `picks::picked` expands a group of bodies with `Document::expand_bodies` (nested ones
 included) into the viewport selection, so every tool takes them like bodies picked one by one; a group of sketches picks its
-sketches; a group whose whole content is picked shows as picked (`picks::fully_selected`). Making groups: the "New group"
+sketches; a group whose whole content is picked shows as picked (`picks::fully_selected`). The list selects the rows inside a selected group too, so `picks::picked_with_history` compares the new list selection with the previous one (`Browser::last_keys`): a group that stays picked brings only the rows still picked (Ctrl+click on one body deselects it, on the group row deselects all it brought; a collapsed group has no rows and brings all); moving or grouping prunes what already travels with a picked group (`drops::prune_descendants`). Making groups: the "New group"
 button above the list (a group of the kind of the picked rows, holding them, in their common parent; the rename field opens),
 "Group" and "Move to Group" (a submenu of the groups of that kind, at most 40, and "Top level") in the context menu, "Ungroup"
 on a group (Delete asks first, the same edit: the contents move up, nothing inside is deleted), "New Group" on the section
@@ -123,7 +123,7 @@ below itself and nothing to move are refused with a note (a dialog). All edits g
 move_things}` (one undo entry each, no rebuild, `session/groups.rs`). After a rebuild that became the newest model
 `Session::store_groups` calls `apply_model_groups` (new bodies join the group of the body they came from, a body a Combine
 tool used up leaves its group); the body ids from before the edit (`known_bodies`) are kept by `Session::edit` and dropped
-by undo, redo and load. Undo and redo keep the membership because the redo entry is the amended document.
+by undo, redo and load. Undo and redo keep the membership because the redo entry is the amended document. Group edits, renaming and ungrouping start no rebuild, and neither do their undo and redo: `Session::travel` compares the documents with `edit::same_build_input` (timeline, parameters, rollback, bodies without their visibility) and then only counts a change; a move that changes nothing makes no undo entry. Keys: Ctrl+G groups, Menu and Shift+F10 open the menu of the selected row.
 
 **Properties panel** (`properties/`). Describes the viewport selection, else the focused browser row, else shows
 "Nothing Selected". Body: kind (solid B-rep or imported mesh), volume, surface area, size and minimum/maximum corner in mm,

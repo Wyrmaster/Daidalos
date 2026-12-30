@@ -14,6 +14,9 @@ use crate::session::RowKey;
 /// Indentation of an item below its group header, in pixels.
 const INDENT: i32 = 18;
 
+/// Deeper levels are listed at the indentation of this one, so a deep tree does not run out of the panel.
+const MAX_INDENT_LEVELS: u8 = 12;
+
 pub struct RowWidget {
   pub root: gtk::Box,
   arrow: gtk::Image,
@@ -262,7 +265,10 @@ impl RowWidget {
   pub fn bind(&self, entry: &Entry) {
     *self.current.borrow_mut() = Some(entry.clone());
     let row = &entry.row;
-    self.top.set_margin_start(6 + i32::from(row.depth) * INDENT);
+    self
+      .top
+      .set_margin_start(6 + i32::from(row.depth.min(MAX_INDENT_LEVELS)) * INDENT);
+    self.root.remove_css_class("daidalos-drop");
     self.show_head(row);
     self.show_state(row);
     self.show_edit(entry);
@@ -371,6 +377,7 @@ impl RowWidget {
 
   /// Forgets the row (the list item is recycled or gone).
   pub fn unbind(&self) {
+    self.root.remove_css_class("daidalos-drop");
     *self.current.borrow_mut() = None;
   }
 }

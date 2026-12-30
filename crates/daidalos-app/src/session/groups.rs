@@ -68,8 +68,13 @@ impl Session {
     })
   }
 
-  /// Moves things into a group, to the top of their section or before an item (one undo entry).
+  /// Moves things into a group, to the top of their section or before an item (one undo entry). A move that changes nothing makes no undo entry.
   pub fn move_things(&self, moved: &[Moved], place: Place) -> EditResult<()> {
+    let mut copy = Document::clone(&self.document());
+    apply_move(&mut copy, moved, place)?;
+    if copy == *self.document() {
+      return Ok(());
+    }
     self.edit_no_rebuild("Move to group", |document| apply_move(document, moved, place))
   }
 

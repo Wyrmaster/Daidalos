@@ -23,7 +23,8 @@ impl Browser {
   /// What the rows stand for when moved, in list order.
   fn moved_of_keys(&self, keys: &[RowKey]) -> Vec<Moved> {
     let document = self.session.document();
-    keys.iter().filter_map(|key| drops::moved_of(&document, key)).collect()
+    let moved: Vec<Moved> = keys.iter().filter_map(|key| drops::moved_of(&document, key)).collect();
+    drops::prune_descendants(&document, &moved)
   }
 
   /// A refused edit is told to the owner.
@@ -147,12 +148,8 @@ impl Browser {
     let document = self.session.document();
     let menu = gio::Menu::new();
     menu.append_item(&move_item("Top level", -1));
-    for group in document
-      .groups()
-      .iter()
-      .filter(|group| group.kind == kind)
-      .take(MENU_GROUPS)
-    {
+    let of_kind = || document.groups().iter().filter(|group| group.kind == kind);
+    for group in of_kind().take(MENU_GROUPS) {
       let mut path = vec![group.name.clone()];
       let mut up = group.parent;
       while let Some(parent) = up.and_then(|id| document.group(id)).filter(|_| path.len() < 8) {
@@ -160,6 +157,9 @@ impl Browser {
         up = parent.parent;
       }
       menu.append_item(&move_item(&path.join(" / "), group.id.0 as i64));
+    }
+    if of_kind().count() > MENU_GROUPS {
+      menu.append(Some("More groups: drag the rows onto them"), None);
     }
     menu
   }
@@ -197,7 +197,7 @@ fn move_item(label: &str, group: i64) -> gio::MenuItem {
   item
 }
 
-/// What a click on a row's drop does to the colour hint: nothing to do without a display.
+/// The text a drop carries, when it is text.
 pub fn drop_value(value: &glib::Value) -> Option<String> {
   value.get::<String>().ok()
 }

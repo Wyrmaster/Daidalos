@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use daidalos_model::document::{
-  Body, BodyKind, Document, GroupEntry, GroupId, GroupItem, GroupKind, Step, StepId, StepState,
+  Body, BodyId, BodyKind, Document, GroupEntry, GroupId, GroupItem, GroupKind, Step, StepId, StepState,
 };
 use daidalos_model::rebuild::{Model, StepReport, StepStatus};
 
@@ -86,6 +86,8 @@ fn badge_of_state(state: &StepState) -> Option<Badge> {
 /// row.
 struct Lookup<'a> {
   steps: HashMap<StepId, &'a Step>,
+  bodies: HashMap<BodyId, &'a Body>,
+  groups: HashMap<GroupId, &'a daidalos_model::document::Group>,
   reports: HashMap<StepId, &'a StepReport>,
   model: Option<&'a Model>,
 }
@@ -94,6 +96,8 @@ impl<'a> Lookup<'a> {
   fn new(document: &'a Document, model: Option<&'a Model>) -> Self {
     Self {
       steps: document.timeline().iter().map(|step| (step.id, &**step)).collect(),
+      bodies: document.bodies().iter().map(|body| (body.id, body)).collect(),
+      groups: document.groups().iter().map(|group| (group.id, group)).collect(),
       reports: model
         .map(|model| model.reports().iter().map(|report| (report.id, report)).collect())
         .unwrap_or_default(),
@@ -157,10 +161,10 @@ pub struct Collapsed {
   pub groups: BTreeSet<GroupId>,
 }
 
-fn body_row(snapshot: &Snapshot, lookup: &Lookup, body: &Body, depth: u8) -> Row {
+fn body_row(lookup: &Lookup, body: &Body, depth: u8) -> Row {
   let key = RowKey::Body(body.id);
   Row {
-    eye: Some(snapshot.is_visible(&key)),
+    eye: Some(body.visible),
     key,
     title: body.name.clone(),
     detail: None,
@@ -185,8 +189,8 @@ fn step_row(snapshot: &Snapshot, lookup: &Lookup, step: &Step, group: Group, dep
   }
 }
 
-fn group_row(snapshot: &Snapshot, listed: &Listed, id: GroupId, collapsed: &Collapsed) -> Option<Row> {
-  let group = snapshot.document.group(id)?;
+fn group_row(lookup: &Lookup, listed: &Listed, id: GroupId, collapsed: &Collapsed) -> Option<Row> {
+  let group = lookup.groups.get(&id)?;
   let totals = listed.totals.unwrap_or_default();
   Some(Row {
     key: RowKey::UserGroup(id),
@@ -200,16 +204,16 @@ fn group_row(snapshot: &Snapshot, listed: &Listed, id: GroupId, collapsed: &Coll
   })
 }
 
-fn item_visible(snapshot: &Snapshot, item: GroupItem) -> bool {
+fn item_visible(snapshot: &Snapshot, lookup: &Lookup, item: GroupItem) -> bool {
   match item {
-    GroupItem::Body(id) => snapshot.is_visible(&RowKey::Body(id)),
-    GroupItem::Sketch(id) => snapshot.is_visible(&RowKey::Step(id)),
+    GroupItem::Body(id) => lookup.bodies.get(&id).is_none_or(|body| body.visible),
+    GroupItem::Sketch(id) => snapshot.view.is_visible(&RowKey::Step(id)),
   }
 }
 
 /// The rows of the Bodies or Sketches section: the tree of groups and items (FR-24) with the number of items in it.
 fn tree_rows(snapshot: &Snapshot, lookup: &Lookup, kind: GroupKind, collapsed: &Collapsed) -> Vec<Row> {
-  let shown = |item| item_visible(snapshot, item);
+  let shown = |item| item_visible(snapshot, lookup, item);
   let listed = tree::list(&snapshot.document, kind, &collapsed.groups, &shown);
   let section = match kind {
     GroupKind::Bodies => Group::Bodies,
@@ -218,8 +222,8 @@ fn tree_rows(snapshot: &Snapshot, lookup: &Lookup, kind: GroupKind, collapsed: &
   listed
     .iter()
     .filter_map(|row| match row.entry {
-      GroupEntry::Group(id) => group_row(snapshot, row, id, collapsed),
-      GroupEntry::Item(GroupItem::Body(id)) => Some(body_row(snapshot, lookup, snapshot.document.body(id)?, row.depth)),
+      GroupEntry::Group(id) => group_row(lookup, row, id, collapsed),
+      GroupEntry::Item(GroupItem::Body(id)) => Some(body_row(lookup, lookup.bodies.get(&id)?, row.depth)),
       GroupEntry::Item(GroupItem::Sketch(id)) => {
         Some(step_row(snapshot, lookup, lookup.steps.get(&id)?, section, row.depth))
       }

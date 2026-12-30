@@ -2,6 +2,10 @@
 //! it, the outer one picked and scaled with the real Scale dialog, every body checked, then saved, loaded again and the
 //! tree checked. The rows are picked through the browser's own functions (the list is not clicked with the pointer);
 //! the dialog is opened and finished with real keys and clicks as in the other flow parts.
+//!
+//! Limits: real pointer drags of rows (the GTK drag and drop gesture) and Ctrl+clicks on the list are NOT driven by real
+//! pointer events here; the list selection is set the way those clicks would (`pick_rows`, which also selects the rows
+//! inside a selected group, as the list does), and a drop is made through `Browser::dropped`.
 
 use crate::browser::Browser;
 use crate::files::Files;
@@ -12,6 +16,7 @@ use crate::smoke_flow_picks::{Solid, conclude, has_volume, near, quiet, solids, 
 use crate::smoke_flow_tools::{click_toggle, field, open_with};
 use crate::smoke_input::RealInput;
 use crate::smoke_panels::wait_for;
+use crate::viewport::selection::SelectionItem;
 use crate::window::Shell;
 use daidalos_model::document::{BodyId, Document, GroupId, GroupItem};
 use std::path::Path;
@@ -55,7 +60,26 @@ fn make_groups(shell: &Shell, report: &Report) -> Option<(GroupId, GroupId)> {
   browser.new_group_in(Group::Bodies);
   let outer = shell.session.document().groups().get(1)?.id;
   name_group(browser, &RowKey::UserGroup(outer), "Outer");
+  // The list selects the rows inside a selected group too: [Inner, both bodies] must still drag as Inner alone.
+  let mut rows = vec![RowKey::UserGroup(inner)];
+  rows.extend(keys.iter().cloned());
+  browser.pick_rows(&rows);
   let text = browser.drag_payload(&RowKey::UserGroup(inner))?;
+  let carried = crate::browser::drag_carries(&text);
+  report.borrow_mut().check(
+    &format!("flow: groups, dragging the selected group row carries only the group ({carried:?})"),
+    carried == [format!("g{}", inner.0)],
+  );
+  // Ctrl+click on one body of the selected group (the list keeps the group row selected) deselects just that body.
+  if let Some(second) = keys.get(1) {
+    let both = [RowKey::UserGroup(inner), second.clone()];
+    browser.pick_rows(&both);
+    let items = shell.viewport.selection().items();
+    report.borrow_mut().check(
+      &format!("flow: groups, deselecting one body of the selected group leaves only the other picked ({items:?})"),
+      items.len() == 1 && matches!(second, RowKey::Body(id) if items == [SelectionItem::Body(*id)]),
+    );
+  }
   let dropped = browser.dropped(&RowKey::UserGroup(outer), &text);
   let document = shell.session.document();
   report.borrow_mut().check(

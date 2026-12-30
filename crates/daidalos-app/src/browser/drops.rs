@@ -1,6 +1,8 @@
 //! Moving things between groups (FR-24): what a drag carries, what a drop on a row means and why one is refused. Pure,
 //! so the rules are tested without a display; `groups.rs` connects them to the widgets and the session.
 
+use std::collections::BTreeSet;
+
 use daidalos_model::document::{Document, GroupId, GroupItem, GroupKind, StepKind};
 
 use crate::session::groups::{Moved, Place};
@@ -96,6 +98,46 @@ pub fn common_parent(document: &Document, moved: &[Moved]) -> Option<GroupId> {
     .flatten()
 }
 
+fn is_in_any(document: &Document, group: Option<GroupId>, set: &BTreeSet<GroupId>) -> bool {
+  let mut current = group;
+  for _ in 0..=document.groups().len() {
+    match current {
+      Some(id) if set.contains(&id) => return true,
+      Some(id) => current = document.parent_of_group(id),
+      None => return false,
+    }
+  }
+  false
+}
+
+/// Takes out what already travels with another picked thing: an item or a group inside a picked group (selecting a group
+/// row also selects the rows inside it), and duplicates. The order of the rest is kept.
+pub fn prune_descendants(document: &Document, moved: &[Moved]) -> Vec<Moved> {
+  let groups: BTreeSet<GroupId> = moved
+    .iter()
+    .filter_map(|thing| match thing {
+      Moved::Group(id) => Some(*id),
+      Moved::Item(_) => None,
+    })
+    .collect();
+  let mut seen = Vec::new();
+  for thing in moved {
+    let start = match thing {
+      Moved::Item(item) => document.group_of(*item),
+      Moved::Group(id) => document.parent_of_group(*id),
+    };
+    if !is_in_any(document, start, &groups) && !seen.contains(thing) {
+      seen.push(*thing);
+    }
+  }
+  seen
+}
+
+/// The things a drag text names, as the short words it is made of (`b1`, `s2`, `g3`); for the smoke tests.
+pub fn carried(text: &str) -> Vec<String> {
+  decode(text).into_iter().map(word).collect()
+}
+
 fn target_kind(document: &Document, target: Target) -> Option<GroupKind> {
   match target {
     Target::Section(kind) => Some(kind),
@@ -128,14 +170,25 @@ pub fn plan(document: &Document, moved: &[Moved], target: Target) -> Result<Opti
     return Err("A group holds either sketches or bodies, not both.".into());
   }
   let place = place_of(document, moved, target);
+  if is_on_itself(moved, target) {
+    return Ok(None);
+  }
   let into_itself = moved
     .iter()
     .any(|thing| matches!(thing, Moved::Group(id) if is_inside(document, place.to, *id)));
   if into_itself {
     return Err("A group cannot be moved into itself.".into());
   }
-  let on_itself = matches!(target, Target::Item(item) if moved.contains(&Moved::Item(item)));
-  Ok((!on_itself).then_some(place))
+  Ok(Some(place))
+}
+
+/// Whether the things were dropped on themselves, which changes nothing.
+fn is_on_itself(moved: &[Moved], target: Target) -> bool {
+  match target {
+    Target::Item(item) => moved.contains(&Moved::Item(item)),
+    Target::Group(id) => moved == [Moved::Group(id)],
+    Target::Section(_) => false,
+  }
 }
 
 /// The place of a drop: next to an item means in its group before it, on a group means at its end.
@@ -292,10 +345,22 @@ mod tests {
     let inner = document
       .create_group("i".into(), GroupKind::Bodies, Some(outer))
       .unwrap();
-    for (moved, target) in [(outer, outer), (outer, inner)] {
-      let note = plan(&document, &[Moved::Group(moved)], Target::Group(target)).unwrap_err();
-      assert!(note.contains("into itself"), "{note}");
-    }
+    let note = plan(&document, &[Moved::Group(outer)], Target::Group(inner)).unwrap_err();
+    assert!(note.contains("into itself"), "{note}");
+    assert_eq!(
+      plan(&document, &[Moved::Group(outer)], Target::Group(outer)),
+      Ok(None),
+      "dropped on itself: nothing to do"
+    );
+    let other = document.create_group("x".into(), GroupKind::Bodies, None).unwrap();
+    assert!(
+      plan(
+        &document,
+        &[Moved::Group(outer), Moved::Group(other)],
+        Target::Group(outer)
+      )
+      .is_err()
+    );
     assert_eq!(
       plan(&document, &[Moved::Group(inner)], Target::Section(GroupKind::Bodies)),
       Ok(Some(Place { to: None, index: None })),
@@ -384,6 +449,42 @@ mod tests {
       Some(group)
     );
     assert_eq!(common_parent(&document, &[]), None);
+  }
+
+  #[test]
+  fn what_travels_with_a_picked_group_is_not_moved_twice() {
+    let mut document = bracket();
+    let [first, second] = [
+      GroupItem::Body(document.bodies()[0].id),
+      GroupItem::Body(document.bodies()[1].id),
+    ];
+    let outer = document.create_group("o".into(), GroupKind::Bodies, None).unwrap();
+    let inner = document
+      .create_group("i".into(), GroupKind::Bodies, Some(outer))
+      .unwrap();
+    document.move_item(first, Some(outer), None).unwrap();
+    document.move_item(second, Some(inner), None).unwrap();
+    let group = Moved::Group(outer);
+    assert_eq!(
+      prune_descendants(&document, &[group, Moved::Item(first), Moved::Item(second)]),
+      [group],
+      "the group and the rows inside it"
+    );
+    assert_eq!(
+      prune_descendants(&document, &[group, Moved::Group(inner)]),
+      [group],
+      "nested groups"
+    );
+    assert_eq!(
+      prune_descendants(&document, &[Moved::Group(inner), Moved::Item(first)]),
+      [Moved::Group(inner), Moved::Item(first)],
+      "an item beside a sub-group is not inside it"
+    );
+    assert_eq!(
+      prune_descendants(&document, &[Moved::Item(first), Moved::Item(first)]),
+      [Moved::Item(first)],
+      "duplicates"
+    );
   }
 
   #[test]

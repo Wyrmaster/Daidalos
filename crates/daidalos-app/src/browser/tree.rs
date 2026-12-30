@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use daidalos_model::document::{Document, GroupEntry, GroupId, GroupItem, GroupKind};
+use daidalos_model::document::{Document, Group, GroupEntry, GroupId, GroupItem, GroupKind};
 
 /// What a group holds in total, nested groups included.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,10 +33,11 @@ pub fn list(
   collapsed: &BTreeSet<GroupId>,
   shown: &dyn Fn(GroupItem) -> bool,
 ) -> Vec<Listed> {
+  let by_id: ById = document.groups().iter().map(|group| (group.id, group)).collect();
   let children = children_by_parent(document, kind);
-  let totals = totals_of(document, &children, shown);
+  let totals = totals_of(&by_id, &children, shown);
   let mut listed = Vec::new();
-  let mut stack: Vec<(GroupEntry, u8)> = entries_below(document, &children, None, kind)
+  let mut stack: Vec<(GroupEntry, u8)> = entries_below((document, &by_id), &children, None, kind)
     .into_iter()
     .rev()
     .map(|entry| (entry, 1))
@@ -52,7 +53,7 @@ pub fn list(
       totals: group.and_then(|id| totals.get(&id).copied()),
     });
     if let Some(id) = group.filter(|id| !collapsed.contains(id)) {
-      let below = entries_below(document, &children, Some(id), kind);
+      let below = entries_below((document, &by_id), &children, Some(id), kind);
       stack.extend(below.into_iter().rev().map(|entry| (entry, depth.saturating_add(1))));
     }
   }
@@ -60,6 +61,7 @@ pub fn list(
 }
 
 type Children = HashMap<Option<GroupId>, Vec<GroupId>>;
+type ById<'a> = HashMap<GroupId, &'a Group>;
 
 fn children_by_parent(document: &Document, kind: GroupKind) -> Children {
   let mut children = Children::new();
@@ -71,7 +73,7 @@ fn children_by_parent(document: &Document, kind: GroupKind) -> Children {
 
 /// Like `Document::group_children`, from the map made once.
 fn entries_below(
-  document: &Document,
+  (document, by_id): (&Document, &ById),
   children: &Children,
   parent: Option<GroupId>,
   kind: GroupKind,
@@ -82,10 +84,7 @@ fn entries_below(
     .unwrap_or_default();
   match parent {
     Some(id) => {
-      let members = document
-        .group(id)
-        .map(|group| group.members.as_slice())
-        .unwrap_or_default();
+      let members = by_id.get(&id).map(|group| group.members.as_slice()).unwrap_or_default();
       entries.extend(members.iter().map(|item| GroupEntry::Item(*item)));
     }
     None => entries.extend(document.ungrouped(kind).into_iter().map(GroupEntry::Item)),
@@ -94,7 +93,7 @@ fn entries_below(
 }
 
 /// Totals of every group of the kind: the groups in pre-order, then added up from the end into their parents.
-fn totals_of(document: &Document, children: &Children, shown: &dyn Fn(GroupItem) -> bool) -> HashMap<GroupId, Totals> {
+fn totals_of(by_id: &ById, children: &Children, shown: &dyn Fn(GroupItem) -> bool) -> HashMap<GroupId, Totals> {
   let mut order = Vec::new();
   let mut stack: Vec<GroupId> = children.get(&None).cloned().unwrap_or_default();
   while let Some(id) = stack.pop() {
@@ -103,15 +102,12 @@ fn totals_of(document: &Document, children: &Children, shown: &dyn Fn(GroupItem)
   }
   let mut own: HashMap<GroupId, (usize, bool)> = HashMap::new();
   for id in order.iter().rev() {
-    let members = document
-      .group(*id)
-      .map(|group| group.members.as_slice())
-      .unwrap_or_default();
+    let members = by_id.get(id).map(|group| group.members.as_slice()).unwrap_or_default();
     let (items, any) = own.get(id).copied().unwrap_or((0, false));
     let items = items + members.len();
     let any = any || members.iter().any(|item| shown(*item));
     own.insert(*id, (items, any));
-    if let Some(parent) = document.parent_of_group(*id) {
+    if let Some(parent) = by_id.get(id).and_then(|group| group.parent) {
       let up = own.entry(parent).or_insert((0, false));
       up.0 += items;
       up.1 |= any;
@@ -227,6 +223,42 @@ mod tests {
     let listed = list(&document, GroupKind::Sketches, &BTreeSet::new(), &|_| false);
     assert_eq!(listed[0].entry, GroupEntry::Group(sketches));
     assert_eq!(listed[0].totals, Some(Totals { items: 0, shown: true }));
+  }
+
+  /// A document with `bodies` more bodies (made in bulk, the builder validates once) and a chain of `groups` nested
+  /// groups.
+  fn big_document(bodies: usize, groups: usize) -> Document {
+    let base = bracket();
+    let step = base.timeline()[1].id;
+    let mut builder = base.into_builder();
+    for _ in 0..bodies {
+      builder
+        .body(None, daidalos_model::document::BodyKind::Solid { created_by: step })
+        .unwrap();
+    }
+    let mut document = builder.build().unwrap();
+    let mut parent = None;
+    for depth in 0..groups {
+      parent = Some(
+        document
+          .create_group(format!("g{depth}"), GroupKind::Bodies, parent)
+          .unwrap(),
+      );
+    }
+    document
+  }
+
+  #[test]
+  fn two_thousand_nested_groups_and_a_thousand_bodies_are_listed_quickly() {
+    let document = big_document(1000, 2000);
+    let started = std::time::Instant::now();
+    let listed = list(&document, GroupKind::Bodies, &BTreeSet::new(), &all_shown);
+    assert_eq!(listed.len(), 3002);
+    assert!(
+      started.elapsed() < std::time::Duration::from_millis(100),
+      "{:?}",
+      started.elapsed()
+    );
   }
 
   #[test]

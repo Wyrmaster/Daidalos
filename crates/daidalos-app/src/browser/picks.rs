@@ -82,6 +82,67 @@ pub fn picked(document: &Document, keys: &[RowKey]) -> Picked {
   Picked { items, focus }
 }
 
+/// Tells whether the list has a row for a key.
+type RowExists<'a> = dyn Fn(&RowKey) -> bool + 'a;
+
+/// The row that stands for an item.
+fn row_of(item: GroupItem) -> RowKey {
+  match item {
+    GroupItem::Body(id) => RowKey::Body(id),
+    GroupItem::Sketch(id) => RowKey::Step(id),
+  }
+}
+
+/// What a group row in the new list selection brings along. A group picked now expands fully. A group that was picked
+/// before as well (the list keeps its row selected while the owner changes other rows) brings only the items whose row
+/// is still selected or has no row (a collapsed group); when none of its rows is left selected, a click on the group row
+/// again, it expands fully.
+fn group_keys(
+  document: &Document,
+  group: GroupId,
+  was_picked: bool,
+  (now, row_exists): (&[RowKey], &RowExists<'_>),
+) -> Vec<RowKey> {
+  let items = document.group_items(group).unwrap_or_default();
+  let rows: Vec<RowKey> = items.into_iter().map(row_of).collect();
+  let kept = |row: &&RowKey| !row_exists(row) || now.contains(row);
+  let any_left = rows.iter().any(|row| row_exists(row) && now.contains(row));
+  if !was_picked || !any_left {
+    return vec![RowKey::UserGroup(group)];
+  }
+  rows.iter().filter(kept).cloned().collect()
+}
+
+/// The selection for the new list selection `now` given the one before it, `prev` (FR-24). Selecting a group row also
+/// selects the rows inside it, so a plain `picked` would bring back a body the owner just deselected with Ctrl+click and
+/// could not deselect the group. Here a group that was picked and still is brings only the rows still picked; a group
+/// that was picked and is gone takes its items out of the picks; `row_exists` tells whether the list has a row (a
+/// collapsed group has none for what is inside).
+pub fn picked_with_history(
+  document: &Document,
+  (prev, now): (&[RowKey], &[RowKey]),
+  row_exists: &RowExists<'_>,
+) -> Picked {
+  let gone: BTreeSet<RowKey> = prev
+    .iter()
+    .filter(|key| matches!(key, RowKey::UserGroup(_)) && !now.contains(key))
+    .flat_map(|key| match key {
+      RowKey::UserGroup(id) => document.group_items(*id).unwrap_or_default(),
+      _ => Vec::new(),
+    })
+    .map(row_of)
+    .collect();
+  let keys: Vec<RowKey> = now
+    .iter()
+    .flat_map(|key| match key {
+      RowKey::UserGroup(id) => group_keys(document, *id, prev.contains(key), (now, row_exists)),
+      other => vec![other.clone()],
+    })
+    .filter(|key| !gone.contains(key))
+    .collect();
+  picked(document, &keys)
+}
+
 /// The groups whose whole content (nested groups included) is in `selected`; an empty group is never one. Linear in
 /// the size of the document.
 pub fn fully_selected(document: &Document, selected: &BTreeSet<GroupItem>) -> BTreeSet<GroupId> {
@@ -233,6 +294,105 @@ mod tests {
       "the inner group is not, so the outer is not either"
     );
     assert!(!fully_selected(&document, &both).contains(&empty));
+  }
+
+  /// A group of both bodies and a third body outside it.
+  fn group_and_outsider() -> (Document, GroupId, [BodyId; 3]) {
+    let mut document = bracket();
+    let extra = document
+      .add_body(
+        None,
+        daidalos_model::document::BodyKind::Solid {
+          created_by: document.timeline()[1].id,
+        },
+      )
+      .unwrap();
+    let bodies = [document.bodies()[0].id, document.bodies()[1].id, extra];
+    let group = document.create_group("g".into(), GroupKind::Bodies, None).unwrap();
+    for id in &bodies[..2] {
+      document.move_item(GroupItem::Body(*id), Some(group), None).unwrap();
+    }
+    (document, group, bodies)
+  }
+
+  fn keys_of(group: GroupId, bodies: &[BodyId]) -> Vec<RowKey> {
+    std::iter::once(RowKey::UserGroup(group))
+      .chain(bodies.iter().map(|id| RowKey::Body(*id)))
+      .collect()
+  }
+
+  fn bodies_of(picked: &Picked) -> Vec<BodyId> {
+    picked
+      .items
+      .iter()
+      .filter_map(|item| match item {
+        SelectionItem::Body(id) => Some(*id),
+        _ => None,
+      })
+      .collect()
+  }
+
+  #[test]
+  fn clicking_a_group_row_picks_all_its_bodies() {
+    let (document, group, bodies) = group_and_outsider();
+    let now = [RowKey::UserGroup(group)];
+    let picked = picked_with_history(&document, (&[], &now), &|_| true);
+    assert_eq!(bodies_of(&picked), [bodies[0], bodies[1]]);
+  }
+
+  #[test]
+  fn deselecting_one_body_of_a_selected_group_keeps_it_out() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = keys_of(group, &bodies[..2]);
+    let now = keys_of(group, &bodies[1..2]);
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    assert_eq!(
+      bodies_of(&picked),
+      [bodies[1]],
+      "the deselected body does not come back"
+    );
+  }
+
+  #[test]
+  fn deselecting_the_group_row_deselects_what_it_brought() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = keys_of(group, &bodies[..2]);
+    let now: Vec<RowKey> = bodies[..2].iter().map(|id| RowKey::Body(*id)).collect();
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    assert!(picked.items.is_empty(), "{:?}", picked.items);
+  }
+
+  #[test]
+  fn a_collapsed_group_brings_all_its_bodies_as_it_has_no_rows_to_deselect() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = vec![RowKey::UserGroup(group)];
+    let now = vec![RowKey::UserGroup(group), RowKey::Body(bodies[2])];
+    let no_member_rows = |key: &RowKey| !matches!(key, RowKey::Body(id) if *id != bodies[2]);
+    let picked = picked_with_history(&document, (&prev, &now), &no_member_rows);
+    assert_eq!(bodies_of(&picked), [bodies[2], bodies[0], bodies[1]]);
+  }
+
+  #[test]
+  fn a_ctrl_click_on_a_body_outside_adds_it_and_keeps_the_group() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = keys_of(group, &bodies[..2]);
+    let now = keys_of(group, &bodies);
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    let mut found = bodies_of(&picked);
+    found.sort();
+    assert_eq!(found, bodies);
+  }
+
+  #[test]
+  fn a_plain_click_on_the_selected_group_row_again_picks_all_of_it() {
+    let (document, group, bodies) = group_and_outsider();
+    let prev = keys_of(group, &bodies[..2]);
+    let now = vec![RowKey::UserGroup(group)];
+    let picked = picked_with_history(&document, (&prev, &now), &|_| true);
+    assert_eq!(bodies_of(&picked), [bodies[0], bodies[1]]);
+    let other = vec![RowKey::Body(bodies[2])];
+    let picked = picked_with_history(&document, (&prev, &other), &|_| true);
+    assert_eq!(bodies_of(&picked), [bodies[2]], "another row replaces the group");
   }
 
   #[test]

@@ -58,6 +58,7 @@ fn a_group_is_renamed_and_dissolved_through_the_session() {
   let key = RowKey::UserGroup(id);
   assert_eq!(session.name_of(&key).as_deref(), Some("Parts"));
   session.rename(&key, "Frame").unwrap();
+  assert!(!session.is_rebuilding(), "a group's name is no input of the rebuild");
   assert_eq!(session.name_of(&key).as_deref(), Some("Frame"));
   assert_eq!(session.undo_label().as_deref(), Some("Rename to 'Frame'"));
   assert!(
@@ -67,11 +68,17 @@ fn a_group_is_renamed_and_dissolved_through_the_session() {
   let plan = session.delete_plan(&key).unwrap();
   assert!(plan.what.contains("Frame") && plan.notes[0].contains("nothing inside is deleted"));
   session.delete(&key).unwrap();
+  assert!(!session.is_rebuilding(), "ungrouping needs no rebuild");
   assert!(session.document().groups().is_empty());
   assert!(session.document().body(BodyId(1)).is_some(), "the body stays");
   assert_eq!(session.document().group_of(GroupItem::Body(BodyId(1))), None);
+  let serial = session.serial();
   session.undo();
+  assert!(!session.is_rebuilding(), "undoing a group edit starts no rebuild");
+  assert!(session.serial() > serial, "but it is counted as a change");
   assert_eq!(session.document().group_of(GroupItem::Body(BodyId(1))), Some(id));
+  session.redo();
+  assert!(!session.is_rebuilding() && session.document().groups().is_empty());
 }
 
 #[test]
@@ -232,4 +239,87 @@ fn a_loaded_document_keeps_its_membership_as_saved() {
   assert!(other.wait_idle(LIMIT));
   assert_eq!(other.document().group_of(GroupItem::Body(BODY_ID)), Some(group));
   assert!(other.is_visible(&BODY));
+}
+
+fn copies(session: &Session) -> Vec<BodyId> {
+  session.document().bodies().iter().skip(1).map(|body| body.id).collect()
+}
+
+fn grouped_block() -> (Rc<Session>, daidalos_model::document::GroupId) {
+  let session = block_session();
+  let group = session
+    .group_things(
+      "Parts",
+      GroupKind::Bodies,
+      None,
+      &[Moved::Item(GroupItem::Body(BODY_ID))],
+    )
+    .unwrap();
+  (session, group)
+}
+
+fn queue_copy(session: &Session, source: BodyId) {
+  session
+    .edit("Copy", |document| {
+      let step = document.add_step(None, copy_of(source)).map_err(EditError::from)?;
+      document
+        .add_body(None, BodyKind::Solid { created_by: step })
+        .map_err(EditError::from)?;
+      Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_quiet_group_edit_between_a_body_edit_and_its_rebuild_keeps_the_known_bodies() {
+  let (session, group) = grouped_block();
+  queue_copy(&session, BODY_ID);
+  let sketch = step_id(&session, "Block sketch");
+  let other = session
+    .group_things(
+      "Drawings",
+      GroupKind::Sketches,
+      None,
+      &[Moved::Item(GroupItem::Sketch(sketch))],
+    )
+    .unwrap();
+  assert!(session.wait_idle(LIMIT));
+  let found = copies(&session);
+  assert_eq!(found.len(), 1);
+  assert_eq!(session.document().group_of(GroupItem::Body(found[0])), Some(group));
+  session.undo();
+  assert!(session.document().group_of(GroupItem::Sketch(sketch)).is_none());
+  assert!(session.document().group(other).is_none());
+}
+
+#[test]
+fn two_edits_before_the_first_rebuild_lands_both_join_the_group() {
+  let (session, group) = grouped_block();
+  queue_copy(&session, BODY_ID);
+  queue_copy(&session, BODY_ID);
+  assert!(session.wait_idle(LIMIT));
+  let found = copies(&session);
+  assert_eq!(found.len(), 2);
+  assert!(
+    found
+      .iter()
+      .all(|id| session.document().group_of(GroupItem::Body(*id)) == Some(group))
+  );
+}
+
+#[test]
+fn a_cancelled_rebuild_that_is_retried_still_adopts_the_new_body() {
+  let (session, group) = grouped_block();
+  queue_copy(&session, BODY_ID);
+  session.cancel_rebuild();
+  assert!(
+    copies(&session)
+      .iter()
+      .all(|id| session.document().group_of(GroupItem::Body(*id)).is_none())
+  );
+  session.retry();
+  assert!(session.wait_idle(LIMIT));
+  let found = copies(&session);
+  assert_eq!(found.len(), 1);
+  assert_eq!(session.document().group_of(GroupItem::Body(found[0])), Some(group));
 }
