@@ -1,11 +1,31 @@
 # Keyboard shortcuts
 
 The same shortcuts are listed inside the application: Main Menu, Keyboard Shortcuts (`Ctrl+?`). The tables on this page are
-checked against the shortcuts the application registers, so they are always up to date. Hover over any button in the header bar
+checked against the default shortcuts of the application. If you changed a shortcut, the application shows your keys in
+tooltips and menus (see [Changing a shortcut](#changing-a-shortcut)). Hover over any button in the header bar
 to see its name and shortcut. The application shortcuts carry `Ctrl` or `Alt`, except the function keys (`F1`, `F9`, `Shift+F9`); plain letter keys
 work only while the 3D view has the focus, so typing into a field never moves the camera. The application writes the
 modifiers in menus and tooltips in its own order (for example `Shift+Ctrl+X`); this manual writes `Ctrl+Shift+X`, the
 same keys.
+
+## Changing a shortcut
+
+The tables on this page show the keys of a fresh installation. Every shortcut except the fixed ones can be changed: Main
+Menu, Settings, Keyboard shortcuts (`Ctrl+,`, then the row Keyboard shortcuts). The page lists the application, view and
+tool shortcuts, the keys of the 3D view, the sketch letters and the keys of the browser, each with its action and keys.
+
+- Click a row, then press the new keys. `Esc` stops without a change; pressing only `Ctrl`, `Shift` or `Alt` is ignored.
+- A key that another action already has is refused, and the message names that action. Nothing changes, so first change
+  or clear the other one.
+- The buttons at the end of a row clear the shortcut (the action stays in its menu and button) and give it its default
+  back. Reset all gives every shortcut its default. An action with two default keys (Zoom to Selection: Numpad . and
+  Shift+Home) has only the one new key after you change it; reset gives both back. Dead keys and compose keys cannot be
+  used.
+- A change applies at once and is remembered. Tooltips, menus, the shortcuts window (Main Menu, Keyboard Shortcuts) and
+  the tips of the sketch tools show the keys in force.
+- Window-wide shortcuts need `Ctrl` or `Alt`, except function keys, so typing into a field never starts a tool. A sketch
+  letter is one plain letter, `A` to `Z`. `Esc`, `Enter`, `Tab`, `Backspace`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+A` and
+  the keys of the timeline are fixed and not offered.
 
 ## Application shortcuts
 

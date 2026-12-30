@@ -431,7 +431,6 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
   crate::settings_window::install(&window, &settings_store);
   add_measure_action(&window, &measure);
   let tools = ToolsUi::install(
-    app,
     registry,
     &Parts {
       window: &window,

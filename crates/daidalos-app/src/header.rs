@@ -26,6 +26,16 @@ fn describe(
 ) {
   button.set_tooltip_text(Some(&tooltip(app, title, action)));
   button.update_property(&[gtk::accessible::Property::Label(title)]);
+  // The tooltip names the keys in force, so it is written again when the owner changes them.
+  let (weak, weak_app) = (button.downgrade(), app.downgrade());
+  let (title, action) = (title.to_string(), action.to_string());
+  crate::keymap::live::on_change(move || {
+    let (Some(button), Some(app)) = (weak.upgrade(), weak_app.upgrade()) else {
+      return false;
+    };
+    button.set_tooltip_text(Some(&tooltip(&app, &title, &action)));
+    true
+  });
 }
 
 fn icon_button(app: &adw::Application, icon: &str, title: &str, action: &str) -> gtk::Button {

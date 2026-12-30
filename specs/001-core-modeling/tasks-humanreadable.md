@@ -169,11 +169,11 @@ Progress: 16 / 16
 - [x] [T-101](tasks.md#t-101) A smoke run renders dark menus with a light work area
 - [x] [T-102](tasks.md#t-102) Review, tester pass and acceptance
 
-## Editable shortcuts  (0 / 5)
-- [ ] [T-103](tasks.md#t-103) One list of every shortcut
-- [ ] [T-104](tasks.md#t-104) Changed shortcuts are saved and used everywhere
-- [ ] [T-105](tasks.md#t-105) A list in the settings where you change, reset or are refused a key
-- [ ] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
+## Editable shortcuts  (4 / 5)
+- [x] [T-103](tasks.md#t-103) One list of every shortcut
+- [x] [T-104](tasks.md#t-104) Changed shortcuts are saved and used everywhere
+- [x] [T-105](tasks.md#t-105) A list in the settings where you change, reset or are refused a key
+- [x] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
 - [ ] [T-107](tasks.md#t-107) Review, tester pass and acceptance
 
 ## Named groups in the browser  (7 / 8)

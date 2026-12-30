@@ -1,6 +1,7 @@
 //! The viewport part of the smoke run: loads the demo bracket, draws it in several modes, reads the frames back and checks
 //! them, and writes screenshots. Skips (and says so) when there is no GL context.
 
+use crate::keymap::table::Scope;
 use adw::prelude::*;
 use daidalos_kernel::MeshQuality;
 use glam::{Vec2, Vec3};
@@ -10,7 +11,6 @@ use std::path::Path;
 use crate::smoke::{Report, screenshot_dir, sleep};
 use crate::smoke_pick;
 use crate::style::Rgba;
-use crate::viewport::actions;
 use crate::viewport::bounds::Aabb;
 use crate::viewport::cube::cube_rect;
 use crate::viewport::pose::StandardView;
@@ -228,9 +228,13 @@ fn check_accelerators(shell: &Shell, report: &Report) {
   let Some(app) = shell.window.application() else {
     return;
   };
-  let registered = actions::ACCELERATORS
-    .iter()
-    .all(|(action, keys)| app.accels_for_action(action).len() == keys.len());
+  let registered = crate::keymap::live::with(|keymap| {
+    keymap
+      .entries()
+      .iter()
+      .filter(|entry| entry.scope == Scope::Global && entry.id.starts_with("win.view-"))
+      .all(|entry| app.accels_for_action(&entry.id).len() == keymap.keys(&entry.id).len())
+  });
   report
     .borrow_mut()
     .check("viewport: every view accelerator is registered", registered);

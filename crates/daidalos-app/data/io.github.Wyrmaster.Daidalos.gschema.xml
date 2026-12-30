@@ -62,6 +62,11 @@
       <summary>Grid snap precision in millimetres</summary>
       <description>Points placed or dragged in a sketch snap to a multiple of this distance from the sketch origin.</description>
     </key>
+    <key name="shortcuts" type="a{ss}">
+      <default>{}</default>
+      <summary>Changed keyboard shortcuts</summary>
+      <description>Maps an action to its accelerator, only for the shortcuts that differ from the default; an empty text clears the shortcut.</description>
+    </key>
     <key name="auto-fit" type="b">
       <default>false</default>
       <summary>Auto-fit view</summary>

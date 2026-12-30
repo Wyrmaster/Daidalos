@@ -210,4 +210,5 @@ pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
     sketch_on_grid(shell, input, report).await;
     next_sketch_starts_on(shell, input, report).await;
   }
+  crate::smoke_flow_keys::run(shell, input, report).await;
 }

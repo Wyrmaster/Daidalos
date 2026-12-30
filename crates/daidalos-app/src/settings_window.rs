@@ -1,5 +1,5 @@
-//! The settings window (FR-12, T-71): `win.settings`, Ctrl+, and the main menu entry. It holds the grid snap precision
-//! and the switch "Auto-fit view" (FR-19). A valid value is stored and takes effect at once; an invalid one shows the
+//! The settings window (FR-12, T-71): `win.settings`, Ctrl+, and the main menu entry. It holds the grid snap precision,
+//! the switch "Auto-fit view" (FR-19), the work-area scheme and the way to the page of the keyboard shortcuts (FR-23). A valid value is stored and takes effect at once; an invalid one shows the
 //! message of `settings::grid_precision::parse` and the previous value stays in use.
 
 use std::cell::RefCell;
@@ -10,6 +10,7 @@ use gtk::gio;
 
 use crate::settings::work_area::WorkAreaScheme;
 use crate::settings::{LayoutStore, grid_precision};
+use crate::settings_shortcuts::{PAGE_TITLE, ShortcutsPage};
 
 /// The title of the precision field; the smoke parts find the row by it.
 pub const PRECISION_TITLE: &str = "Grid snap precision (mm)";
@@ -49,6 +50,8 @@ pub struct SettingsDialog {
   field: adw::EntryRow,
   auto_fit: adw::SwitchRow,
   message: gtk::Label,
+  nav: adw::NavigationView,
+  shortcuts: Rc<ShortcutsPage>,
   me: Weak<SettingsDialog>,
 }
 
@@ -82,6 +85,8 @@ impl SettingsDialog {
       field: adw::EntryRow::new(),
       auto_fit: adw::SwitchRow::new(),
       message: gtk::Label::new(None),
+      nav: adw::NavigationView::new(),
+      shortcuts: ShortcutsPage::new(store),
       me: me.clone(),
     });
     dialog.build();
@@ -137,10 +142,12 @@ impl SettingsDialog {
     let page = adw::PreferencesPage::new();
     page.add(&group);
     page.add(&view_group);
+    page.add(&self.keyboard_group());
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&page));
-    self.dialog.set_child(Some(&view));
+    self.nav.add(&adw::NavigationPage::new(&view, "Settings"));
+    self.dialog.set_child(Some(&self.nav));
     self.dialog.set_focus(Some(&self.field));
     let weak = Rc::downgrade(self);
     let store = Rc::clone(&self.store);
@@ -155,6 +162,38 @@ impl SettingsDialog {
         dialog.take_text();
       }
     });
+  }
+
+  /// The group with the row that opens the page of the keyboard shortcuts.
+  fn keyboard_group(self: &Rc<Self>) -> adw::PreferencesGroup {
+    let row = adw::ActionRow::new();
+    row.set_title(PAGE_TITLE);
+    row.set_subtitle("Change the keys of the tools, the views and the sketch letters");
+    row.set_activatable(true);
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    let weak = self.me.clone();
+    row.connect_activated(move |_| {
+      if let Some(dialog) = weak.upgrade() {
+        dialog.open_shortcuts();
+      }
+    });
+    let group = adw::PreferencesGroup::new();
+    group.set_title("Keyboard");
+    group.add(&row);
+    group
+  }
+
+  /// True while the page of the keyboard shortcuts is the one shown.
+  pub fn shortcuts_shown(&self) -> bool {
+    self.nav.visible_page().as_ref() == Some(&self.shortcuts.page)
+  }
+
+  /// Shows the page of the keyboard shortcuts.
+  pub fn open_shortcuts(&self) -> Rc<ShortcutsPage> {
+    if !self.shortcuts_shown() {
+      self.nav.push(&self.shortcuts.page);
+    }
+    Rc::clone(&self.shortcuts)
   }
 
   /// Checks the field: a good value is stored (and applied by the watchers), a bad one shows its message.

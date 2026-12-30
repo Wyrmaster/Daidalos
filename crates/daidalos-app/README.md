@@ -15,7 +15,9 @@ The GTK4 / libadwaita application, binary `daidalos`. Author: Stefan Pichler, li
 | `settings.rs` | `WindowLayout` (pure, clamped), `MeshPreset`, `LayoutStore` (GSettings with memory fallback) |
 | `about.rs` | `adw::AboutDialog`, shows the build-time `DAIDALOS_VERSION` (major.minor.patch) |
 | `toasts.rs` | Toasts with a record of the live ones (`dismiss_all` for the smoke run) |
-| `shortcuts.rs` | Keyboard shortcuts window (`gtk::ShortcutsWindow`; `adw::ShortcutsDialog` needs libadwaita 1.8), accelerators read from the actions |
+| `shortcuts.rs` | Keyboard shortcuts window (`gtk::ShortcutsWindow`; `adw::ShortcutsDialog` needs libadwaita 1.8), keys read from the keymap (`keymap/`) |
+| `keymap/` | Editable shortcuts (FR-23): table, chords, clash rules, keys in force, GTK glue (see "Editable shortcuts") |
+| `settings_shortcuts.rs` | The shortcut page of the settings window (FR-23) |
 | `smoke.rs` | Smoke mode: drives the window and prints a report (async sequence on the main loop) |
 | `smoke_gl.rs` | The viewport part of the smoke run: demo bracket, frame read-back and checks, screenshots (T-29, T-30) |
 | `sketching/` | T-35 sketch mode: `SketchTool`, drawing tools `draw/`, snapping, numeric entry, rendering (see Sketch mode below); T-36: `constrain/` (constraint tools), `dimension/` (dimension tool, layout, flow), `glyphs.rs`, `status.rs` (colours, status line), `drag.rs`, `modes.rs` (the parts of `Work` for them), see Constraints below; T-37: `edit/` (trim, extend, offset, mirror, patterns, fillet, chamfer, project), `reference.rs` (projected curves and body lines), `profile.rs` (profile under a point), snap sources in `snap.rs`, see Snapping and edit tools below |
@@ -1073,6 +1075,38 @@ schema (for example `glib-compile-schemas` was missing), the store keeps the lay
 starts. Stored values are always clamped (`WindowLayout::clamped`). Changes are saved 500 ms after the last one and on
 close. For a system install copy the file to `/usr/share/glib-2.0/schemas/` and run `glib-compile-schemas` there (the
 Flatpak does this in T-45).
+
+## Editable shortcuts (FR-23, T-103 to T-106, `src/keymap/`)
+
+One table, `keymap/table.rs` (`entries()`), holds every shortcut the owner can change: `id`, `Group`, label, `Scope` and the
+default keys. Ids: the action name for window-wide accelerators (`win.save`, `win.tool-extrude`, `win.sketch-constraints`),
+`view:<action>` for the plain keys of the 3D view (a shortcut controller on the area), `sketch:<tool>` for the 16 sketch
+letters, `browser:{rename,delete,group}` for the keys of the browser list. The tools come from `tools::builtin::registry()`
+(`ToolDef::accel` stays the default). Not in the table (AC-23.5): Escape, Enter, Tab, Backspace, the timeline keys,
+Menu/Shift+F10 and the text-editing keys (`FIXED` lists the ones that are refused with their name).
+
+- `chord.rs` (pure): `Chord`, parse and write of the GTK accelerator syntax, label (`Ctrl+Shift+S`), `is_text_key`.
+- `map.rs` (pure): `Keymap` = table + changes. `check`/`rebind`/`clear`/`reset`/`reset_all`, `from_stored` (ignores a change
+  for an unknown id, an unparsable text or a key that is refused now), `stored()` (only the changed ones, `""` for a cleared
+  shortcut). Clash rule (`Scope::clashes_with`): a window-wide key clashes with every key; `View` and `Sketch` clash with each
+  other and themselves; `Browser` only with itself. A window-wide or browser key that types a character needs Ctrl or Alt; a
+  sketch letter is one plain letter. A refusal (`Refusal`) names the owner of the key and changes nothing (AC-23.2).
+- `live.rs`: the `Keymap` in force (one per thread, defaults in unit tests), `on_change` watchers, `accelerators`, `labels`,
+  `sketch_tool_of`, `sketch_letter_of` (the sketch tool and its tips read these).
+- `apply.rs` (GTK): `install` (at the start of `activate`: reads the store, sets `set_accels_for_action`, follows the store,
+  also outside changes), `follow` (a `ShortcutController` refilled after every change: 3D view, browser), `change` (edit the
+  keys and write them to the store), `hold` (takes the window-wide accelerators off while the page waits for keys).
+- `capture.rs`: a key press as a `Chord` (modifier alone: wait, plain Escape: cancel).
+- Store: `settings/shortcuts.rs`, key `shortcuts` (`a{ss}`, id to accelerator, only changed ones), `LayoutStore::{shortcut_changes,
+  set_shortcut_changes, watch_shortcuts, follow_outside_shortcut_changes}`.
+- Places that read the keys: header tooltips (follow changes), menus (GTK), `shortcuts.rs`, the Create/Edit bar tooltips
+  (`ToolsUi::follow_keys`), `sketching/tool.rs` (`shortcut`, `tool_tip`), `manual/tests.rs` (compares the manual with the
+  table's defaults). The manual text describes a fresh installation and says how to change keys.
+- UI: `settings_shortcuts.rs`, reached from the row "Keyboard shortcuts" in `settings_window.rs` (an `AdwNavigationView`).
+  Row = action label + key button (click, press keys) + clear + reset; "Reset all" at the top.
+- Tests: `keymap/tests.rs` and the unit tests of the modules; `smoke_launch/static_checks.rs` (`check_keymap`: every
+  window-wide shortcut is an existing action with its keys registered); real-input check `smoke_flow_keys.rs` (rebind,
+  use, refusal with the owner's name, Escape, reset).
 
 ## Comparison with Stencil (T-28)
 
