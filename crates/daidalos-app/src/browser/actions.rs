@@ -161,12 +161,15 @@ impl Browser {
 
   /// Join, Cut and Intersect (FR-21) when two or more bodies are selected.
   fn append_combine(&self, menu: &gio::Menu) {
-    let bodies = self
+    let bodies: Vec<_> = self
       .selected_keys()
       .iter()
-      .filter(|key| matches!(key, RowKey::Body(_)))
-      .count();
-    if bodies >= 2 {
+      .filter_map(|key| match key {
+        RowKey::Body(id) => Some(*id),
+        _ => None,
+      })
+      .collect();
+    if crate::tools::context_menu::combine_offered(&self.session.snapshot(), &bodies) {
       menu.append_section(None, &crate::tools::context_menu::combine_section());
     }
   }

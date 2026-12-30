@@ -735,6 +735,8 @@ impl Session {
 mod tests;
 #[cfg(test)]
 mod tests_groups;
+#[cfg(test)]
+mod tests_groups_attack;
 
 impl Drop for Session {
   fn drop(&mut self) {

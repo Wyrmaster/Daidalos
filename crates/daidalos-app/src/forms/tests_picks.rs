@@ -714,3 +714,27 @@ fn a_sketch_selected_in_the_browser_shows_the_properties_of_its_step() {
   assert_eq!(subject_of(vec![sketch], None), Subject::Row(RowKey::Step(StepId(3))));
   assert!(matches!(subject_of(vec![sketch, sketch], None), Subject::Items(_)));
 }
+
+#[test]
+fn ten_selected_bodies_make_the_first_the_target_and_nine_tools_with_no_duplicates() {
+  let (mut kit, step, first, second) = two_blocks();
+  let mut all = vec![first, second];
+  for number in 2..10 {
+    let name: &'static str = Box::leak(format!("More {number}").into_boxed_str());
+    let (_, _, body) = kit.block(XY, (100.0 + 20.0 * f64::from(number), 0.0), (10.0, 10.0), "10 mm", name);
+    all.push(body);
+  }
+  let mut probe = Probe::new(fake(CombineEditor::default(), &kit.document), Some((&kit, step, first)));
+  probe.form.set_refs(combine::TARGET, Vec::new());
+  // The same body listed twice is no reason for a second tool entry.
+  let mut items: Vec<SelectionItem> = all.iter().copied().map(SelectionItem::Body).collect();
+  items.push(SelectionItem::Body(second));
+  probe.select(&items, None);
+  assert_eq!(probe.field(combine::TARGET), vec![RefValue::Body(first)]);
+  let tools = probe.field(combine::TOOLS);
+  assert_eq!(tools.len(), 9, "nine tools: {tools:?}");
+  assert!(
+    !tools.contains(&RefValue::Body(first)),
+    "the target is not its own tool"
+  );
+}

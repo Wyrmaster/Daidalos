@@ -299,7 +299,7 @@ impl ToolsUi {
     });
     ui.finish.connect_clicked(ui.sender("finish"));
     ui.status.connect_clicked(ui.sender("status"));
-    super::context_menu::install(parts.viewport);
+    super::context_menu::install(parts.viewport, parts.session);
     ui.add_actions(app);
     ui.add_view_action(app);
     ui.cancel_when_measuring();
