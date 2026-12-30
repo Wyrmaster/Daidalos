@@ -9,7 +9,7 @@ use super::renderer::{Frame, PassContext, Renderer};
 use crate::viewport::colors::mix;
 use crate::viewport::cube::{cube_matrix, cube_rect};
 use crate::viewport::geometry::BodyKind;
-use crate::viewport::origin::OriginPick;
+use crate::viewport::origin::{AXIS_REACH, OriginPick};
 use crate::viewport::scene::{grid_half_size, grid_levels};
 
 /// Line widths in logical pixels.
@@ -208,7 +208,7 @@ impl Renderer {
         .for_each(|(u, v)| segments.extend(outline(*u, *v, half)));
     }
     for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-      let end = axis * half * 1.15;
+      let end = axis * half * AXIS_REACH;
       segments.push([0.0, 0.0, 0.0, end.x, end.y, end.z]);
     }
     self.overlay.upload(&self.gl, &segments);

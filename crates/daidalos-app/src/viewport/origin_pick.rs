@@ -11,6 +11,7 @@ use glam::Vec2;
 use super::gl::passes::plane_half;
 use super::origin::{OriginPick, OriginView, OriginWanted, origin_pick_at};
 use super::picking::nearest_face;
+use super::scene::ShadingMode;
 use super::selection::{ItemKind, SelectionItem};
 use super::widget::Viewport;
 use gtk::prelude::*;
@@ -25,6 +26,30 @@ pub(super) struct OriginState {
   handler: RefCell<Option<OriginHandler>>,
 }
 
+impl OriginState {
+  /// Takes `handler` as the one that gets the clicks.
+  fn set(&self, handler: OriginHandler) {
+    *self.handler.borrow_mut() = Some(handler);
+  }
+
+  /// Takes the handler back only when it is `handler`: a dialog that closes after the next one opened must not clear
+  /// the new one's.
+  fn clear_if(&self, handler: &OriginHandler) -> bool {
+    let mut slot = self.handler.borrow_mut();
+    let same = slot.as_ref().is_some_and(|held| Rc::ptr_eq(held, handler));
+    if same {
+      *slot = None;
+    }
+    same
+  }
+}
+
+/// Whether the old plane observers (the sketch plane choice, FR-18) get a click that picked nothing: not while a dialog
+/// field asks for an origin pick, even if a body face hides the hit (the click then is the body's).
+pub(super) fn observers_get_plane(handled: bool, item: Option<&SelectionItem>) -> bool {
+  !handled && item.is_none()
+}
+
 impl Viewport {
   /// A field asks for an axis (`true`): the three axis lines of the origin are pickable. They are always drawn, but
   /// react to the pointer only now.
@@ -35,12 +60,21 @@ impl Viewport {
   }
 
   /// Gives the click on an origin axis or plane to `handler` (a dialog's picker); `None` takes it back.
-  pub fn set_origin_handler(&self, handler: Option<OriginHandler>) {
-    let taken = handler.is_none();
-    *self.origin.handler.borrow_mut() = handler;
-    if taken {
+  pub fn set_origin_handler(&self, handler: OriginHandler) {
+    self.origin.set(handler);
+  }
+
+  /// Takes `handler` back (not a newer one); the highlight goes with it.
+  pub fn clear_origin_handler(&self, handler: &OriginHandler) {
+    if self.origin.clear_if(handler) {
+      self.origin.axes.set(false);
       self.set_origin_hover(None);
     }
+  }
+
+  /// Whether a dialog field has a handler for origin picks.
+  pub(super) fn has_origin_handler(&self) -> bool {
+    self.origin.handler.borrow().is_some()
   }
 
   /// What a field asks for now: the axes while it asked for them, the quads while they are shown.
@@ -68,7 +102,11 @@ impl Viewport {
     let extent = state.scene.extent();
     let project = state.camera.projector(Some(&extent));
     let ray = state.camera.ray(at);
-    let body_depth = nearest_face(&state.scene, &ray).map(|(_, _, depth)| depth);
+    // Nothing hides in wireframe (as for the CPU picker).
+    let wireframe = state.scene.options.shading == ShadingMode::Wireframe;
+    let body_depth = nearest_face(&state.scene, &ray)
+      .map(|(_, _, depth)| depth)
+      .filter(|_| !wireframe);
     let view = OriginView {
       project: &project,
       ray: &ray,
@@ -92,7 +130,7 @@ impl Viewport {
     }
   }
 
-  /// The text the pointer shows while it is on an origin axis or plane (none otherwise).
+  /// The text the pointer shows while (read by the smoke run) it is on an origin axis or plane (none otherwise).
   pub fn origin_hover_text(&self) -> Option<String> {
     self.area.tooltip_text().map(|text| text.to_string())
   }
@@ -112,5 +150,44 @@ impl Viewport {
       handler(pick);
       true
     })
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::viewport::origin::OriginPick;
+  use daidalos_model::document::{BodyId, OriginAxis};
+
+  fn handler() -> OriginHandler {
+    Rc::new(|_: OriginPick| {})
+  }
+
+  #[test]
+  fn an_old_dialog_closing_after_the_next_opened_leaves_the_new_handler() {
+    let state = OriginState::default();
+    let (first, second) = (handler(), handler());
+    state.set(Rc::clone(&first));
+    state.set(Rc::clone(&second));
+    assert!(!state.clear_if(&first), "the first dialog is gone already");
+    assert!(state.handler.borrow().is_some());
+    assert!(state.clear_if(&second));
+    assert!(state.handler.borrow().is_none());
+    assert!(!state.clear_if(&second), "nothing left to clear");
+  }
+
+  #[test]
+  fn a_body_face_in_front_of_a_quad_gives_the_click_to_nobody() {
+    let face = SelectionItem::Face {
+      body: BodyId(1),
+      index: 0,
+    };
+    assert!(
+      !observers_get_plane(true, None),
+      "a dialog asks: no sketch plane action"
+    );
+    assert!(!observers_get_plane(false, Some(&face)));
+    assert!(observers_get_plane(false, None), "a new sketch asks for its plane");
+    let _ = OriginAxis::X;
   }
 }

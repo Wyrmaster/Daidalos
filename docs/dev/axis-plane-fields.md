@@ -20,6 +20,8 @@ the field asks (it is the first empty required field, or its "Select" toggle is 
 | Extrude and other extents (`extrude.rs`) | `TO_PLANE` | Plane | plane | Extent is To plane |
 | New Sketch (`sketching/tool.rs`, FR-18) | (no field) | the plane of the sketch | plane | the sketch waits for its plane |
 
+Re-checked on the tree merged with main (Scale only got numeric per-axis factors; no new axis or plane field).
+
 All of them hold one reference (`multiple: false`). Not in the list: the Axis construction dialog (`AxisEditor`) takes
 points or a straight edge, Scale has no axis, Sweep and Loft take paths and profiles.
 

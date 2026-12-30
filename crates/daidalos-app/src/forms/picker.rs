@@ -14,6 +14,7 @@ use super::pickset::PickSet;
 use super::route::{Router, plural};
 use super::session::FormSession;
 use crate::viewport::origin::OriginPick;
+use crate::viewport::origin_pick::OriginHandler;
 use crate::viewport::selection::{ObserverId, PickFilter, SelectionEvent, SelectionItem, SelectionStore};
 use crate::viewport::widget::{ItemReference, Viewport};
 
@@ -63,6 +64,8 @@ pub struct Picker {
   retry: Cell<u8>,
   /// Whether the picker listens (the scene observer of the viewport cannot be taken away).
   live: Cell<bool>,
+  /// The handler this picker gave the viewport for clicks on origin axes and planes.
+  origin_handler: RefCell<Option<OriginHandler>>,
 }
 
 /// The viewport's expansions of a pick, and the closed profiles of a sketch of the form's document.
@@ -98,6 +101,7 @@ impl Picker {
       observer: Cell::new(None),
       retry: Cell::new(0),
       live: Cell::new(false),
+      origin_handler: RefCell::default(),
     })
   }
 
@@ -131,11 +135,13 @@ impl Picker {
     });
     self.viewport.set_additive_clicks(self.form.wants_additive());
     let origin: Weak<Self> = Rc::downgrade(self);
-    self.viewport.set_origin_handler(Some(Rc::new(move |pick| {
+    let handler: OriginHandler = Rc::new(move |pick| {
       if let Some(picker) = origin.upgrade().filter(|picker| picker.live.get()) {
         picker.origin_picked(pick);
       }
-    })));
+    });
+    self.viewport.set_origin_handler(Rc::clone(&handler));
+    *self.origin_handler.borrow_mut() = Some(handler);
     self.selection_changed();
     self.sync_filter();
   }
@@ -149,8 +155,9 @@ impl Picker {
     self.set_selecting(None);
     self.release_filters();
     self.viewport.set_additive_clicks(false);
-    self.viewport.set_origin_handler(None);
-    self.viewport.set_origin_axes(false);
+    if let Some(handler) = self.origin_handler.take() {
+      self.viewport.clear_origin_handler(&handler);
+    }
     self.form.set_picking(false);
   }
 

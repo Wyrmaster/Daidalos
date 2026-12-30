@@ -889,7 +889,9 @@ impl Viewport {
     if self.take_origin_click(at, item.as_ref()) {
       return false;
     }
-    let plane = item.is_none().then(|| self.origin_plane_at(at)).flatten();
+    let plane = super::origin_pick::observers_get_plane(self.has_origin_handler(), item.as_ref())
+      .then(|| self.origin_plane_at(at))
+      .flatten();
     let changed = self.selection.click(mode, item);
     if let Some(plane) = plane {
       let observers: Vec<PlaneObserver> = self.plane_observers.borrow().clone();
