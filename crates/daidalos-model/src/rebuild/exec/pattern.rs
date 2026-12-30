@@ -7,7 +7,7 @@ use super::super::error::{StepError, StepResult};
 use super::super::params::Count;
 use super::path::sample;
 use super::profile::path_curves;
-use super::transform::{apply_copies, feature_tool};
+use super::transform::{apply_copies, feature_tool, unique_bodies};
 use crate::document::{AxisRef, Expression, PathRef, PatternKind, PatternStep};
 
 /// A pattern with every number evaluated.
@@ -121,7 +121,7 @@ fn along_path(cx: &mut Exec, path: &PathRef, count: &Expression, distance: Optio
 }
 
 fn repeat_bodies(cx: &mut Exec, step: &PatternStep, pattern: &Pattern) -> StepResult<()> {
-  for body in &step.bodies {
+  for body in &unique_bodies(&step.bodies) {
     cx.check_cancel()?;
     let shape = cx.body_shape(*body)?;
     let copies = pattern.copies(cx, &shape)?;

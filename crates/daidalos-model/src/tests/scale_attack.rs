@@ -300,7 +300,6 @@ fn a_body_that_does_not_exist_is_a_step_error() {
 }
 
 #[test]
-#[ignore = "bug F-1: a body listed twice in a Scale step is scaled twice (factor squared)"]
 fn a_body_listed_twice_is_scaled_once() {
   let mut plate = plate();
   let step = plate
