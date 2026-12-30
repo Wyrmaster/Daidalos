@@ -415,14 +415,48 @@ pub struct RotationSpec {
   pub angle: Expression,
 }
 
-/// Scale bodies uniformly about the origin.
+/// The point a [`ScaleStep`] keeps fixed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ScaleCentre {
+  /// The coordinate origin (what steps from before this option did).
+  #[default]
+  Origin,
+  /// The centre of the common bounding box of all bodies of the step.
+  BodyCentre,
+  /// The centre of a face.
+  Face {
+    /// The face.
+    face: FaceRef,
+  },
+  /// A point (x, y, z), such as a vertex.
+  Point {
+    /// The coordinates.
+    point: [Expression; 3],
+  },
+}
+
+impl ScaleCentre {
+  /// Whether this is the origin (not written to files, so old steps stay as they were).
+  pub fn is_origin(&self) -> bool {
+    matches!(self, Self::Origin)
+  }
+}
+
+/// Scale bodies about a fixed point, by one factor or by one factor per axis.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScaleStep {
   /// The bodies.
   pub bodies: Vec<BodyId>,
-  /// The factor.
+  /// The factor (used when `factors` is `None`).
   pub factor: Expression,
+  /// The point that stays where it is; a step from before this option loads as the origin.
+  #[serde(default, skip_serializing_if = "ScaleCentre::is_origin")]
+  pub centre: ScaleCentre,
+  /// One factor for each of x, y and z; `None` is a uniform scale by `factor`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub factors: Option<[Expression; 3]>,
 }
 
 /// Combine bodies.

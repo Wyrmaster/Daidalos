@@ -1,18 +1,27 @@
 //! The Move/Copy and Scale dialogs (AC-4.9). Move: bodies, a translation (x, y, z), an optional rotation about an axis
 //! (done first, then the translation) and "copy", which leaves the original and makes a new body per copied body (the body
 //! records are added and removed with the step, like the operation of an extrusion). Scale: bodies and a uniform factor
-//! about the origin (the payload has neither a per-axis factor nor another centre).
+//! about a fixed point (body centre, coordinate origin, face centre, point or vertex), with one factor or one per axis.
 
-use daidalos_kernel::MAX_SIZE;
-use daidalos_model::document::{BodyKind, Document, MoveStep, RotationSpec, ScaleStep, StepId, StepKind};
+use daidalos_kernel::{Kernel, MAX_SIZE};
+use daidalos_model::document::{
+  BodyKind, Document, Expression, MoveStep, RotationSpec, ScaleCentre, ScaleStep, StepId, StepKind,
+};
+use daidalos_model::rebuild::Model;
+use glam::Vec3;
 
 use super::candidates;
+use super::construct::load_point;
 use super::editor::StepEditor;
 use super::expr::ExprKind;
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
-use super::helpers::{axis_in, bodies_in, expression_field, expression_of, flag_field, optional_refs_field};
+use super::helpers::{
+  axis_in, bodies_in, choice_field, expression_field, expression_of, flag_field, optional_refs_field,
+  point_expressions, point_in, ref_field,
+};
 use super::operation;
 use crate::session::{EditError, EditResult};
+use crate::tools::overlay::{Anchor, OverlayItem, Stroke};
 
 pub const BODIES: &str = "bodies";
 pub const X: &str = "x";
@@ -23,6 +32,13 @@ pub const AXIS: &str = "axis";
 pub const ANGLE: &str = "angle";
 pub const COPY: &str = "copy";
 pub const FACTOR: &str = "factor";
+pub const ABOUT: &str = "about";
+pub const CENTRE_FACE: &str = "centre-face";
+pub const CENTRE_POINT: &str = "centre-point";
+pub const UNIFORM: &str = "uniform";
+pub const FACTOR_X: &str = "factor-x";
+pub const FACTOR_Y: &str = "factor-y";
+pub const FACTOR_Z: &str = "factor-z";
 
 /// The factors that make sense: a thousandth up to a thousand times.
 const MIN_FACTOR: f64 = 1e-3;
@@ -187,6 +203,88 @@ fn add_copies(document: &mut Document, step: StepId, copies: usize) -> EditResul
   Ok(())
 }
 
+/// The "Scale about" choices, in the order of the choice field.
+const ABOUT_NAMES: [&str; 4] = [
+  "Body centre",
+  "Coordinate origin",
+  "Selected face",
+  "Selected point or vertex",
+];
+const ABOUT_BODY_CENTRE: usize = 0;
+const ABOUT_ORIGIN: usize = 1;
+const ABOUT_FACE: usize = 2;
+const ABOUT_POINT: usize = 3;
+
+impl ScaleEditor {
+  /// The factors of the step: `None` for a uniform scale.
+  fn per_axis(values: &FormValues) -> Result<Option<[Expression; 3]>, FormProblem> {
+    if values.flag(UNIFORM) {
+      return Ok(None);
+    }
+    Ok(Some([
+      expression_of(values, FACTOR_X)?,
+      expression_of(values, FACTOR_Y)?,
+      expression_of(values, FACTOR_Z)?,
+    ]))
+  }
+
+  fn centre(values: &FormValues) -> Result<ScaleCentre, FormProblem> {
+    match values.choice(ABOUT) {
+      ABOUT_ORIGIN => Ok(ScaleCentre::Origin),
+      ABOUT_FACE => match values.refs(CENTRE_FACE).first() {
+        Some(RefValue::Face(face)) => Ok(ScaleCentre::Face { face: face.clone() }),
+        _ => Err(FormProblem::on(CENTRE_FACE, "Select the face to scale about.")),
+      },
+      ABOUT_POINT => point_in(values, CENTRE_POINT)
+        .map(|point| ScaleCentre::Point {
+          point: point_expressions(point),
+        })
+        .ok_or_else(|| FormProblem::on(CENTRE_POINT, "Select the point or vertex to scale about.")),
+      _ => Ok(ScaleCentre::BodyCentre),
+    }
+  }
+
+  /// Where the fixed point is, for the marker in the viewport.
+  fn fixed_point(values: &FormValues, preview: Option<&Model>) -> Option<[f32; 3]> {
+    let point = match values.choice(ABOUT) {
+      ABOUT_ORIGIN => [0.0; 3],
+      ABOUT_FACE => face_centre(values)?,
+      ABOUT_POINT => point_in(values, CENTRE_POINT)?,
+      _ => body_centre(&bodies_in(values, BODIES), preview?)?,
+    };
+    Some(point.map(|value| value as f32))
+  }
+}
+
+/// The centre of the picked face, as far as its reference remembers it.
+fn face_centre(values: &FormValues) -> Option<[f64; 3]> {
+  match values.refs(CENTRE_FACE).first() {
+    Some(RefValue::Face(face)) => Some(face.hint.as_ref()?.centroid),
+    _ => None,
+  }
+}
+
+/// The centre of the common bounding box of the bodies in the model of the preview (it does not change by scaling).
+fn body_centre(bodies: &[daidalos_model::document::BodyId], model: &Model) -> Option<[f64; 3]> {
+  // never wait for the rebuild on the UI thread: without the kernel the marker is left out until the next refresh
+  let kernel = Kernel::try_lock()?;
+  let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+  for body in bodies {
+    let bounds = match (model.body(*body), model.meshes().get(body)) {
+      (Some(shape), _) => kernel.bounding_box(shape).ok()?,
+      (None, Some(mesh)) => mesh.bounds(),
+      (None, None) => return None,
+    };
+    for axis in 0..3 {
+      min[axis] = min[axis].min(bounds.min[axis]);
+      max[axis] = max[axis].max(bounds.max[axis]);
+    }
+  }
+  min[0]
+    .is_finite()
+    .then(|| std::array::from_fn(|axis| (min[axis] + max[axis]) / 2.0))
+}
+
 impl StepEditor for ScaleEditor {
   fn title(&self) -> &'static str {
     "Scale"
@@ -197,22 +295,43 @@ impl StepEditor for ScaleEditor {
   }
 
   fn fields(&self) -> Vec<FieldDesc> {
+    let factor = |id, label, hint| expression_field(id, label, hint, ExprKind::Number, Some((MIN_FACTOR, MAX_FACTOR)));
     vec![
       bodies_field(),
-      expression_field(
-        FACTOR,
-        "Factor",
-        "The same in every direction, about the origin (2 doubles every size)",
-        ExprKind::Number,
-        Some((MIN_FACTOR, MAX_FACTOR)),
+      choice_field(ABOUT, "Scale about", "The point that stays where it is", &ABOUT_NAMES),
+      ref_field(
+        CENTRE_FACE,
+        "Face",
+        "The centroid of this face stays where it is",
+        RefKind::Face,
+        false,
       ),
+      ref_field(
+        CENTRE_POINT,
+        "Point",
+        "This point or vertex stays where it is",
+        RefKind::Point,
+        false,
+      ),
+      flag_field(UNIFORM, "Uniform", "The same factor in every direction"),
+      factor(FACTOR, "Factor", "2 doubles every size"),
+      factor(FACTOR_X, "Factor X", "Along the X direction of the model"),
+      factor(FACTOR_Y, "Factor Y", "Along the Y direction of the model"),
+      factor(FACTOR_Z, "Factor Z", "Along the Z direction of the model"),
     ]
   }
 
   fn defaults(&self, _: &Document) -> FormValues {
     let mut values = FormValues::default();
     values.set(BODIES, FieldValue::Refs(Vec::new()));
+    values.set(ABOUT, FieldValue::Choice(ABOUT_BODY_CENTRE));
+    values.set(CENTRE_FACE, FieldValue::Refs(Vec::new()));
+    values.set(CENTRE_POINT, FieldValue::Refs(Vec::new()));
+    values.set(UNIFORM, FieldValue::Bool(true));
     values.set(FACTOR, FieldValue::Text("2".to_string()));
+    for field in [FACTOR_X, FACTOR_Y, FACTOR_Z] {
+      values.set(field, FieldValue::Text("1".to_string()));
+    }
     values
   }
 
@@ -226,11 +345,50 @@ impl StepEditor for ScaleEditor {
       FieldValue::Refs(step.bodies.iter().copied().map(RefValue::Body).collect()),
     );
     values.set(FACTOR, FieldValue::Text(step.factor.as_str().to_string()));
+    if let Some(factors) = &step.factors {
+      values.set(UNIFORM, FieldValue::Bool(false));
+      for (field, factor) in [FACTOR_X, FACTOR_Y, FACTOR_Z].into_iter().zip(factors) {
+        values.set(field, FieldValue::Text(factor.as_str().to_string()));
+      }
+    }
+    match &step.centre {
+      ScaleCentre::Origin => values.set(ABOUT, FieldValue::Choice(ABOUT_ORIGIN)),
+      ScaleCentre::BodyCentre => {}
+      ScaleCentre::Face { face } => {
+        values.set(ABOUT, FieldValue::Choice(ABOUT_FACE));
+        values.set(CENTRE_FACE, FieldValue::Refs(vec![RefValue::Face(face.clone())]));
+      }
+      ScaleCentre::Point { point } => {
+        values.set(ABOUT, FieldValue::Choice(ABOUT_POINT));
+        values.set(CENTRE_POINT, FieldValue::Refs(vec![load_point(point, document)?]));
+      }
+    }
     Ok(values)
   }
 
+  fn is_visible(&self, field: &str, values: &FormValues) -> bool {
+    match field {
+      CENTRE_FACE => values.choice(ABOUT) == ABOUT_FACE,
+      CENTRE_POINT => values.choice(ABOUT) == ABOUT_POINT,
+      FACTOR => values.flag(UNIFORM),
+      FACTOR_X | FACTOR_Y | FACTOR_Z => !values.flag(UNIFORM),
+      _ => true,
+    }
+  }
+
   fn candidates(&self, _: &str, kind: RefKind, _: &FormValues, document: &Document) -> Vec<(String, RefValue)> {
-    all_bodies(document, kind)
+    match kind {
+      RefKind::Point => candidates::origin_point(),
+      other => all_bodies(document, other),
+    }
+  }
+
+  fn hint(&self, field: &str, values: &FormValues, _: &Document) -> Option<String> {
+    let texts = [FACTOR_X, FACTOR_Y, FACTOR_Z].map(|id| values.text(id).trim().to_string());
+    let differ = texts.iter().any(|text| *text != texts[0]);
+    (field == UNIFORM && !values.flag(UNIFORM) && differ).then(|| {
+      "Different factors turn curved faces into approximated surfaces (a circle becomes an ellipse)".to_string()
+    })
   }
 
   fn build(&self, values: &FormValues, _: &Document) -> Result<StepKind, FormProblem> {
@@ -238,9 +396,34 @@ impl StepEditor for ScaleEditor {
     if bodies.is_empty() {
       return Err(FormProblem::on(BODIES, "Select the bodies to scale."));
     }
+    let factors = Self::per_axis(values)?;
+    let factor = if factors.is_some() {
+      Expression::new("1").expect("1 is a short expression")
+    } else {
+      expression_of(values, FACTOR)?
+    };
     Ok(StepKind::Scale(ScaleStep {
       bodies,
-      factor: expression_of(values, FACTOR)?,
+      factor,
+      centre: Self::centre(values)?,
+      factors,
     }))
+  }
+
+  fn overlay_with(&self, values: &FormValues, _: &Document, preview: Option<(&Model, StepId)>) -> Vec<OverlayItem> {
+    let Some(at) = Self::fixed_point(values, preview.map(|(model, _)| model)) else {
+      return Vec::new();
+    };
+    vec![
+      OverlayItem::Point {
+        at: Anchor::World(Vec3::from(at)),
+        stroke: Stroke::Construction,
+      },
+      OverlayItem::Label {
+        at: Anchor::World(Vec3::from(at)),
+        text: "Fixed point".to_string(),
+        stroke: Stroke::Construction,
+      },
+    ]
   }
 }

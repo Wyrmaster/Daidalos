@@ -1,7 +1,10 @@
 // Rigid motion, scaling and mirroring of shapes. All of them return a copy and leave the input untouched.
 #include "daidalos-kernel/src/internal.h"
 
+#include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <gp_GTrsf.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Trsf.hxx>
@@ -47,6 +50,24 @@ std::unique_ptr<OcctShape> scale_shape(const OcctShape &shape, double cx, double
     gp_Trsf scaling;
     scaling.SetScale(to_point({cx, cy, cz}, "scale centre"), factor);
     return transformed(shape, scaling);
+  });
+}
+
+// Scales about the centre with a factor per axis. The general transformation turns curved surfaces into B-spline
+// approximations (a circle becomes an ellipse), so the result is checked like a new solid.
+std::unique_ptr<OcctShape> scale_axes_shape(const OcctShape &shape, const AxisScaleSpec &scale) {
+  return guarded([&] {
+    const gp_Pnt centre = to_point(scale.centre, "scale centre");
+    require_positive(scale.factors[0], "x scale factor");
+    require_positive(scale.factors[1], "y scale factor");
+    require_positive(scale.factors[2], "z scale factor");
+    gp_GTrsf scaling;
+    scaling.SetVectorialPart(gp_Mat(scale.factors[0], 0.0, 0.0, 0.0, scale.factors[1], 0.0, 0.0, 0.0, scale.factors[2]));
+    // p' = c + D (p - c) = D p + (c - D c)
+    scaling.SetTranslationPart(gp_XYZ(centre.X() * (1.0 - scale.factors[0]), centre.Y() * (1.0 - scale.factors[1]),
+                                      centre.Z() * (1.0 - scale.factors[2])));
+    BRepBuilderAPI_GTransform maker(shape.shape, scaling, true);
+    return sound_result(finished(maker, "scaled shape"), "scale", "the scaled shape is empty");
   });
 }
 

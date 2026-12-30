@@ -374,6 +374,8 @@ fn move_copy_and_scale() {
     StepKind::Scale(ScaleStep {
       bodies: vec![copy],
       factor: expr("2"),
+      centre: crate::document::ScaleCentre::Origin,
+      factors: None,
     }),
   );
   let model = rebuild(&Engine::new(), document);

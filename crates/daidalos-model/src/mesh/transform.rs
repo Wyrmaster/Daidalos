@@ -12,12 +12,21 @@ impl MeshData {
 
   /// A copy scaled about the origin by a finite `factor` above zero (a mirror is not a scale).
   pub fn scaled(&self, factor: f64) -> MeshResult<Self> {
-    if !(factor.is_finite() && factor > 0.0) {
-      return Err(MeshError::BadTransform(format!(
-        "the scale factor must be a number above zero, not {factor}"
-      )));
+    self.scaled_about([0.0; 3], [factor; 3])
+  }
+
+  /// A copy scaled about `centre` (mm) by one finite factor above zero per axis (x, y, z); the centre stays where
+  /// it is.
+  pub fn scaled_about(&self, centre: [f64; 3], factors: [f64; 3]) -> MeshResult<Self> {
+    check_finite(&centre)?;
+    for factor in factors {
+      if !(factor.is_finite() && factor > 0.0) {
+        return Err(MeshError::BadTransform(format!(
+          "the scale factor must be a number above zero, not {factor}"
+        )));
+      }
     }
-    self.mapped(|point| point.map(|value| value * factor))
+    self.mapped(|point| std::array::from_fn(|axis| centre[axis] + (point[axis] - centre[axis]) * factors[axis]))
   }
 
   /// A copy rotated by `angle` (radians) about the axis through `origin` with the direction `axis`.

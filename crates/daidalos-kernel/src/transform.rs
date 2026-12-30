@@ -134,6 +134,17 @@ impl Kernel {
     )?))
   }
 
+  /// Scales a copy about `center` with one factor per axis (x, y, z). Unless the factors are equal this turns curved
+  /// surfaces into approximated B-spline surfaces, and the result can be an invalid solid for unusual shapes (reported
+  /// as an error). Every factor must be within [`MIN_SIZE`](crate::MIN_SIZE)..=[`MAX_SIZE`](crate::MAX_SIZE).
+  pub fn scale_axes(&self, shape: &Shape, center: [f64; 3], factors: [f64; 3]) -> KernelResult<Shape> {
+    let scale = ffi::AxisScaleSpec {
+      centre: center,
+      factors,
+    };
+    Ok(Shape::from_ffi(ffi::scale_axes_shape(shape.as_ffi(), &scale)?))
+  }
+
   /// Mirrors a copy about the plane through `origin` with the given `normal`.
   pub fn mirror(&self, shape: &Shape, origin: [f64; 3], normal: [f64; 3]) -> KernelResult<Shape> {
     let plane = ffi::AxisSpec {

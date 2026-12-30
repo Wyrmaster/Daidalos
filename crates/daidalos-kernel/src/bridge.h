@@ -31,6 +31,7 @@ struct PlaneSpec;
 struct AxisSpec;
 struct CurveSpec;
 struct MoveSpec;
+struct AxisScaleSpec;
 struct HoleSpec;
 struct FaceInfo;
 struct EdgeInfo;
@@ -108,6 +109,7 @@ void write_step_file(rust::Str path, const OcctShapeList &shapes);
 // transform.cpp
 std::unique_ptr<OcctShape> move_shape(const OcctShape &shape, const MoveSpec &move);
 std::unique_ptr<OcctShape> scale_shape(const OcctShape &shape, double cx, double cy, double cz, double factor);
+std::unique_ptr<OcctShape> scale_axes_shape(const OcctShape &shape, const AxisScaleSpec &scale);
 std::unique_ptr<OcctShape> mirror_shape(const OcctShape &shape, const AxisSpec &plane);
 
 } // namespace daidalos

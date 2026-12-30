@@ -2,7 +2,7 @@
 //! [`Kernel`], which can only be obtained by holding the lock. The operations live in per-area modules
 //! (`primitives`, `query`, `profile`, `features`, `transform`) as further `impl Kernel` blocks.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 
 static KERNEL_LOCK: Mutex<()> = Mutex::new(());
 
@@ -19,6 +19,19 @@ impl Kernel {
   pub fn lock() -> Self {
     Self {
       _guard: KERNEL_LOCK.lock().unwrap_or_else(PoisonError::into_inner),
+    }
+  }
+
+  /// The guard when the kernel is free right now, `None` when another thread holds it (for the UI thread, which must
+  /// not wait for a rebuild).
+  #[must_use = "the kernel lock is released as soon as the guard is dropped"]
+  pub fn try_lock() -> Option<Self> {
+    match KERNEL_LOCK.try_lock() {
+      Ok(guard) => Some(Self { _guard: guard }),
+      Err(TryLockError::Poisoned(poisoned)) => Some(Self {
+        _guard: poisoned.into_inner(),
+      }),
+      Err(TryLockError::WouldBlock) => None,
     }
   }
 }

@@ -547,6 +547,8 @@ fn bodies_must_exist_before_the_step_that_uses_them() {
     StepKind::Scale(crate::document::ScaleStep {
       bodies: vec![body],
       factor: expression("2"),
+      centre: crate::document::ScaleCentre::Origin,
+      factors: None,
     })
   };
   assert!(
