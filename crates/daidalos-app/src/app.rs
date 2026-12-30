@@ -3,9 +3,8 @@
 use crate::bench::{self, BenchOptions};
 use crate::settings::LayoutStore;
 use crate::smoke_launch;
-use crate::viewport::actions;
 use crate::workers;
-use crate::{about, screenshots, shortcuts, smoke, window};
+use crate::{about, keymap, screenshots, shortcuts, smoke, window};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::process::ExitCode;
@@ -114,25 +113,6 @@ pub fn parse_options(args: impl IntoIterator<Item = String>) -> Options {
   options
 }
 
-pub const ACCELERATORS: [(&str, &[&str]); 16] = [
-  ("app.quit", &["<Primary>q"]),
-  ("win.new", &["<Primary>n"]),
-  ("win.open", &["<Primary>o"]),
-  ("win.save", &["<Primary>s"]),
-  ("win.save-as", &["<Primary><Shift>s"]),
-  ("win.import", &["<Primary>i"]),
-  ("win.export", &["<Primary>e"]),
-  ("win.toggle-browser", &["F9"]),
-  ("win.toggle-properties", &["<Shift>F9"]),
-  ("win.undo", &["<Primary>z"]),
-  ("win.redo", &["<Primary><Shift>z"]),
-  ("win.parameters", &["<Primary><Alt>r"]),
-  ("win.measure", &["<Primary>m"]),
-  ("win.settings", &["<Primary>comma"]),
-  ("app.shortcuts", &["<Primary>question"]),
-  ("app.help", &[crate::manual::ACCELERATOR]),
-];
-
 /// The application's resources (its icons) are part of the binary; the icon theme looks into them.
 const RESOURCE_PREFIX: &str = "/io/github/Wyrmaster/Daidalos";
 
@@ -175,10 +155,6 @@ fn add_app_actions(app: &adw::Application) {
   app.add_action(&shortcuts);
   app.add_action(&quit);
   app.add_action(&about);
-  for (action, keys) in ACCELERATORS {
-    app.set_accels_for_action(action, keys);
-  }
-  actions::set_accelerators(app);
 }
 
 /// What this run is for, besides showing a window.
@@ -205,6 +181,7 @@ fn activate(app: &adw::Application, launch: &Launch) {
   }
   let scripted = launch.smoke || launch.bench.is_some() || launch.screenshots.is_some();
   let store = Rc::new(LayoutStore::open(scripted));
+  keymap::apply::install(app, &store);
   watch_launch_warnings(launch);
   let shell = window::build(app, store, !scripted);
   if launch.screenshots.is_some() {

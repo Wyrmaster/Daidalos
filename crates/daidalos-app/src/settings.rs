@@ -4,6 +4,7 @@
 //! application never panics because of missing settings.
 
 pub mod grid_precision;
+pub mod shortcuts;
 pub mod work_area;
 
 #[cfg(test)]
@@ -128,6 +129,8 @@ pub struct LayoutStore {
   fit_watchers: Rc<FitWatchers>,
   /// The colour scheme of the work area (FR-22).
   work_area: work_area::State,
+  /// The changed shortcuts (FR-23).
+  shortcuts: shortcuts::State,
 }
 
 /// Directories with compiled schemas to try before the system installation: the entries of `GSETTINGS_SCHEMA_DIR`
@@ -181,6 +184,7 @@ impl LayoutStore {
       auto_fit: Cell::new(false),
       fit_watchers: Rc::default(),
       work_area: work_area::State::default(),
+      shortcuts: shortcuts::State::default(),
     }
   }
 
@@ -204,6 +208,7 @@ impl LayoutStore {
       auto_fit: Cell::new(false),
       fit_watchers: Rc::default(),
       work_area: work_area::State::default(),
+      shortcuts: shortcuts::State::default(),
     }
   }
 

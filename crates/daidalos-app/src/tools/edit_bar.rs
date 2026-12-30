@@ -56,20 +56,6 @@ pub fn buttons(
     .collect()
 }
 
-/// "Shift+Ctrl+X" (GTK's order) as "Ctrl+Shift+X", the order of the manual: Ctrl, Shift, Alt, Super, then the key.
-pub fn normalise_shortcut(label: &str) -> String {
-  let rank = |part: &str| match part {
-    "Ctrl" => 0,
-    "Shift" => 1,
-    "Alt" => 2,
-    "Super" => 3,
-    _ => 4,
-  };
-  let mut parts: Vec<&str> = label.split('+').collect();
-  parts.sort_by_key(|part| rank(part));
-  parts.join("+")
-}
-
 /// What the bar shows: nothing known yet, hidden, or these buttons.
 #[derive(Debug, Default)]
 pub struct EditBarState {
@@ -93,6 +79,11 @@ impl EditBarState {
       _ => false,
     };
     self.shown.is_none() || !same
+  }
+
+  /// Forgets what is shown, so the next `needs_work` asks for the buttons again (the keys in the tooltips changed).
+  pub fn forget(&mut self) {
+    self.shown = None;
   }
 
   pub fn set(&mut self, shown: Option<Vec<EditButton>>, document: Option<&Arc<Document>>) {
@@ -226,12 +217,5 @@ mod tests {
     for _ in 0..64 {
       assert!(state.needs_work(Some(&doc())));
     }
-  }
-
-  #[test]
-  fn a_shortcut_label_is_in_the_order_of_the_manual() {
-    assert_eq!(normalise_shortcut("Shift+Ctrl+X"), "Ctrl+Shift+X");
-    assert_eq!(normalise_shortcut("Alt+Ctrl+M"), "Ctrl+Alt+M");
-    assert_eq!(normalise_shortcut("F1"), "F1");
   }
 }

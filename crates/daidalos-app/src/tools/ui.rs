@@ -241,7 +241,7 @@ pub struct Parts<'a> {
 
 impl ToolsUi {
   /// Builds the tool UI: actions, accelerators, overlay, hint line, controllers.
-  pub fn install(app: &adw::Application, registry: ToolRegistry, parts: &Parts) -> Rc<Self> {
+  pub fn install(registry: ToolRegistry, parts: &Parts) -> Rc<Self> {
     let watcher = Rc::new(FailureWatcher::default());
     // The canvas is under the hint, the bar and the buttons: its veil dims the model, not them.
     let canvas = gtk::DrawingArea::new();
@@ -300,8 +300,9 @@ impl ToolsUi {
     ui.finish.connect_clicked(ui.sender("finish"));
     ui.status.connect_clicked(ui.sender("status"));
     super::context_menu::install(parts.viewport);
-    ui.add_actions(app);
-    ui.add_view_action(app);
+    ui.add_actions();
+    ui.add_view_action();
+    ui.follow_keys();
     ui.cancel_when_measuring();
     ui.follow_session();
     ui.paint_overlay();
@@ -311,7 +312,7 @@ impl ToolsUi {
 
   // ----- actions -----
 
-  fn add_actions(self: &Rc<Self>, app: &adw::Application) {
+  fn add_actions(self: &Rc<Self>) {
     for def in self.registry.defs() {
       let name = action_name(def.id);
       let action = gio::SimpleAction::new(&name, None);
@@ -322,9 +323,6 @@ impl ToolsUi {
         }
       });
       self.window.add_action(&action);
-      if let Some(accel) = def.accel {
-        app.set_accels_for_action(&format!("win.{name}"), &[accel]);
-      }
     }
     let edit = gio::SimpleAction::new("edit-step", Some(glib::VariantTy::UINT64));
     let weak = Rc::downgrade(self);
@@ -714,7 +712,7 @@ impl ToolsUi {
   }
 
   /// The window action of the View menu that shows or hides the constraint symbols.
-  fn add_view_action(self: &Rc<Self>, app: &adw::Application) {
+  fn add_view_action(self: &Rc<Self>) {
     let action = gio::SimpleAction::new("sketch-constraints", None);
     let weak = Rc::downgrade(self);
     action.connect_activate(move |_, _| {
@@ -723,7 +721,17 @@ impl ToolsUi {
       }
     });
     self.window.add_action(&action);
-    app.set_accels_for_action("win.sketch-constraints", &["<Ctrl><Alt>k"]);
+  }
+
+  /// The tooltips of the Create/Edit bar name the keys of the tools; they are worked out again when the keys change.
+  fn follow_keys(self: &Rc<Self>) {
+    let weak = Rc::downgrade(self);
+    crate::keymap::live::on_change(move || {
+      if let Some(ui) = weak.upgrade() {
+        ui.edit_shows.borrow_mut().forget();
+        ui.refresh_edit_bar();
+      }
+    });
   }
 
   // ----- the Create/Edit bar -----
@@ -741,17 +749,11 @@ impl ToolsUi {
     self.edit_shows.borrow().buttons().map(<[EditButton]>::to_vec)
   }
 
-  /// The label of the key of a tool ("Ctrl+Shift+X"), as the application has it.
+  /// The label of the key of a tool ("Ctrl+Shift+X") in force, `None` when it has none.
   fn shortcut_of(&self, id: &str) -> Option<String> {
-    let app = self.window.application()?;
-    let accel = app
-      .accels_for_action(&format!("win.{}", action_name(id)))
+    crate::keymap::live::labels(&format!("win.{}", action_name(id)))
       .into_iter()
-      .next()?;
-    let (key, modifiers) = gtk::accelerator_parse(accel.as_str())?;
-    Some(super::edit_bar::normalise_shortcut(&gtk::accelerator_get_label(
-      key, modifiers,
-    )))
+      .next()
   }
 
   /// Rebuilds the bar when its buttons or its visibility changed; it is hidden while a sketch is open (the sketch

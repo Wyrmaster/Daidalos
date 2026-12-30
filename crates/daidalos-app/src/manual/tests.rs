@@ -220,112 +220,35 @@ fn every_tool_section_of_the_reference_shows_a_screenshot() {
 
 // --- The shortcut tables against the registered accelerators (AC-11.6) -----------------------------------------------
 
-/// The title the shortcut tables give to an action that is not a tool.
-const TITLES: [(&str, &str); 28] = [
-  ("app.quit", "Quit"),
-  ("win.new", "New"),
-  ("win.open", "Open"),
-  ("win.save", "Save"),
-  ("win.save-as", "Save As"),
-  ("win.import", "Import"),
-  ("win.export", "Export"),
-  ("win.toggle-browser", "Browser"),
-  ("win.toggle-properties", "Properties"),
-  ("win.undo", "Undo"),
-  ("win.redo", "Redo"),
-  ("win.parameters", "Parameters"),
-  ("win.measure", "Measure"),
-  ("win.settings", "Settings"),
-  ("app.shortcuts", "Keyboard Shortcuts"),
-  ("app.help", "Help"),
-  ("win.view-fit", "Zoom to Fit"),
-  ("win.view-fit-selection", "Zoom to Selection"),
-  ("win.view-front", "Front"),
-  ("win.view-back", "Back"),
-  ("win.view-right", "Right"),
-  ("win.view-left", "Left"),
-  ("win.view-top", "Top"),
-  ("win.view-bottom", "Bottom"),
-  ("win.view-isometric", "Isometric"),
-  ("win.view-ortho", "Perspective / Orthographic"),
-  ("win.view-trackball", "Trackball Orbit"),
-  ("win.show-grid", "Grid"),
-];
-
-/// The name of a key as the manual writes it: `s` as `S`, `comma` as `,`, `KP_1` as `Numpad 1`.
-fn key_name(key: &str) -> String {
-  match key {
-    "comma" => ",".to_string(),
-    "question" => "?".to_string(),
-    "KP_Decimal" => "Numpad .".to_string(),
-    other => match other.strip_prefix("KP_") {
-      Some(digit) => format!("Numpad {digit}"),
-      None if other.len() == 1 => other.to_uppercase(),
-      None => other.to_string(),
-    },
-  }
-}
-
-fn modifier_name(modifier: &str) -> &'static str {
-  match modifier {
-    "Primary" | "Ctrl" | "Control" => "Ctrl",
-    "Shift" => "Shift",
-    "Alt" => "Alt",
-    other => panic!("unknown modifier {other}"),
-  }
-}
-
-/// `<Primary><Shift>s` as `Ctrl+Shift+S`.
-fn key_label(accelerator: &str) -> String {
-  let mut parts = Vec::new();
-  let mut rest = accelerator;
-  while let Some(inner) = rest.strip_prefix('<') {
-    let (modifier, after) = inner.split_once('>').unwrap_or((inner, ""));
-    parts.push(modifier_name(modifier).to_string());
-    rest = after;
-  }
-  parts.push(key_name(rest));
-  parts.join("+")
-}
-
-fn title_of(action: &str) -> &'static str {
-  TITLES
-    .iter()
-    .find(|(known, _)| *known == action)
-    .unwrap_or_else(|| {
-      panic!("{action} has an accelerator but no title in the manual's shortcut test (add it, and its table row)")
-    })
-    .1
-}
-
-/// `(title, keys)` of the action accelerators and the tools, in the order of the table of the page.
+/// `(title, keys)` of the action accelerators and the tools, in the order of the table of the page. The keys are the
+/// defaults of the table: the manual describes a fresh installation (the page says the keys can be changed).
 fn application_rows() -> Vec<(String, String)> {
-  let mut rows: Vec<(String, String)> = crate::app::ACCELERATORS
-    .iter()
-    .chain(crate::viewport::actions::ACCELERATORS.iter())
-    .map(|(action, keys)| {
-      (
-        title_of(action).to_string(),
-        keys.iter().map(|key| key_label(key)).collect::<Vec<_>>().join(", "),
-      )
-    })
-    .collect();
-  for def in crate::tools::builtin::registry().defs() {
-    rows.extend(def.accel.map(|accel| (def.label.to_string(), key_label(accel))));
-  }
-  rows
+  use crate::keymap::table::{Group, entries};
+  entries()
+    .into_iter()
+    .filter(|entry| matches!(entry.group, Group::Application | Group::View | Group::Tools))
+    // The constraint symbols have their row in the table of sketch mode; a tool without keys has no row.
+    .filter(|entry| entry.id != "win.sketch-constraints" && !entry.defaults.is_empty())
+    .map(|entry| (entry.label.clone(), labels(&entry.defaults)))
+    .collect()
 }
 
 fn view_rows() -> Vec<(String, String)> {
-  crate::viewport::actions::VIEWPORT_KEYS
-    .iter()
-    .map(|(action, keys)| {
-      (
-        title_of(action).to_string(),
-        keys.iter().map(|key| key_label(key)).collect::<Vec<_>>().join(", "),
-      )
-    })
+  use crate::keymap::table::{Group, entries};
+  entries()
+    .into_iter()
+    .filter(|entry| entry.group == Group::ViewKeys)
+    .map(|entry| (entry.label.clone(), labels(&entry.defaults)))
     .collect()
+}
+
+/// `Numpad ., Shift+Home`: the keys the way the manual writes them.
+fn labels(keys: &[String]) -> String {
+  let labels: Vec<String> = keys
+    .iter()
+    .map(|key| crate::keymap::chord::Chord::parse(key).expect(key).label())
+    .collect();
+  labels.join(", ")
 }
 
 fn table_pairs(head: &[&str]) -> Vec<(String, String)> {
@@ -350,13 +273,14 @@ fn the_shortcut_tables_equal_the_registered_accelerators() {
 }
 
 #[test]
-fn key_labels_read_like_the_keys() {
-  assert_eq!(key_label("<Primary><Shift>s"), "Ctrl+Shift+S");
-  assert_eq!(key_label("<Primary><Alt>r"), "Ctrl+Alt+R");
-  assert_eq!(key_label("<Shift>F9"), "Shift+F9");
-  assert_eq!(key_label("<Primary>comma"), "Ctrl+,");
-  assert_eq!(key_label("<Primary>KP_1"), "Ctrl+Numpad 1");
-  assert_eq!(key_label("F1"), "F1");
+fn the_sketch_letters_of_the_manual_equal_the_table() {
+  use crate::keymap::table::{Group, entries};
+  let rows = table_pairs(&["Key", "Action"]);
+  for entry in entries().into_iter().filter(|entry| entry.group == Group::Sketch) {
+    let key = labels(&entry.defaults);
+    let shown = rows.iter().any(|(shown_key, _)| shown_key.trim_matches('`') == key);
+    assert!(shown, "the page has no row for {} ({key})", entry.label);
+  }
 }
 
 #[test]

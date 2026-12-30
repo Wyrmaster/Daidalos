@@ -165,7 +165,8 @@ its extent changes, and a new sketch turns the view to look straight at its plan
 ![The sketch tool column at the left edge of the 3D view, with an example sketch](images/sketch-constraints.png)
 
 The tools are in the column at the left edge of the sketch. Hover over a button to see its name and key. A key works when
-no number is being typed.
+no number is being typed. The keys are the defaults; you can change them in the Settings window, see
+[Changing a shortcut](shortcuts.md#changing-a-shortcut).
 
 | Tool | Key | How to use it |
 |---|---|---|

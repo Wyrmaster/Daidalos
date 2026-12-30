@@ -80,49 +80,45 @@ fn install_group_actions(group: &gio::SimpleActionGroup, browser: &Rc<Browser>) 
   group.add_action(&action);
 }
 
-/// F2 renames, Delete asks to delete, while the list has the focus.
+type BrowserKey = fn(&Browser);
+
+/// While the list has the focus: rename, group and delete (F2, Ctrl+G and Delete unless the owner changed them, see
+/// `keymap`), and the Menu key and Shift+F10 for the context menu (fixed).
 pub fn install_keys(browser: &Rc<Browser>) {
   let controller = gtk::ShortcutController::new();
   controller.set_scope(gtk::ShortcutScope::Local);
   let weak = Rc::downgrade(browser);
-  let rename = gtk::CallbackAction::new(move |_, _| {
-    weak.upgrade().inspect(|browser| browser.rename_selected());
-    glib::Propagation::Stop
+  crate::keymap::apply::follow(&controller, move || {
+    let mut shortcuts = Vec::new();
+    let keyed: [(&str, BrowserKey); 3] = [
+      ("browser:rename", Browser::rename_selected),
+      ("browser:group", Browser::group_selected),
+      ("browser:delete", Browser::delete_selected),
+    ];
+    for (id, run) in keyed {
+      for trigger in crate::keymap::apply::triggers(id) {
+        shortcuts.push(gtk::Shortcut::new(Some(trigger), Some(runs(&weak, run))));
+      }
+    }
+    for trigger in ["Menu", "<Shift>F10"] {
+      let trigger = gtk::ShortcutTrigger::parse_string(trigger);
+      shortcuts.push(gtk::Shortcut::new(
+        trigger,
+        Some(runs(&weak, Browser::menu_of_selected)),
+      ));
+    }
+    shortcuts
   });
-  controller.add_shortcut(gtk::Shortcut::new(
-    gtk::ShortcutTrigger::parse_string("F2"),
-    Some(rename),
-  ));
-  let weak = Rc::downgrade(browser);
-  let group = gtk::CallbackAction::new(move |_, _| {
-    weak.upgrade().inspect(|browser| browser.group_selected());
-    glib::Propagation::Stop
-  });
-  controller.add_shortcut(gtk::Shortcut::new(
-    gtk::ShortcutTrigger::parse_string("<Control>g"),
-    Some(group),
-  ));
-  for trigger in ["Menu", "<Shift>F10"] {
-    let weak = Rc::downgrade(browser);
-    let menu = gtk::CallbackAction::new(move |_, _| {
-      weak.upgrade().inspect(|browser| browser.menu_of_selected());
-      glib::Propagation::Stop
-    });
-    controller.add_shortcut(gtk::Shortcut::new(
-      gtk::ShortcutTrigger::parse_string(trigger),
-      Some(menu),
-    ));
-  }
-  let weak = Rc::downgrade(browser);
-  let delete = gtk::CallbackAction::new(move |_, _| {
-    weak.upgrade().inspect(|browser| browser.delete_selected());
-    glib::Propagation::Stop
-  });
-  controller.add_shortcut(gtk::Shortcut::new(
-    gtk::ShortcutTrigger::parse_string("Delete"),
-    Some(delete),
-  ));
   browser.list.add_controller(controller);
+}
+
+/// An action that runs `run` on the browser (if it is still there) and stops the key.
+fn runs(browser: &std::rc::Weak<Browser>, run: fn(&Browser)) -> gtk::CallbackAction {
+  let weak = browser.clone();
+  gtk::CallbackAction::new(move |_, _| {
+    weak.upgrade().inspect(|browser| run(browser));
+    glib::Propagation::Stop
+  })
 }
 
 fn menu_item(menu: &gio::Menu, label: &str, action: &str) {

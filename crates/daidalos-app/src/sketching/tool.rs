@@ -62,24 +62,6 @@ pub fn plane_action(plane: OriginPlane) -> &'static str {
 /// How the drawing tools are grouped in the bar.
 const TOOL_GROUPS: [usize; 5] = [1, 2, 2, 2, 4];
 
-/// The keys of the drawing tools.
-const SHORTCUTS: [(char, &str); 14] = [
-  ('l', "line"),
-  ('r', "rectangle"),
-  ('c', "circle"),
-  ('a', "arc-3p"),
-  ('e', "ellipse"),
-  ('g', "polygon"),
-  ('p', "point"),
-  ('s', "spline"),
-  ('t', "trim"),
-  ('w', "extend"),
-  ('o', "offset"),
-  ('i', "mirror"),
-  ('f', "fillet"),
-  ('j', "project"),
-];
-
 fn origin_plane(plane: OriginPlane) -> Plane {
   match plane {
     OriginPlane::Xy => Plane::XY,
@@ -109,8 +91,8 @@ fn icon_button(action: &str, tip: &str, on: Option<bool>) -> PaletteButton {
 
 /// The tip of a drawing tool with its key.
 fn tool_tip(id: &str, tip: &str) -> String {
-  match SHORTCUTS.iter().find(|(_, known)| *known == id) {
-    Some((key, _)) => format!("{tip} ({})", key.to_ascii_uppercase()),
+  match crate::keymap::live::sketch_letter_of(id) {
+    Some(key) => format!("{tip} ({key})"),
     None => tip.to_string(),
   }
 }
@@ -432,8 +414,8 @@ impl SketchTool {
     !std::mem::replace(&mut work.leave_armed, true)
   }
 
-  /// Letters pick the drawing tools; `x` toggles construction geometry, `d` is the dimension tool and Shift with a letter a
-  /// constraint tool.
+  /// Letters pick the drawing tools (the letters in force, see `keymap`; by default `x` toggles construction geometry and
+  /// `d` is the dimension tool) and Shift with a letter a constraint tool.
   fn shortcut(work: &mut Work, key: ToolKey, host: &mut dyn ToolHost) -> bool {
     let ToolKey::Char(c) = key else {
       return false;
@@ -442,16 +424,13 @@ impl SketchTool {
       work.start_constraint(tool, host);
       return true;
     }
-    let c = c.to_ascii_lowercase();
-    match c {
-      'x' => work.construction = !work.construction,
-      'd' => work.start_dimension(DimTool::Smart),
-      _ => {
-        let Some((_, id)) = SHORTCUTS.iter().find(|(key, _)| *key == c) else {
-          return false;
-        };
-        work.select_drawing(id);
-      }
+    let Some(tool) = crate::keymap::live::sketch_tool_of(c) else {
+      return false;
+    };
+    match tool.as_str() {
+      "construction" => work.construction = !work.construction,
+      "dimension" => work.start_dimension(DimTool::Smart),
+      id => work.select_drawing(id),
     }
     true
   }

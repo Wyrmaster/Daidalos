@@ -130,6 +130,55 @@ fn check_accelerators(audit: &Audit) {
   );
 }
 
+/// The table of the editable shortcuts (FR-23) against the launched window: every window-wide shortcut names an action that
+/// exists and has exactly its keys registered, and every key of the table (the keys of the 3D view, the sketch letters
+/// and the browser's keys too) parses.
+fn check_keymap(audit: &Audit) {
+  use crate::keymap::table::Scope;
+  let (globals, missing, wrong, unparsable) = crate::keymap::live::with(|keymap| {
+    let globals: Vec<&str> = keymap
+      .entries()
+      .iter()
+      .filter(|entry| entry.scope == Scope::Global)
+      .map(|entry| entry.id.as_str())
+      .collect();
+    let missing: Vec<&str> = globals.iter().copied().filter(|id| !exists(audit, id)).collect();
+    let wrong: Vec<&str> = globals
+      .iter()
+      .copied()
+      .filter(|id| {
+        let registered: Vec<String> = audit
+          .app
+          .accels_for_action(id)
+          .iter()
+          .map(ToString::to_string)
+          .collect();
+        registered != keymap.accelerators(id)
+      })
+      .collect();
+    let unparsable: Vec<String> = keymap
+      .entries()
+      .iter()
+      .flat_map(|entry| keymap.accelerators(&entry.id))
+      .filter(|key| gtk::ShortcutTrigger::parse_string(key).is_none())
+      .collect();
+    (globals.len(), missing.len(), wrong.len(), unparsable)
+  });
+  audit.ran(
+    "accelerators",
+    &format!(
+      "every window-wide shortcut of the table is an existing action with its keys registered ({globals} shortcuts; \
+      missing: {missing}; registered differently: {wrong})"
+    ),
+    globals > 50 && missing == 0 && wrong == 0,
+  );
+  audit.ran(
+    "accelerators",
+    &format!("every key of the table parses (unparsable: {unparsable:?})"),
+    unparsable.is_empty(),
+  );
+}
+
 /// The `win.`/`app.` action names the shortcuts window lists, and the literal keys it shows.
 fn shortcut_actions(window: &gtk::ShortcutsWindow) -> Vec<String> {
   all_of::<gtk::ShortcutsShortcut>(window)
@@ -190,6 +239,7 @@ fn check_unreachable(audit: &Audit) {
 pub fn run(audit: &Audit) {
   check_menu_items(audit);
   check_accelerators(audit);
+  check_keymap(audit);
   check_shortcuts_window(audit);
   check_unreachable(audit);
 }

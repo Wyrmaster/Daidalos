@@ -5,6 +5,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::gio;
 
+use crate::keymap::table::Scope;
+
 use super::camera::{OrbitMode, Projection};
 use super::pose::StandardView;
 use super::scene::{DisplayOptions, ShadingMode};
@@ -26,51 +28,26 @@ const TOGGLES: [Toggle; 1] = [Toggle {
   set: |options, value| options.grid = value,
 }];
 
-/// Application accelerators of the view actions. They all need a modifier, so they never take a key from a text entry.
-pub const ACCELERATORS: [(&str, &[&str]); 12] = [
-  ("win.view-fit", &["<Primary>Home"]),
-  ("win.view-fit-selection", &["<Primary><Shift>Home"]),
-  ("win.view-front", &["<Alt>1"]),
-  ("win.view-back", &["<Alt>2"]),
-  ("win.view-right", &["<Alt>3"]),
-  ("win.view-left", &["<Alt>4"]),
-  ("win.view-top", &["<Alt>5"]),
-  ("win.view-bottom", &["<Alt>6"]),
-  ("win.view-isometric", &["<Alt>7"]),
-  ("win.view-ortho", &["<Alt>8"]),
-  ("win.view-trackball", &["<Alt>9"]),
-  ("win.show-grid", &["<Alt>g"]),
-];
-
-/// Plain keys that only work while the viewport has the focus (a shortcut controller on the area), so a future text
-/// entry keeps them. The numpad follows Blender: 1 front, 3 right, 7 top, with Ctrl the opposite side.
-pub const VIEWPORT_KEYS: [(&str, &[&str]); 11] = [
-  ("win.view-fit", &["Home"]),
-  ("win.view-fit-selection", &["KP_Decimal", "<Shift>Home"]),
-  ("win.view-front", &["KP_1"]),
-  ("win.view-back", &["<Primary>KP_1"]),
-  ("win.view-right", &["KP_3"]),
-  ("win.view-left", &["<Primary>KP_3"]),
-  ("win.view-top", &["KP_7"]),
-  ("win.view-bottom", &["<Primary>KP_7"]),
-  ("win.view-isometric", &["KP_0"]),
-  ("win.view-ortho", &["KP_5"]),
-  ("win.measure", &["m"]),
-];
-
-/// Adds the focus-local shortcuts of `VIEWPORT_KEYS` to the area.
+/// Adds the focus-local shortcuts of the 3D view (the `view:` entries of the keymap, plain keys such as the numpad) to
+/// the area, and keeps them in step with the keys in force. They only work while the area has the focus, so a future text
+/// entry keeps them.
 pub fn attach_keys(area: &impl IsA<gtk::Widget>) {
   let controller = gtk::ShortcutController::new();
   controller.set_scope(gtk::ShortcutScope::Local);
-  for (action, keys) in VIEWPORT_KEYS {
-    for key in keys {
-      let shortcut = gtk::Shortcut::new(
-        gtk::ShortcutTrigger::parse_string(key),
-        Some(gtk::NamedAction::new(action)),
-      );
-      controller.add_shortcut(shortcut);
-    }
-  }
+  crate::keymap::apply::follow(&controller, || {
+    let mut shortcuts = Vec::new();
+    crate::keymap::live::with(|keymap| {
+      for entry in keymap.entries().iter().filter(|entry| entry.scope == Scope::View) {
+        let Some(action) = entry.action() else {
+          continue;
+        };
+        for trigger in crate::keymap::apply::triggers(&entry.id) {
+          shortcuts.push(gtk::Shortcut::new(Some(trigger), Some(gtk::NamedAction::new(action))));
+        }
+      }
+    });
+    shortcuts
+  });
   area.add_controller(controller);
 }
 
@@ -181,13 +158,6 @@ pub fn install(window: &adw::ApplicationWindow, viewport: &Rc<Viewport>) {
   add_selection_actions(window, viewport);
 }
 
-/// Registers the accelerators of the view actions.
-pub fn set_accelerators(app: &adw::Application) {
-  for (action, keys) in ACCELERATORS {
-    app.set_accels_for_action(action, keys);
-  }
-}
-
 /// The View menu of the header bar.
 pub fn view_menu() -> gio::Menu {
   let menu = gio::Menu::new();
@@ -234,23 +204,11 @@ mod tests {
   use super::*;
 
   #[test]
-  fn every_standard_view_has_an_accelerator_and_no_key_is_used_twice() {
-    let mut keys = std::collections::HashSet::new();
+  fn every_standard_view_has_an_accelerator_in_the_table() {
+    let keymap = crate::keymap::map::Keymap::default();
     for view in StandardView::ALL {
       let name = format!("win.{}", view.action());
-      assert!(ACCELERATORS.iter().any(|(action, _)| *action == name), "{name}");
-    }
-    for (_, list) in ACCELERATORS.iter().chain(VIEWPORT_KEYS.iter()) {
-      for key in *list {
-        assert!(keys.insert(*key), "{key} is used twice");
-      }
-    }
-  }
-
-  #[test]
-  fn application_accelerators_always_have_a_modifier() {
-    for (_, list) in ACCELERATORS {
-      assert!(list.iter().all(|key| key.starts_with('<')), "{list:?}");
+      assert_eq!(keymap.keys(&name).len(), 1, "{name}");
     }
   }
 

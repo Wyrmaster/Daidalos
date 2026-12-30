@@ -239,6 +239,9 @@ impl RealInput {
   pub async fn click_in_popup(&self, target: (f64, f64)) {
     let (x, y) = self.pointer();
     self.relative(target.0 - x, target.1 - y).await;
+    // The window does not see the pointer over a dialog or a popover, so the place it arrived at is kept as the last
+    // known one: the next click in the same dialog starts from there.
+    self.seen.set((self.seen.get().0, target.0, target.1));
     sleep(250).await;
     self.button(BUTTON_LEFT, true).await;
     sleep(60).await;
