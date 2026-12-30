@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use daidalos_model::document::StepId;
+use daidalos_model::document::{StepId, StepKind};
 use gtk::{gio, glib};
 
 use self::rename::{Editing, Outcome};
@@ -333,7 +333,10 @@ impl Browser {
   fn wanted_keys(&self) -> Vec<RowKey> {
     let mut keys: Vec<RowKey> = Vec::new();
     for item in self.viewport.items() {
-      let key = item.body().map(RowKey::Body);
+      let key = match item {
+        SelectionItem::Sketch { sketch } => Some(RowKey::Step(StepId(sketch))),
+        other => other.body().map(RowKey::Body),
+      };
       if let Some(key) = key.filter(|key| !keys.contains(key)) {
         keys.push(key);
       }
@@ -368,10 +371,14 @@ impl Browser {
       return;
     }
     let keys = self.selected_keys();
+    let document = self.session.document();
     let bodies: Vec<SelectionItem> = keys
       .iter()
       .filter_map(|key| match key {
         RowKey::Body(id) => Some(SelectionItem::Body(*id)),
+        RowKey::Step(id) if matches!(document.step(*id).map(|step| &step.kind), Some(StepKind::Sketch(_))) => {
+          Some(SelectionItem::Sketch { sketch: id.0 })
+        }
         _ => None,
       })
       .collect();

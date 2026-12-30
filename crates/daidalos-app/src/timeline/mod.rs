@@ -20,6 +20,7 @@ pub use items::{Item, MenuAction, items};
 use crate::session::{Change, Session};
 
 type Editable = Box<dyn Fn(StepId) -> bool>;
+type Picked = Box<dyn Fn(StepId)>;
 
 /// How a chip looks, read back from its widgets (for the smoke run).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +54,8 @@ pub struct Timeline {
   pub(crate) dragging: Cell<bool>,
   stale: Cell<bool>,
   editable: RefCell<Option<Editable>>,
+  /// Told when a chip is selected (the window turns a sketch chip into the viewport selection).
+  on_select: RefCell<Option<Picked>>,
   me: Weak<Timeline>,
 }
 
@@ -78,6 +81,7 @@ impl Timeline {
       dragging: Cell::new(false),
       stale: Cell::new(false),
       editable: RefCell::default(),
+      on_select: RefCell::default(),
       me: me.clone(),
     });
     timeline.build(status);
@@ -87,6 +91,11 @@ impl Timeline {
   /// Tells the timeline which steps have an edit dialog (the tools decide).
   pub fn set_editable(&self, editable: impl Fn(StepId) -> bool + 'static) {
     *self.editable.borrow_mut() = Some(Box::new(editable));
+  }
+
+  /// Calls `picked` whenever a chip is selected by a click or a key.
+  pub fn set_on_select(&self, picked: impl Fn(StepId) + 'static) {
+    *self.on_select.borrow_mut() = Some(Box::new(picked));
   }
 
   pub(crate) fn weak(&self) -> Weak<Timeline> {
@@ -265,6 +274,9 @@ impl Timeline {
     self.selected.set(Some(id));
     self.show_selection();
     self.scroll_to(id);
+    if let Some(picked) = self.on_select.borrow().as_ref() {
+      picked(id);
+    }
   }
 
   /// The step of the selected chip.

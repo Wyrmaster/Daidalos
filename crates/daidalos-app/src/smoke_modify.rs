@@ -160,8 +160,8 @@ async fn check_fillet(shell: &Shell, report: &Report) {
   );
   panel.set_select(dressup::EDGES, false);
   report.borrow_mut().check(
-    "modify: leaving select mode leaves plain clicks plain again",
-    !shell.viewport.additive_clicks(),
+    "modify: leaving select mode keeps clicks collecting while the dialog still takes several edges (T-76)",
+    shell.viewport.additive_clicks(),
   );
   form.set_text(dressup::SIZE, "1 mm");
   let shown = ready(&form).await;

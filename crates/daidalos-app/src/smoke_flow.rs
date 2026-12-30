@@ -368,6 +368,7 @@ async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
   finish_empty(shell, input, report, ("Escape (the first only asks)", ESCAPE, 2)).await;
   crate::smoke_flow_tools::run(shell, input, report).await;
   crate::smoke_flow_settings::run(shell, input, report).await;
+  crate::smoke_flow_modify::run(shell, input, report).await;
 }
 
 pub async fn run(shell: &Shell, report: &Report) {

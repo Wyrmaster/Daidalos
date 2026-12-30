@@ -4,6 +4,7 @@
 
 use daidalos_kernel::Plane;
 use daidalos_model::document::{Document, OriginPlane, PlaneDefinition, PlaneRef, ProfileRef, StepId, StepKind};
+use daidalos_model::rebuild::Model;
 use daidalos_sketch::{ProfileOptions, Sketch};
 
 use super::expr::{ExprKind, ExprStatus, check_expression};
@@ -63,8 +64,25 @@ pub(super) fn plane_frame(document: &Document, plane: &PlaneRef) -> Option<Sketc
   }
 }
 
+/// The frame of the plane a sketch lies on: an origin plane or an offset of one needs no rebuild; for a sketch on a
+/// planar face, an angled or three-point construction plane, the plane the rebuild made of it (`model`) is used.
+pub fn sketch_frame(document: &Document, model: Option<&Model>, sketch: StepId) -> Option<SketchFrame> {
+  let StepKind::Sketch(step) = &document.step(sketch)?.kind else {
+    return None;
+  };
+  plane_frame(document, &step.plane).or_else(|| model?.plane_of(sketch).map(|plane| SketchFrame::from_plane(&plane)))
+}
+
+/// The profile with its frame: the one the document alone gives, else the one of the model.
+pub fn framed(mut info: ProfileInfo, document: &Document, model: Option<&Model>) -> ProfileInfo {
+  if info.frame.is_none() {
+    info.frame = sketch_frame(document, model, info.reference.sketch);
+  }
+  info
+}
+
 /// The profiles of one sketch step (none when it is not a sketch or its data cannot be read).
-fn profiles_of_step(document: &Document, id: StepId) -> Vec<ProfileInfo> {
+pub(super) fn profiles_of_step(document: &Document, id: StepId) -> Vec<ProfileInfo> {
   let Some(step) = document.step(id) else {
     return Vec::new();
   };

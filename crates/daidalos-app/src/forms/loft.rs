@@ -2,6 +2,7 @@
 //! smooth or ruled, and the operation with its target body.
 
 use daidalos_model::document::{Document, LoftMode, LoftStep, StepId, StepKind};
+use daidalos_model::rebuild::Model;
 
 use super::candidates;
 use super::editor::StepEditor;
@@ -135,7 +136,12 @@ impl StepEditor for LoftEditor {
     operation::replace(document, id, kind)
   }
 
-  fn overlay(&self, values: &FormValues, document: &Document) -> Vec<OverlayItem> {
-    overlays::numbers(document, values.refs(PROFILES))
+  fn overlay_with(
+    &self,
+    values: &FormValues,
+    document: &Document,
+    preview: Option<(&Model, StepId)>,
+  ) -> Vec<OverlayItem> {
+    overlays::numbers(document, values.refs(PROFILES), preview.map(|(model, _)| model))
   }
 }

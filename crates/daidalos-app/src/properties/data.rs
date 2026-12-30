@@ -291,6 +291,7 @@ fn count_text(items: &[SelectionItem]) -> Vec<Line> {
     (ItemKind::Vertex, "Vertices"),
     (ItemKind::SketchElement, "Sketch elements"),
     (ItemKind::Profile, "Profiles"),
+    (ItemKind::Sketch, "Sketches"),
   ]
   .into_iter()
   .filter_map(|(kind, label)| {
@@ -469,6 +470,9 @@ pub fn describe(subject: &Subject, snapshot: &Snapshot, sources: &Sources) -> Op
 
 /// The subject: what the viewport has selected, or else the focused row.
 pub fn subject_of(items: Vec<SelectionItem>, focus: Option<RowKey>) -> Subject {
+  if let [SelectionItem::Sketch { sketch }] = items.as_slice() {
+    return Subject::Row(RowKey::Step(StepId(*sketch)));
+  }
   match (items.is_empty(), focus) {
     (false, _) => Subject::Items(items),
     (true, Some(key)) => Subject::Row(key),

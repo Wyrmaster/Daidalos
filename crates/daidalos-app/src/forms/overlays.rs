@@ -1,15 +1,15 @@
 //! What the feature dialogs draw over the viewport (pure): the axis a revolve turns about, the path of a sweep and the
-//! numbers of the profiles of a loft. Only sketches on an origin plane (or an offset of one) have a frame without a rebuild, so geometry of
-//! other sketches is not drawn.
+//! numbers of the profiles of a loft. A sketch's frame comes from its plane, or from the model's own plane for a sketch on
+//! a face or a construction plane (`profiles::sketch_frame`, T-77).
 
 use daidalos_kernel::{Axis, Plane};
-use daidalos_model::document::{AxisRef, Document, OriginAxis, OriginPlane, PathRef, PlaneRef, StepKind};
+use daidalos_model::document::{AxisRef, Document, OriginAxis, OriginPlane, PathRef, PlaneRef};
 use daidalos_model::rebuild::Model;
 use glam::Vec3;
 
 use super::candidates::{line_ends, path_points};
 use super::field::{RefValue, axis_label};
-use super::profiles::{find, plane_frame};
+use super::profiles::{find, framed, sketch_frame};
 use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
 
 /// How far an origin axis is drawn to either side of the origin, in mm.
@@ -105,21 +105,13 @@ pub fn axis_ref(document: &Document, axis: &AxisRef, model: Option<&Model>) -> V
       .and_then(|model| model.axis_of(*step))
       .map(|found| axis_line(&found, &axis_label(document, axis)))
       .unwrap_or_default(),
-    other => self::axis(document, other),
-  }
-}
-
-/// The frame of a sketch on an origin plane.
-fn frame_of(document: &Document, sketch: daidalos_model::document::StepId) -> Option<SketchFrame> {
-  match &document.step(sketch)?.kind {
-    StepKind::Sketch(step) => plane_frame(document, &step.plane),
-    _ => None,
+    other => self::axis(document, other, model),
   }
 }
 
 /// The axis as a line with its name at one end.
-pub fn axis(document: &Document, axis: &AxisRef) -> Vec<OverlayItem> {
-  let Some(points) = axis_points(document, axis) else {
+pub fn axis(document: &Document, axis: &AxisRef, model: Option<&Model>) -> Vec<OverlayItem> {
+  let Some(points) = axis_points(document, axis, model) else {
     return Vec::new();
   };
   let tip = points[1];
@@ -137,7 +129,7 @@ pub fn axis(document: &Document, axis: &AxisRef) -> Vec<OverlayItem> {
   ]
 }
 
-fn axis_points(document: &Document, axis: &AxisRef) -> Option<[Anchor; 2]> {
+fn axis_points(document: &Document, axis: &AxisRef, model: Option<&Model>) -> Option<[Anchor; 2]> {
   match axis {
     AxisRef::Origin { axis } => {
       let direction = match axis {
@@ -151,7 +143,7 @@ fn axis_points(document: &Document, axis: &AxisRef) -> Option<[Anchor; 2]> {
       ])
     }
     AxisRef::SketchLine { sketch, entity } => {
-      let frame = frame_of(document, *sketch)?;
+      let frame = sketch_frame(document, model, *sketch)?;
       let (a, b) = line_ends(document, *sketch, *entity)?;
       let at = |(u, v): (f64, f64)| Anchor::Sketch { frame, u, v };
       Some([at(a), at(b)])
@@ -161,8 +153,8 @@ fn axis_points(document: &Document, axis: &AxisRef) -> Option<[Anchor; 2]> {
 }
 
 /// The path as a highlighted polyline.
-pub fn path(document: &Document, path: &PathRef) -> Vec<OverlayItem> {
-  let Some(frame) = frame_of(document, path.sketch) else {
+pub fn path(document: &Document, path: &PathRef, model: Option<&Model>) -> Vec<OverlayItem> {
+  let Some(frame) = sketch_frame(document, model, path.sketch) else {
     return Vec::new();
   };
   let points: Vec<Anchor> = path_points(document, path)
@@ -180,7 +172,7 @@ pub fn path(document: &Document, path: &PathRef) -> Vec<OverlayItem> {
 }
 
 /// `1`, `2`, `3` at the centres of the profiles, in the order they are lofted.
-pub fn numbers(document: &Document, profiles: &[RefValue]) -> Vec<OverlayItem> {
+pub fn numbers(document: &Document, profiles: &[RefValue], model: Option<&Model>) -> Vec<OverlayItem> {
   profiles
     .iter()
     .enumerate()
@@ -188,7 +180,7 @@ pub fn numbers(document: &Document, profiles: &[RefValue]) -> Vec<OverlayItem> {
       let RefValue::Profile(profile) = value else {
         return None;
       };
-      let info = find(document, profile)?;
+      let info = framed(find(document, profile)?, document, model);
       let frame = info.frame?;
       Some(OverlayItem::Label {
         at: Anchor::Sketch {

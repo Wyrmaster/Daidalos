@@ -15,8 +15,10 @@ use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
 use super::preview::{PreviewBackend, PreviewController, PreviewStatus};
+use super::route::Target;
 use crate::tools::command::Command;
 use crate::tools::overlay::OverlayItem;
+use crate::viewport::selection::SelectionItem;
 
 /// Whether the form makes a new step or edits one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +62,9 @@ pub struct FieldView {
   pub status: FieldStatus,
   /// A line under the field that depends on the values (`StepEditor::hint`); the descriptor's hint when none.
   pub hint: Option<String>,
+  /// What the last pick for the field said (an item that did not fit, a sketch without a closed profile); it stays
+  /// until the next pick of the field.
+  pub note: Option<String>,
 }
 
 /// Everything a widget needs to draw the form's state.
@@ -70,6 +75,8 @@ pub struct FormView {
   pub preview: PreviewStatus,
   /// A problem that belongs to no field.
   pub problem: Option<String>,
+  /// What the last pick for no field in particular said (items that fit no field).
+  pub note: Option<String>,
 }
 
 struct State {
@@ -82,6 +89,8 @@ struct State {
   /// Counts the changes of the values; the checks of a revision are made once.
   revision: u64,
   checked: Option<Checked>,
+  /// What picks said, per field (`None`: the form).
+  notes: Vec<(Option<&'static str>, String)>,
 }
 
 /// The field checks of one revision of the values and the problem of building the step.
@@ -96,6 +105,20 @@ pub struct FormSession {
   /// A face or edge field is in select mode: the viewport shows the real model so that picks resolve against it.
   picking: Cell<bool>,
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
+}
+
+fn note_of(notes: &[(Option<&'static str>, String)], field: Option<&'static str>) -> Option<String> {
+  notes.iter().find(|(id, _)| *id == field).map(|(_, text)| text.clone())
+}
+
+fn profile_value(item: &SelectionItem) -> Option<RefValue> {
+  match item {
+    SelectionItem::Profile { sketch, profile } => Some(RefValue::Profile(daidalos_model::document::ProfileRef {
+      sketch: StepId(*sketch),
+      profile: *profile,
+    })),
+    _ => None,
+  }
 }
 
 /// Checks one field.
@@ -185,6 +208,7 @@ impl FormSession {
         closed: false,
         revision: 0,
         checked: None,
+        notes: Vec::new(),
       }),
       observers: RefCell::default(),
       picking: Cell::new(false),
@@ -263,6 +287,152 @@ impl FormSession {
     self.set(id, FieldValue::Refs(refs));
   }
 
+  /// What a pick said for a field (`None`: for the form); an empty text takes the note away.
+  pub fn set_note(&self, field: Option<&'static str>, text: &str) {
+    {
+      let mut state = self.state.borrow_mut();
+      let before = note_of(&state.notes, field);
+      let after = (!text.is_empty()).then(|| text.to_string());
+      if state.closed || before == after {
+        return;
+      }
+      state.notes.retain(|(id, _)| *id != field);
+      state.notes.extend(after.map(|text| (field, text)));
+      state.revision += 1;
+    }
+    self.notify();
+  }
+
+  /// The reference fields a pick can fill now: visible, not fixed, with the pick rules for the current values.
+  pub fn pick_targets(&self) -> Vec<Target> {
+    let values = self.values();
+    self
+      .descs
+      .iter()
+      .filter(|desc| self.visible(desc, &values) && self.locked(desc.id).is_none())
+      .filter_map(|desc| {
+        let (kind, multiple) = match desc.kind {
+          FieldKind::Reference { kind, multiple } => (kind, multiple),
+          FieldKind::OptionalRefs(kind) | FieldKind::List { kind, .. } => (kind, true),
+          _ => return None,
+        };
+        Some(Target {
+          id: desc.id,
+          kind,
+          rules: self.editor.pick_rules(desc.id, &values),
+          multiple,
+          filled: !values.refs(desc.id).is_empty(),
+        })
+      })
+      .collect()
+  }
+
+  /// The first required reference field that is still empty and can be picked in the viewport: what the form waits for.
+  pub fn waiting(&self) -> Option<(&'static str, RefKind)> {
+    let values = self.values();
+    self.descs.iter().find_map(|desc| {
+      let kind = match desc.kind {
+        FieldKind::Reference { kind, .. } | FieldKind::List { kind, .. } => kind,
+        _ => return None,
+      };
+      let open = self.visible(desc, &values) && values.refs(desc.id).is_empty();
+      (open && super::capture::filter_for(kind).is_some()).then_some((desc.id, kind))
+    })
+  }
+
+  /// What the form takes more of while nothing is waited for: the first field that holds something and takes several (a
+  /// list of sections, the tools of a combine). Its pick filter stays on, so the next click is a pick of that kind too.
+  pub fn collecting(&self) -> Option<(&'static str, RefKind)> {
+    let values = self.values();
+    self.descs.iter().find_map(|desc| {
+      let kind = match desc.kind {
+        FieldKind::Reference { kind, multiple: true }
+        | FieldKind::List { kind, .. }
+        | FieldKind::OptionalRefs(kind) => kind,
+        _ => return None,
+      };
+      let taking = self.visible(desc, &values) && !values.refs(desc.id).is_empty();
+      (taking && super::capture::filter_for(kind).is_some()).then_some((desc.id, kind))
+    })
+  }
+
+  /// Whether a plain click toggles the item (a form that takes several): an empty click then changes nothing.
+  pub fn wants_additive(&self) -> bool {
+    self.descs.iter().any(|desc| {
+      matches!(
+        desc.kind,
+        FieldKind::Reference { multiple: true, .. } | FieldKind::OptionalRefs(_) | FieldKind::List { .. }
+      )
+    })
+  }
+
+  /// Takes the sketches and profiles of a selection made before the form opened into its profile fields (a sketch stands
+  /// for its closed profiles; the note of the field says why a sketch gave none). The widgets' picker does the same for
+  /// every kind of field once the panel is shown; this is what the tool does without it.
+  pub fn take_profiles(&self, items: &[SelectionItem]) {
+    let (picked, problem) = self.profiles_of_items(items);
+    for desc in &self.descs {
+      let multiple = match desc.kind {
+        FieldKind::Reference {
+          kind: RefKind::Profile,
+          multiple,
+        } => multiple,
+        FieldKind::List {
+          kind: RefKind::Profile, ..
+        } => true,
+        _ => continue,
+      };
+      if picked.is_empty() {
+        self.set_note(Some(desc.id), problem.as_deref().unwrap_or_default());
+      } else {
+        let take = if multiple { picked.len() } else { 1 };
+        self.set_refs(desc.id, picked.iter().take(take).cloned().collect());
+      }
+    }
+  }
+
+  /// The profiles the sketches and profiles of the items stand for, and the first reason a sketch gave none.
+  fn profiles_of_items(&self, items: &[SelectionItem]) -> (Vec<RefValue>, Option<String>) {
+    let mut picked: Vec<RefValue> = Vec::new();
+    let mut problem = None;
+    for item in items.iter().filter(|item| item.sketch().is_some()) {
+      let expanded = match item {
+        SelectionItem::Profile { .. } => Ok(vec![*item]),
+        other => other
+          .sketch()
+          .map_or(Ok(Vec::new()), |sketch| self.sketch_profiles(sketch)),
+      };
+      match expanded {
+        Ok(profiles) => picked.extend(profiles.iter().filter_map(profile_value)),
+        Err(message) => problem = problem.or(Some(message)),
+      }
+    }
+    (picked, problem)
+  }
+
+  /// The path through the curve of a sketch (a sweep's path); the message says why a pick is none.
+  pub fn path_through(&self, sketch: u64, element: u64) -> Result<daidalos_model::document::PathRef, String> {
+    super::candidates::path_through(&self.base, StepId(sketch), element as usize)
+      .ok_or_else(|| "That is not a curve that a path can follow (pick a line, an arc or a circle).".to_string())
+  }
+
+  /// The closed profiles of a sketch of the document, as selection items; the message says why there are none.
+  pub fn sketch_profiles(&self, sketch: u64) -> Result<Vec<SelectionItem>, String> {
+    let found = super::profiles::profiles_of_step(&self.base, StepId(sketch));
+    if found.is_empty() {
+      return Err("That sketch has no closed profile, so there is nothing to use.".to_string());
+    }
+    Ok(
+      found
+        .iter()
+        .map(|info| SelectionItem::Profile {
+          sketch,
+          profile: info.reference.profile,
+        })
+        .collect(),
+    )
+  }
+
   /// Select mode of a face or edge field: while it is on the viewport shows the real model instead of the preview.
   pub fn set_picking(&self, on: bool) {
     if self.picking.replace(on) != on {
@@ -336,12 +506,16 @@ impl FormSession {
       .is_none_or(|(revision, ..)| *revision != state.revision);
     if stale {
       let mut fields = self.check_fields(&state.values);
+      for field in &mut fields {
+        field.note = note_of(&state.notes, Some(field.id));
+      }
       let problem = self.find_problems(&state.values, &mut fields);
       state.checked = Some((state.revision, fields, problem));
     }
     let (_, fields, problem) = state.checked.clone().unwrap_or_default();
     let failed = matches!(state.preview.status(), PreviewStatus::Failed(_));
     FormView {
+      note: note_of(&state.notes, None),
       can_confirm: !state.closed
         && !failed
         && problem.is_none()
@@ -367,6 +541,7 @@ impl FormSession {
             FieldStatus::Fine
           },
           hint: self.editor.hint(desc.id, values, &self.base),
+          note: None,
         }
       })
       .collect()

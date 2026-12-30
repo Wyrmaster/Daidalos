@@ -273,6 +273,19 @@ pub fn paths(document: &Document) -> Vec<(String, RefValue)> {
   found
 }
 
+/// The chain of curves of a sketch that the curve `entity` belongs to (a click on a curve picks the path through it);
+/// `None` for an entity that is no curve of a path.
+pub fn path_through(document: &Document, sketch: StepId, entity: usize) -> Option<PathRef> {
+  let built = sketch_of_step(document.step(sketch)?)?;
+  let chain = chains(curves_of(&built))
+    .into_iter()
+    .find(|chain| chain.contains(&entity))?;
+  Some(PathRef {
+    sketch,
+    entities: chain,
+  })
+}
+
 /// The end points of a line of a sketch (in the sketch's own coordinates).
 pub fn line_ends(document: &Document, sketch: StepId, entity: usize) -> Option<((f64, f64), (f64, f64))> {
   let sketch = sketch_of_step(document.step(sketch)?)?;

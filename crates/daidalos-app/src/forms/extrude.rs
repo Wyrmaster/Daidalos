@@ -3,13 +3,14 @@
 //! can switch the operation between "New body" and the others: the body record is added or removed in the same edit.
 
 use daidalos_model::document::{Document, Expression, Extent, ExtentTarget, ExtrudeStep, StepId, StepKind};
+use daidalos_model::rebuild::Model;
 
 use super::candidates;
 use super::editor::StepEditor;
 use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldKind, FieldValue, FormProblem, FormValues, RefKind, RefValue};
 use super::operation;
-use super::profiles::{find, profiles_of};
+use super::profiles::{find, framed, profiles_of};
 use crate::session::EditResult;
 use crate::tools::overlay::{Anchor, OverlayItem, Stroke};
 use daidalos_kernel::MAX_SIZE;
@@ -300,11 +301,16 @@ impl StepEditor for ExtrudeEditor {
     operation::replace(document, id, kind)
   }
 
-  fn overlay(&self, values: &FormValues, document: &Document) -> Vec<OverlayItem> {
+  fn overlay_with(
+    &self,
+    values: &FormValues,
+    document: &Document,
+    preview: Option<(&Model, StepId)>,
+  ) -> Vec<OverlayItem> {
     let Some(RefValue::Profile(profile)) = values.refs(PROFILE).first() else {
       return Vec::new();
     };
-    let Some(info) = find(document, profile) else {
+    let Some(info) = find(document, profile).map(|info| framed(info, document, preview.map(|(model, _)| model))) else {
       return Vec::new();
     };
     let Some(frame) = info.frame else {

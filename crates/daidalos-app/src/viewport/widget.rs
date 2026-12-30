@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use daidalos_kernel::MeshQuality;
-use daidalos_model::document::{BodyId, EdgeRef, FaceRef, StepId};
+use daidalos_model::document::{BodyId, EdgeRef, FaceRef, PathRef, StepId};
 use daidalos_model::rebuild::Model;
 use glam::Vec2;
 use gtk::{gdk, glib};
@@ -101,6 +101,8 @@ pub struct Viewport {
   previewing: Cell<bool>,
   /// A plain click toggles the item instead of replacing the selection (a dialog collects several edges or faces).
   additive: Cell<bool>,
+  /// The last click that picked, to be made again (see `repeat_click`).
+  last_click: Cell<Option<(Vec2, ClickMode, bool)>>,
 }
 
 /// The reference a tool stores in a step for a selected face or edge.
@@ -110,6 +112,8 @@ pub enum ItemReference {
   Edge(EdgeRef),
   /// A corner of a body: its position in mm (there is no reference that follows the corner).
   Point([f64; 3]),
+  /// The chain of curves of a sketch that a picked curve belongs to (a sweep's path).
+  Path(PathRef),
 }
 
 /// What a scene update changed, as far as the selection cares.
@@ -163,6 +167,7 @@ impl Viewport {
       pickable_sketches: RefCell::default(),
       previewing: Cell::new(false),
       additive: Cell::new(false),
+      last_click: Cell::new(None),
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
     viewport.connect_signals();
@@ -645,6 +650,11 @@ impl Viewport {
     self.previewing.set(on);
   }
 
+  /// Whether a preview model is shown instead of the real one.
+  pub fn is_previewing(&self) -> bool {
+    self.previewing.get()
+  }
+
   pub fn mode(&self) -> ViewportMode {
     self.state.borrow().mode
   }
@@ -704,7 +714,7 @@ impl Viewport {
   pub fn item_at(&self, at: Vec2, whole_body: bool) -> Option<SelectionItem> {
     let filter = self.state.borrow().filter;
     if filter == PickFilter::Profiles {
-      return self.profile_at(at);
+      return self.sketch_item_at(at);
     }
     let candidates = self.candidates_at(at);
     if whole_body || matches!(filter, PickFilter::Bodies | PickFilter::Faces) {
@@ -738,6 +748,12 @@ impl Viewport {
         .map(|(_, _, depth)| depth),
     };
     combine(filter, &body, &sketch)
+  }
+
+  /// The sketch under the pointer: a curve or a corner within a few pixels, else the closed region under it.
+  fn sketch_item_at(&self, at: Vec2) -> Option<SelectionItem> {
+    let hits = self.sketch_hits_at(at);
+    hits.edge.or(hits.vertex).or_else(|| self.profile_at(at))
   }
 
   /// What the pointer is on among the visible, finished sketches.
@@ -789,8 +805,18 @@ impl Viewport {
     if !self.mode().picks() {
       return false;
     }
+    self.last_click.set(Some((at, mode, whole_body)));
     let item = self.item_at(at, whole_body);
     self.selection.click(mode, item)
+  }
+
+  /// Makes the last click again (a dialog showed the preview when the click came: the items it resolved belong to the
+  /// preview, so the dialog switched the preview off and the click is made once the real model is on screen).
+  pub fn repeat_click(&self) -> bool {
+    match self.last_click.get() {
+      Some((at, mode, whole_body)) => self.click_at(at, mode, whole_body),
+      None => false,
+    }
   }
 
   /// Hover: the item under the pointer, or none when the pointer left (`None`).

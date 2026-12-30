@@ -10,6 +10,7 @@ Builds and tests `daidalos_<version>_amd64.deb` for Debian 13 (trixie) and Ubunt
 | `test-install.sh` | Host script: runs `container-test.sh` in fresh `debian:trixie` and `ubuntu:24.04` containers |
 | `container-test.sh` | Runs in the test container: install, checks, manual files (T-64), smoke test (its `manual` part opens the embedded manual via the Help action, which has F1 as its accelerator), purge |
 | `../common/` | Shared data (desktop file, metainfo, icons), also used by the Flatpak (T-45) |
+| `check-real-input.sh` | Host script: runs the smoke part `flow` (real pointer and key events, private compositor) against the installed package (T-79) |
 | `smoke-baseline.sh` | Smoke test of a development build on the baseline distributions (T-50) |
 
 ## Build and test

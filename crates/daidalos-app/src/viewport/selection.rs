@@ -40,6 +40,11 @@ pub enum SelectionItem {
     sketch: u64,
     profile: u64,
   },
+  /// A whole sketch (the step id): picked in the browser or the timeline, or by a click on its edge in a form that takes
+  /// profiles; a form field expands it to the sketch's closed profiles.
+  Sketch {
+    sketch: u64,
+  },
 }
 
 /// The kind of a selection item (what a properties panel or a tool asks for).
@@ -51,6 +56,7 @@ pub enum ItemKind {
   Vertex,
   SketchElement,
   Profile,
+  Sketch,
 }
 
 impl SelectionItem {
@@ -62,6 +68,15 @@ impl SelectionItem {
       Self::Vertex { .. } => ItemKind::Vertex,
       Self::SketchElement { .. } => ItemKind::SketchElement,
       Self::Profile { .. } => ItemKind::Profile,
+      Self::Sketch { .. } => ItemKind::Sketch,
+    }
+  }
+
+  /// The sketch step the item belongs to (a sketch, one of its elements or one of its profiles).
+  pub fn sketch(&self) -> Option<u64> {
+    match self {
+      Self::SketchElement { sketch, .. } | Self::Profile { sketch, .. } | Self::Sketch { sketch } => Some(*sketch),
+      _ => None,
     }
   }
 
@@ -69,7 +84,7 @@ impl SelectionItem {
   pub fn body(&self) -> Option<BodyId> {
     match self {
       Self::Body(body) | Self::Face { body, .. } | Self::Edge { body, .. } | Self::Vertex { body, .. } => Some(*body),
-      Self::SketchElement { .. } | Self::Profile { .. } => None,
+      Self::SketchElement { .. } | Self::Profile { .. } | Self::Sketch { .. } => None,
     }
   }
 }
@@ -236,6 +251,13 @@ impl Selection {
     self.items.len() != before
   }
 
+  /// Drops the sketches, sketch elements and profiles whose sketch is not `keep`; returns whether anything was dropped.
+  pub fn retain_sketches(&mut self, keep: impl Fn(u64) -> bool) -> bool {
+    let before = self.items.len();
+    self.items.retain(|item| item.sketch().is_none_or(&keep));
+    self.items.len() != before
+  }
+
   /// The body was tessellated again: faces, edges and vertices of it are looked up in the new geometry by place and
   /// size. What cannot be found any more is dropped. Returns whether the selection changed.
   pub fn retarget(&mut self, body: BodyId, old: &BodyGeometry, new: &BodyGeometry) -> bool {
@@ -353,6 +375,7 @@ pub struct SelectionStore {
   hover: Cell<Option<SelectionItem>>,
   observers: RefCell<Vec<(ObserverId, Observer)>>,
   next_observer: Cell<u64>,
+  retargeting: Cell<bool>,
 }
 
 impl SelectionStore {
@@ -422,12 +445,30 @@ impl SelectionStore {
     self.edit(|selection| selection.set(items))
   }
 
+  /// Drops the items of bodies that are not kept (they vanished from the scene or were hidden). Observers are told it is
+  /// the program that changed the selection, not a click (see `is_retargeting`).
   pub fn retain_bodies(&self, keep: impl Fn(BodyId) -> bool) -> bool {
-    self.edit(|selection| selection.retain_bodies(keep))
+    self.retargeting.set(true);
+    let changed = self.edit(|selection| selection.retain_bodies(keep));
+    self.retargeting.set(false);
+    changed
+  }
+
+  pub fn retain_sketches(&self, keep: impl Fn(u64) -> bool) -> bool {
+    self.edit(|selection| selection.retain_sketches(keep))
   }
 
   pub fn retarget(&self, body: BodyId, old: &BodyGeometry, new: &BodyGeometry) -> bool {
-    self.edit(|selection| selection.retarget(body, old, new))
+    self.retargeting.set(true);
+    let changed = self.edit(|selection| selection.retarget(body, old, new));
+    self.retargeting.set(false);
+    changed
+  }
+
+  /// Whether the observers are being told about a retarget: the body was tessellated again (a preview came or went), the
+  /// items were not changed by the user.
+  pub fn is_retargeting(&self) -> bool {
+    self.retargeting.get()
   }
 
   /// Sets the hovered item; observers hear about a change only.
@@ -520,6 +561,20 @@ mod tests {
     assert!(selection.retain_bodies(|id| id == B));
     assert_eq!(selection.len(), 2, "the sketch element has no body and stays");
     assert!(!selection.retain_bodies(|_| true));
+  }
+
+  #[test]
+  fn sketches_that_vanish_take_their_items_along() {
+    let mut selection = Selection::default();
+    selection.set([
+      SelectionItem::Sketch { sketch: 1 },
+      SelectionItem::SketchElement { sketch: 2, element: 1 },
+      SelectionItem::Profile { sketch: 3, profile: 9 },
+      face(A, 1),
+    ]);
+    assert!(selection.retain_sketches(|sketch| sketch == 2));
+    assert_eq!(selection.len(), 2, "the element of the kept sketch and the face stay");
+    assert!(!selection.retain_sketches(|_| true));
   }
 
   fn geometry(faces: &[([f32; 3], f32)], points: &[[f32; 3]]) -> BodyGeometry {

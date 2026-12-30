@@ -13,9 +13,11 @@ use crate::tools::builtin;
 use crate::tools::ui::{Parts, ToolsUi, create_menu};
 use crate::transfer::Transfer;
 use crate::viewport::actions;
+use crate::viewport::selection::SelectionItem;
 use crate::viewport::widget::Viewport;
 use crate::{header, panels, style};
 use adw::prelude::*;
+use daidalos_model::document::StepKind;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -177,6 +179,35 @@ fn add_panel_action(
     move |split| split.set_show_sidebar(!split.is_collapsed() && (spec.visible)(&keeper.current()))
   ));
   shell_window.add_action(&action);
+}
+
+/// A click on the chip of a sketch in the timeline selects the sketch in the viewport (FR-16: the pick of a form field).
+fn select_sketch_chips(timeline: &Rc<Timeline>, session: &Rc<Session>, viewport: &Rc<Viewport>) {
+  let (weak_session, weak_viewport) = (Rc::downgrade(session), Rc::downgrade(viewport));
+  let on_document = weak_viewport.clone();
+  timeline.set_on_select(move |id| {
+    let (Some(session), Some(viewport)) = (weak_session.upgrade(), weak_viewport.upgrade()) else {
+      return;
+    };
+    let is_sketch = session
+      .document()
+      .step(id)
+      .is_some_and(|step| matches!(step.kind, StepKind::Sketch(_)));
+    if is_sketch {
+      viewport.selection().set([SelectionItem::Sketch { sketch: id.0 }]);
+    }
+  });
+  // A sketch that an undo or a delete removed leaves the selection with its elements and profiles.
+  session.connect(move |session, change| {
+    if matches!(change, crate::session::Change::Document)
+      && let Some(viewport) = on_document.upgrade()
+    {
+      let document = session.document();
+      viewport
+        .selection()
+        .retain_sketches(|sketch| document.step(daidalos_model::document::StepId(sketch)).is_some());
+    }
+  });
 }
 
 /// Undo and Redo work on the session's history.
@@ -380,6 +411,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
     move |step| editor.upgrade().is_some_and(|tools| tools.can_edit(step))
   });
   timeline.set_editable(move |step| editor.upgrade().is_some_and(|tools| tools.can_edit(step)));
+  select_sketch_chips(&timeline, &session, &viewport);
   actions::install(&window, &viewport);
   add_panel_action(&window, &browser, &keeper, BROWSER);
   add_panel_action(&window, &properties, &keeper, PROPERTIES);

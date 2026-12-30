@@ -2,6 +2,7 @@
 //! the operation with its target body.
 
 use daidalos_model::document::{Document, StepId, StepKind, SweepFrame, SweepStep};
+use daidalos_model::rebuild::Model;
 
 use super::candidates;
 use super::editor::StepEditor;
@@ -148,9 +149,14 @@ impl StepEditor for SweepEditor {
     operation::replace(document, id, kind)
   }
 
-  fn overlay(&self, values: &FormValues, document: &Document) -> Vec<OverlayItem> {
+  fn overlay_with(
+    &self,
+    values: &FormValues,
+    document: &Document,
+    preview: Option<(&Model, StepId)>,
+  ) -> Vec<OverlayItem> {
     match values.refs(PATH).first() {
-      Some(RefValue::Path(path)) => overlays::path(document, path),
+      Some(RefValue::Path(path)) => overlays::path(document, path, preview.map(|(model, _)| model)),
       _ => Vec::new(),
     }
   }

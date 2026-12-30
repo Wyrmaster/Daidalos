@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 73 / 83
+Status: In progress. Progress: 78 / 83
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -121,7 +121,7 @@ Status: In progress. Progress: 73 / 83
 
 ## Step 11: Sketch basics, extrude from a sketch and picking for every tool (FR-12 to FR-17)
 
-Progress: 8 / 16
+Progress: 13 / 16
 
 - [x] [T-68](tasks.md#t-68) Reproduce the Finish Sketch and picking problems in the running app and find the cause
 - [x] [T-69](tasks.md#t-69) Fix Finish Sketch (button, Enter, Escape, empty sketch, messages, editing again)
@@ -131,11 +131,11 @@ Progress: 8 / 16
 - [x] [T-73](tasks.md#t-73) Hover and select sketch edges and vertices
 - [x] [T-74](tasks.md#t-74) Pick closed profiles as faces
 - [x] [T-75](tasks.md#t-75) Measure and properties for sketch geometry
-- [ ] [T-76](tasks.md#t-76) Select a whole sketch and use it in the feature dialogs
-- [ ] [T-77](tasks.md#t-77) Plane frames for sketches on faces and construction planes
-- [ ] [T-78](tasks.md#t-78) Extrude, revolve, sweep and loft take the pick
+- [x] [T-76](tasks.md#t-76) Select a whole sketch and use it in the feature dialogs
+- [x] [T-77](tasks.md#t-77) Plane frames for sketches on faces and construction planes
+- [x] [T-78](tasks.md#t-78) Extrude, revolve, sweep and loft take the pick
 - [ ] [T-79](tasks.md#t-79) One smoke run through the real window, also on the installed Flatpak and `.deb`
-- [ ] [T-80](tasks.md#t-80) Manual and screenshots
+- [x] [T-80](tasks.md#t-80) Manual and screenshots
 - [ ] [T-81](tasks.md#t-81) Review, tester pass and acceptance on the release build
-- [ ] [T-82](tasks.md#t-82) Picks feed every tool (Fillet, Chamfer, Shell, Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, construction, Measure)
+- [x] [T-82](tasks.md#t-82) Picks feed every tool (Fillet, Chamfer, Shell, Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, construction, Measure)
 - [ ] [T-83](tasks.md#t-83) Real-click checks for all of them in the smoke run, also on the installed Flatpak and `.deb`

@@ -74,6 +74,9 @@ click a line, click an empty spot (the length is taken), click where the label s
 
 Finish the sketch with the blue Finish Sketch button at the bottom right of the 3D view, or press `Enter` with nothing
 in progress. A step called "Sketch" appears in the timeline and in the Browser under Sketches.
+While you draw, points snap to a grid; the Grid button in the sketch column switches that off and on, and the precision is
+set in the Settings window (`Ctrl+,`), see [Grid snap](tool-reference.md#grid-snap-and-the-settings-window). A finished
+sketch can be clicked in the 3D view, in the Browser or in the timeline: Extrude then takes it as its profile.
 
 ## Extrude the profile
 

@@ -369,7 +369,7 @@ impl StepEditor for PatternEditor {
       .flat_map(|axis| overlays::axis_ref(document, axis, model))
       .collect();
     if let Some(RefValue::Path(path)) = values.refs(PATH).first().filter(|_| values.choice(KIND) == ALONG_PATH) {
-      items.extend(overlays::path(document, path));
+      items.extend(overlays::path(document, path, model));
     }
     items
   }

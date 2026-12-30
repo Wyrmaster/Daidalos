@@ -139,6 +139,14 @@ async fn parameters_dialog(shell: &Shell) -> Result<(), String> {
   shown(shell, "the Parameters dialog").await
 }
 
+/// The settings window (Ctrl+, in the application), opened with its action.
+async fn settings_window(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  no_dialog(shell).await?;
+  gtk::prelude::ActionGroupExt::activate_action(&shell.window, "settings", None);
+  shown(shell, "the Settings window").await
+}
+
 /// Waits until no dialog is on the window any more (one that is still closing would swallow the next one).
 async fn no_dialog(shell: &Shell) -> Result<(), String> {
   reached(
@@ -255,6 +263,7 @@ async fn enter_document_tool(shell: &Shell, scene: Scene) -> Result<(), String> 
     Scene::Export => export_dialog(shell).await,
     Scene::Import => import_dialog(shell).await,
     Scene::Measure => measure_card(shell).await,
+    Scene::Settings => settings_window(shell).await,
     _ => browser(shell).await,
   }
 }

@@ -91,6 +91,7 @@ pub enum Scene {
   Scale,
   Plane,
   Axis,
+  Settings,
 }
 
 /// One image: the state, the area and the file name (without `.png`).
@@ -103,7 +104,7 @@ pub struct Shot {
 }
 
 /// All images of the manual, in the order they are made. The names are the file names under `docs/manual/images/`.
-pub const SHOTS: [Shot; 27] = [
+pub const SHOTS: [Shot; 28] = [
   Shot {
     scene: Scene::EmptyDocument,
     area: Area::Window,
@@ -266,6 +267,12 @@ pub const SHOTS: [Shot; 27] = [
     scale: SMALL,
     name: "axis-dialog",
   },
+  Shot {
+    scene: Scene::Settings,
+    area: Area::Window,
+    scale: SMALL,
+    name: "settings-window",
+  },
 ];
 
 /// The file name of an image under `docs/manual/images/`.
@@ -296,7 +303,10 @@ fn identical(seen: &[(&'static str, Vec<u8>)], png: &[u8]) -> Option<&'static st
 
 /// The scenes that show an `adw::Dialog` over the window.
 const fn needs_dialog(scene: Scene) -> bool {
-  matches!(scene, Scene::Parameters | Scene::Export | Scene::Import)
+  matches!(
+    scene,
+    Scene::Parameters | Scene::Export | Scene::Import | Scene::Settings
+  )
 }
 
 async fn make(
@@ -441,6 +451,7 @@ mod tests {
       Scale,
       Plane,
       Axis,
+      Settings,
     ] {
       assert!(SHOTS.iter().any(|shot| shot.scene == scene), "{scene:?}");
     }

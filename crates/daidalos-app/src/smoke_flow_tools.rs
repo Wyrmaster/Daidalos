@@ -17,35 +17,41 @@ use crate::smoke_panels::wait_for;
 use crate::window::Shell;
 
 /// X keysyms of the letters of the accelerators (Ctrl+Shift+X is Extrude, Ctrl+Shift+F is Fillet).
-const KEY_X: u32 = 0x78;
+pub(crate) const KEY_X: u32 = 0x78;
 const KEY_F: u32 = 0x66;
 /// The plate of the scenario: 40 x 20 mm, 5 mm high.
-const PLATE: (f32, f32, f32) = (40.0, 20.0, 5.0);
+pub(crate) const PLATE: (f32, f32, f32) = (40.0, 20.0, 5.0);
 
-/// Opens a tool with its accelerator keys; the dialog is the properties panel's form.
-async fn open_with_keys(shell: &Shell, input: &RealInput, tool: &str, key: u32) -> Option<Dialog> {
-  input.chord(&[CTRL, SHIFT], key).await;
-  wait_for(|| shell.tools.active_tool() == Some(tool_id(tool))).await;
+/// Opens a tool with its accelerator keys (Ctrl+Shift+key); the dialog is the properties panel's form.
+pub(crate) async fn open_with_keys(shell: &Shell, input: &RealInput, tool: &'static str, key: u32) -> Option<Dialog> {
+  open_with(shell, input, tool, (&[CTRL, SHIFT], key)).await
+}
+
+/// Opens a tool with its accelerator: the modifiers and the key.
+pub(crate) async fn open_with(
+  shell: &Shell,
+  input: &RealInput,
+  tool: &'static str,
+  (modifiers, key): (&[u32], u32),
+) -> Option<Dialog> {
+  input.chord(modifiers, key).await;
+  wait_for(|| shell.tools.active_tool() == Some(tool)).await;
   wait_for(|| shell.tools.form_panel().is_some()).await;
   Some((shell.tools.form_panel()?, shell.tools.form()?))
 }
 
-fn tool_id(name: &str) -> &'static str {
-  if name == "fillet" { "fillet" } else { "extrude" }
-}
-
 /// The references a field holds.
-fn field(dialog: &Dialog, id: &str) -> Vec<RefValue> {
+pub(crate) fn field(dialog: &Dialog, id: &str) -> Vec<RefValue> {
   dialog.1.values().refs(id).to_vec()
 }
 
 /// Whether the field's "Select" toggle is on.
-fn toggle_on(dialog: &Dialog, id: &str) -> Option<bool> {
+pub(crate) fn toggle_on(dialog: &Dialog, id: &str) -> Option<bool> {
   dialog.0.select_toggle(id).map(|toggle| toggle.is_active())
 }
 
 /// A real click on the field's "Select" toggle.
-async fn click_toggle(shell: &Shell, input: &RealInput, dialog: &Dialog, id: &str) -> bool {
+pub(crate) async fn click_toggle(shell: &Shell, input: &RealInput, dialog: &Dialog, id: &str) -> bool {
   let at = dialog
     .0
     .select_toggle(id)
@@ -133,22 +139,27 @@ async fn extrude_dialog(shell: &Shell, input: &RealInput, report: &Report) -> Op
   Some(dialog)
 }
 
-/// Extrude 5 mm of the profile by the form (setup: the plate for the Fillet part), then the dialog is done.
+/// Extrude 5 mm of the profile the last real click picked (AC-16.6: the plate is the result of the picks), then the
+/// dialog is done; the solid is measured.
 async fn make_plate(shell: &Shell, dialog: Dialog, report: &Report) -> bool {
-  let Some(profile) = sketch_profile(shell) else {
-    report
-      .borrow_mut()
-      .check("flow: the finished sketch has a profile to extrude", false);
-    return false;
-  };
-  dialog.0.set_select(PROFILE, false);
-  dialog.1.set_refs(PROFILE, vec![profile]);
-  dialog.1.set_text(DISTANCE, "5 mm");
-  ready(&dialog.1).await;
-  let done = commit(shell, &dialog.0, "extrude").await;
+  let held = field(&dialog, PROFILE);
+  let ours = sketch_profile(shell).is_some_and(|profile| held == [profile]);
   report.borrow_mut().check(
-    "flow: the plate for the Fillet part is made (setup by the form, not a pick)",
-    done,
+    &format!("flow: the profile of the sketch on the XY plane is in the dialog by real clicks (field: {held:?})"),
+    ours,
+  );
+  dialog.0.set_select(PROFILE, false);
+  dialog.1.set_text(DISTANCE, "5 mm");
+  let preview = ready(&dialog.1).await;
+  let done = ours && preview && commit(shell, &dialog.0, "extrude").await;
+  let found = crate::smoke_flow_modify::volumes(shell);
+  let wanted = f64::from(PLATE.0 * PLATE.1 * PLATE.2);
+  report.borrow_mut().check(
+    &format!(
+      "flow: Extrude of the clicked sketch on the XY plane makes the 40 x 20 x 5 mm plate (preview {preview}, \
+      committed {done}, volumes {found:.1?}, wanted [{wanted:.1}])"
+    ),
+    done && found.len() == 1 && (found[0] - wanted).abs() < 1.0,
   );
   done
 }

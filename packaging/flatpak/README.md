@@ -30,6 +30,7 @@ flatpak install --user dist/daidalos-*.flatpak
 flatpak run io.github.Wyrmaster.Daidalos
 flatpak run io.github.Wyrmaster.Daidalos --smoke            # self test (needs a display)
 packaging/flatpak/check-install.sh                          # manual files installed, manual smoke part (needs a display)
+DAIDALOS_REAL_INPUT=1 packaging/flatpak/check-install.sh    # also the smoke part `flow` with real input in a private compositor (needs mutter)
 flatpak uninstall --user io.github.Wyrmaster.Daidalos       # add --delete-data to remove ~/.var/app/<id>
 ```
 

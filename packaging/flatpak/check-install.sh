@@ -41,4 +41,11 @@ if printf '%s\n' "$smoke" | grep -q 'smoke: PASSED'; then
 else
   result manual-smoke-part FAIL
 fi
+# The smoke part `flow` with real pointer and key events in a private compositor (T-79, AC-15.2): opt in with
+# DAIDALOS_REAL_INPUT=1 (needs mutter; nothing of the desktop in use is touched, see packaging/ci/real-input.sh).
+if [[ "${DAIDALOS_REAL_INPUT:-}" == 1 ]]; then
+  flow="$(DAIDALOS_REAL_INPUT_FLATPAK="$app" timeout 900 "$repo/packaging/ci/real-input.sh" - flow 2>&1 || true)"
+  printf '%s\n' "$flow" | grep -E '^(FAIL|smoke:)' | tail -n 8
+  if printf '%s\n' "$flow" | grep -q 'smoke: PASSED'; then result flow-real-input PASS; else result flow-real-input FAIL; fi
+fi
 exit "$status"

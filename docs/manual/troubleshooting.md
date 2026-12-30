@@ -76,6 +76,12 @@ still move) or names a conflict in red ("Conflict: ... (click to select)"; a cli
 `Delete` to remove the selected constraints, or `Ctrl+Z` to undo. A dimension that contradicts the sketch is refused the same
 way. If you cannot find the cause, delete the dimensions one by one and add them again.
 
+## A dialog says "That sketch has no closed profile"
+
+You picked a sketch (or a curve of one) for Extrude, Revolve, Sweep or Loft, but its curves do not enclose a region. Close
+the gaps (a point shared by the ends, or a Coincident constraint) and pick the sketch again: a closed region is shaded in
+the finished sketch and can be clicked on its own.
+
 ## A file cannot be opened or imported
 
 **A project does not open** ("The project could not be opened" with the reason):

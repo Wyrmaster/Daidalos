@@ -3,6 +3,13 @@
 # bus, pointer and keys sent through mutter's RemoteDesktop service. Nothing touches your own desktop or pointer.
 #
 #   packaging/ci/real-input.sh [binary] [part[,part...]]       defaults: target/debug/daidalos, flow
+#   DAIDALOS_REAL_INPUT_FLATPAK=io.github.Wyrmaster.Daidalos packaging/ci/real-input.sh - flow
+#                                                              the same part in the INSTALLED Flatpak (T-79, AC-15.2)
+#   packaging/ci/real-input.sh target/debug/daidalos "--screenshots /path/to/dir"   raw arguments, for the manual images
+#   packaging/ci/real-input.sh /usr/bin/daidalos flow          the installed .deb (see packaging/debian/check-real-input.sh)
+#
+# Nothing is installed by this script and nothing of the owner's desktop is used: the application connects to the private
+# compositor and the private session bus only; the Flatpak gets those two sockets and no more.
 #
 # Needs: mutter (51 or newer), dbus-run-session, a built binary. GUI tests are local only; CI does not run this.
 set -euo pipefail
@@ -13,11 +20,16 @@ parts="${2:-flow}"
 for tool in mutter dbus-run-session; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 1; }
 done
-[[ -x "$binary" ]] || { echo "no binary at $binary (cargo build -p daidalos-app)" >&2; exit 1; }
+flatpak_app="${DAIDALOS_REAL_INPUT_FLATPAK:-}"
+if [[ -n "$flatpak_app" ]]; then
+  command -v flatpak >/dev/null || { echo "missing tool: flatpak" >&2; exit 1; }
+  flatpak info "$flatpak_app" >/dev/null 2>&1 || { echo "the Flatpak $flatpak_app is not installed" >&2; exit 1; }
+fi
+[[ -n "$flatpak_app" || -x "$binary" ]] || { echo "no binary at $binary (cargo build -p daidalos-app)" >&2; exit 1; }
 
 if [[ -z "${DAIDALOS_REAL_INPUT_INNER:-}" ]]; then
   # Re-run this script inside a private session bus.
-  exec env DAIDALOS_REAL_INPUT_INNER=1 dbus-run-session -- "$0" "$binary" "$parts"
+  exec env DAIDALOS_REAL_INPUT_INNER=1 DAIDALOS_REAL_INPUT_FLATPAK="$flatpak_app" dbus-run-session -- "$0" "$binary" "$parts"
 fi
 
 display="daidalos-real-input-$$"
@@ -32,5 +44,19 @@ done
 [[ -S "$XDG_RUNTIME_DIR/$display" ]] || { echo "the private compositor did not start" >&2; exit 1; }
 
 # GSETTINGS_BACKEND=memory: the run must not write the owner's settings; GTK_A11Y=none: no accessibility bus here.
-env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none \
-  DAIDALOS_SMOKE_INPUT=remote-desktop "$binary" --smoke-part "$parts"
+watchdog="${DAIDALOS_SMOKE_WATCHDOG:-900}"
+if [[ -n "$flatpak_app" ]]; then
+  # The sandbox sees the private compositor (--socket=wayland uses WAYLAND_DISPLAY) and the private session bus, which the
+  # RemoteDesktop session of the private mutter needs; the settings stay in memory.
+  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland flatpak run --socket=wayland --socket=session-bus \
+    --env=GSETTINGS_BACKEND=memory --env=GTK_A11Y=none --env=DAIDALOS_SMOKE_WATCHDOG="$watchdog" \
+    --env=DAIDALOS_SMOKE_INPUT=remote-desktop "$flatpak_app" --smoke-part "$parts"
+elif [[ "$parts" == --* ]]; then
+  # Raw arguments instead of smoke parts (for example `--screenshots <dir>`): the images are rendered from the
+  # application's own widgets in the private compositor, never from a desktop.
+  # shellcheck disable=SC2086
+  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none "$binary" $parts
+else
+  env WAYLAND_DISPLAY="$display" GDK_BACKEND=wayland GSETTINGS_BACKEND=memory GTK_A11Y=none \
+    DAIDALOS_SMOKE_WATCHDOG="$watchdog" DAIDALOS_SMOKE_INPUT=remote-desktop "$binary" --smoke-part "$parts"
+fi

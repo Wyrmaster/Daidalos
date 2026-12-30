@@ -162,7 +162,7 @@ sketch palette switches grid snapping on and off.
 - [x] <a id="ac-12-5"></a>**AC-12.5** Grid snapping is on when a sketch starts; the sketch palette has a button that switches it off and on, and the button shows its state
 - [x] <a id="ac-12-6"></a>**AC-12.6** Changing the precision in the settings takes effect at once in an open sketch, without restarting the application
 - [x] <a id="ac-12-7"></a>**AC-12.7** Endpoint, midpoint and projected-geometry snaps still win over the grid when the pointer is near them, and values typed into a dimension or numeric field are never rounded to the grid
-- [ ] <a id="ac-12-8"></a>**AC-12.8** The manual (tool reference and shortcuts or settings page) describes the grid snap precision and the toolbar button
+- [x] <a id="ac-12-8"></a>**AC-12.8** The manual (tool reference and shortcuts or settings page) describes the grid snap precision and the toolbar button
 
 ### FR-13 Finish Sketch
 Finish Sketch (the button at the top right, and Enter when nothing is being drawn) ends sketch mode. The owner sees the
@@ -200,12 +200,12 @@ Extrude (and the other features that take a sketch: revolve, sweep, loft) must a
 the viewport or the browser, on every flat surface a sketch can be made on: the origin planes, planar faces of bodies and
 construction planes. At the moment the owner cannot select the sketch for Extrude.
 
-- [ ] <a id="ac-16-1"></a>**AC-16.1** In the Extrude dialog the profile field takes a sketch: a click on a finished sketch in the viewport, or on its entry in the browser or the timeline, selects all its closed profiles; a click on one closed profile selects only that one
-- [ ] <a id="ac-16-2"></a>**AC-16.2** A sketch or profile selected before Extrude is started is taken over by the dialog, and one picked while the dialog is open replaces or adds to the field (Ctrl adds)
-- [ ] <a id="ac-16-3"></a>**AC-16.3** This works for a sketch on an origin plane, on a planar face of a body and on a construction plane, with the same result in each case: a solid with the sketch's profiles and the direction and distance of the dialog
-- [ ] <a id="ac-16-4"></a>**AC-16.4** A sketch without a closed profile cannot be extruded and the dialog says why (no closed profile) instead of staying empty
-- [ ] <a id="ac-16-5"></a>**AC-16.5** The same pick works as input of revolve, sweep (profile) and loft (sections)
-- [ ] <a id="ac-16-6"></a>**AC-16.6** The smoke run of FR-15 covers it: sketch on a plane, finish, click the sketch, Extrude, check the solid; and the same with a sketch on a planar face of that solid
+- [x] <a id="ac-16-1"></a>**AC-16.1** In the Extrude dialog the profile field takes a sketch: a click on a finished sketch in the viewport, or on its entry in the browser or the timeline, selects all its closed profiles; a click on one closed profile selects only that one
+- [x] <a id="ac-16-2"></a>**AC-16.2** A sketch or profile selected before Extrude is started is taken over by the dialog, and one picked while the dialog is open replaces or adds to the field (Ctrl adds)
+- [x] <a id="ac-16-3"></a>**AC-16.3** This works for a sketch on an origin plane, on a planar face of a body and on a construction plane, with the same result in each case: a solid with the sketch's profiles and the direction and distance of the dialog
+- [x] <a id="ac-16-4"></a>**AC-16.4** A sketch without a closed profile cannot be extruded and the dialog says why (no closed profile) instead of staying empty
+- [x] <a id="ac-16-5"></a>**AC-16.5** The same pick works as input of revolve, sweep (profile) and loft (sections)
+- [x] <a id="ac-16-6"></a>**AC-16.6** The smoke run of FR-15 covers it: sketch on a plane, finish, click the sketch, Extrude, check the solid; and the same with a sketch on a planar face of that solid
 
 ### FR-17 Every tool takes what the owner picks
 The owner clicks something in the viewport and the active tool uses it. This is not only a problem of Extrude: it must
@@ -215,11 +215,11 @@ and sections), the construction tools (planes, axes, points) and the measure too
 for Fillet either.
 
 - [ ] <a id="ac-17-1"></a>**AC-17.1** For every tool and dialog that has a pick field, a click in the viewport on a matching item (edge, face, body, vertex, sketch, profile, plane or axis) fills the field, the item is highlighted, and the preview updates
-- [ ] <a id="ac-17-2"></a>**AC-17.2** A selection made before the tool is started is taken over by the tool when it fits the field; items that do not fit are ignored with a note, never silently dropped
-- [ ] <a id="ac-17-3"></a>**AC-17.3** Ctrl+click adds to a field that takes several items and removes an item that is already in it; a click on empty space does not clear the field
-- [ ] <a id="ac-17-4"></a>**AC-17.4** While a field waits for a pick the viewport says what is wanted (for example "Pick edges") and only matching items highlight on hover
-- [ ] <a id="ac-17-5"></a>**AC-17.5** Tool by tool, the pick works in the running application: Fillet and Chamfer on an edge of a block, Shell on a face, Hole on a face, Combine with a second body, Mirror and Pattern of a body, Transform of a body, Sweep along a path, Loft between two sketches, a construction plane on a face, and Measure on two faces
-- [ ] <a id="ac-17-6"></a>**AC-17.6** The smoke run of FR-15 clicks the picks with real pointer events for every tool of AC-17.5 (not only a programmatic selection) and checks the result
+- [x] <a id="ac-17-2"></a>**AC-17.2** A selection made before the tool is started is taken over by the tool when it fits the field; items that do not fit are ignored with a note, never silently dropped
+- [x] <a id="ac-17-3"></a>**AC-17.3** Ctrl+click adds to a field that takes several items and removes an item that is already in it; a click on empty space does not clear the field
+- [x] <a id="ac-17-4"></a>**AC-17.4** While a field waits for a pick the viewport says what is wanted (for example "Pick edges") and only matching items highlight on hover
+- [x] <a id="ac-17-5"></a>**AC-17.5** Tool by tool, the pick works in the running application: Fillet and Chamfer on an edge of a block, Shell on a face, Hole on a face, Combine with a second body, Mirror and Pattern of a body, Transform of a body, Sweep along a path, Loft between two sketches, a construction plane on a face, and Measure on two faces
+- [x] <a id="ac-17-6"></a>**AC-17.6** The smoke run of FR-15 clicks the picks with real pointer events for every tool of AC-17.5 (not only a programmatic selection) and checks the result
 
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials

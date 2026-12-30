@@ -47,11 +47,27 @@ the 3D view, validates every field as you type (a problem is shown under the fie
 `Esc` cancels. One OK is one undo step. To change a step later, double-click its chip in the timeline (or choose Edit in the
 menu of the chip): the same dialog opens with the values of the step.
 
-**Picking.** A field that wants a face, an edge, a profile, a body, a plane or an axis has a Select button. Switch it on,
-then click the item in the 3D view; the picks are listed under the field as chips with a remove button. While a dialog
-collects items a plain click toggles an item; `Ctrl` adds several profiles. Bodies, planes and axes can usually also be
-chosen from a list. Something that comes later in the timeline than the step being edited cannot be used by it ("That
-comes after this feature in the timeline and cannot be used by it.").
+**Picking.** A field that wants a face, an edge, a profile, a body, a plane or an axis takes what you pick in the 3D view,
+with its Select button off or on. Click the item and the field that fits it takes it (an edge goes to an edge field, a
+face to a face or plane field, a click on a body's face to a body field); the picks are listed under the field as chips
+with a remove button, and the item is highlighted. The Select button forces one field: switch it on and every click goes
+to that field. While a field waits for a pick, the line under the dialog says what is wanted ("Pick edges in the viewport.")
+and only matching items light up under the pointer.
+
+- A selection made before the tool is started is taken over by the dialog when it fits a field. An item that fits no field
+  is not dropped silently: the dialog says so in a note.
+- `Ctrl`-click adds an item to a field that takes several, and takes out an item that is already in it. A click on empty
+  space does not clear the field. In a dialog with such a field a plain click toggles the item too, so the double click that
+  selects a whole body does not work there; a body field still takes the body from a click on any of its faces.
+- A click on a profile of a sketch (the shaded region) picks only that profile; a click on a curve or a corner of a finished
+  sketch, on its row in the [Browser](#browser) or on its chip in the [Timeline](#timeline) picks the whole sketch, which
+  stands for all its closed profiles. A sketch without a closed profile says "That sketch has no closed profile, so there
+  is nothing to use." Sweep takes the path from a click on a curve.
+- While the preview is shown, the first click on a face or edge may hide it so that the model can be picked; the dialog
+  repeats the click for you and shows the preview again.
+
+Bodies, planes and axes can usually also be chosen from a list. Something that comes later in the timeline than the step
+being edited cannot be used by it ("That comes after this feature in the timeline and cannot be used by it.").
 
 **Numbers.** Every number field is a text field that accepts a number, a unit (`mm cm m in ft deg rad`), arithmetic
 (`+ - * / ^` and brackets), the functions `sin cos tan asin acos atan sqrt abs min max`, the constant `pi` and the names
@@ -85,8 +101,12 @@ belongs to the sketch (the middle and right buttons still move the camera). The 
 tools, popovers with more tools, and a few switches. The line at the top says how many degrees of freedom are left, or
 "Fully constrained" (green), or names a conflict. The line at the bottom is the hint for the tool in use. Finish the
 sketch with the Finish Sketch button at the bottom right, with `Enter` when nothing is in progress, or press `Esc` twice
-(the first `Esc` only asks: "Press Esc again or Enter to finish the sketch."). Every finished piece is stored at once as its
-own undo step ("Sketch: Line", "Constrain: Fix", and so on), so leaving never loses anything.
+(the first `Esc` only asks: "Press Esc again or Enter to finish the sketch."). Finishing always does something: the
+normal 3D view comes back with the palette gone, and the sketch is a step in the timeline and a row in the Browser. A
+sketch with nothing drawn leaves no step. Every finished piece is stored at once as its own undo step ("Sketch: Line",
+"Constrain: Fix", and so on), so leaving never loses anything. A finished sketch can be picked in the 3D view: its
+corners, curves and shaded regions highlight under the pointer and can be selected and measured (see
+[Picking](#how-the-tools-work) and [Measure](#measure)).
 
 **Selecting and moving.** With no tool active, click a line, point, circle, dimension or constraint symbol to select it
 (`Ctrl`-click toggles). Click inside a shaded region to select that profile. Drag a point or a curve to pull it: the sketch
@@ -106,6 +126,22 @@ Chamfer work on lines, arcs and circles. There are no tangent arcs. A sketch tha
 plane is gone says "The sketch plane no longer exists (...)", and one that is opened while the model is still building says
 "The model is still being rebuilt; try again in a moment." A suppressed sketch says "The sketch is suppressed; unsuppress it to
 edit it."
+
+### Grid snap and the settings window
+
+![The Settings window with the grid snap precision](images/settings-window.png)
+
+Grid snapping is on whenever a sketch starts. The Grid button in the sketch tool column switches it off and on; its tooltip
+shows the state and the precision ("Snap to the grid, 0.25 mm: on"). With snapping on, a point you place with the mouse
+lies on a multiple of the precision, at every zoom level; zooming does not change where points snap. The grid lines drawn
+follow the precision: when they would be closer than 14 pixels on the screen only every n-th line is drawn (a multiple of
+the precision), but snapping still uses the precision itself. Endpoint, midpoint and projected-geometry snaps still win
+over the grid when the pointer is near them, and a value you type into a dimension or a numeric field is never rounded to
+the grid.
+
+The precision is set in the Settings window: Main Menu, Settings, or `Ctrl+,`. Enter it in millimetres, from 0.001 to
+1000 (the default is 1). A value that is not a number, zero or outside the range is refused with a message that names the
+range, and the previous value stays in use. A change takes effect at once in an open sketch; no restart is needed.
 
 ### Drawing tools
 
@@ -129,7 +165,7 @@ no number is being typed.
 | Spline | `S` | Click fit points; `K` switches to control points. Right click or `Enter` ends it. Does not form profiles. |
 
 Three more buttons sit below the tools. Construction (`X`) makes what you draw next construction geometry: drawn dashed,
-used for constraints and snapping, but never part of a profile. Grid snaps the pointer to the grid. Project (`J`) lets you
+used for constraints and snapping, but never part of a profile. Grid snaps the pointer to the grid (see below). Project (`J`) lets you
 click a face or an edge of a body to bring its outline into the sketch as violet dash-dot curves that follow the body
 (they snap and form profiles, but cannot be moved or constrained; `Delete` removes one). Next come the Dimension
 button, a button that shows or hides the constraint symbols (View menu: Sketch Constraints, `Ctrl+Alt+K`) and, last,
@@ -213,7 +249,11 @@ constraints: Length 20 mm (Line 3).").
 
 **Fields.**
 
-- Profile: one or more closed regions of a sketch. A sketch with exactly one region is preselected. Pick more with `Ctrl`.
+- Profile: one or more closed regions of a sketch. A sketch with exactly one region is preselected. Click a region to pick
+  only that one, click a curve of the sketch (or its entry in the Browser or the timeline) to pick all its regions, and
+  `Ctrl`-click to add or remove one. A sketch selected before Extrude is started is taken over. The sketch may lie on an
+  origin plane, on a flat face of a body or on a construction plane: the result is the same. Revolve, Sweep (profile) and
+  Loft (sections) take sketches the same way.
 - Extent: Distance, Through all, To face, To plane or To body.
 - Distance (mm, an expression such as `height / 2`, default 10 mm, negative goes the other way): shown for Distance.
 - Face, Plane or Body: what the extrusion ends at, for the "To" extents. A plane must be parallel to the sketch.
@@ -488,6 +528,7 @@ It only reads the selection, picking works as always. `Esc`, the close button on
 | Selection | The card shows |
 |---|---|
 | one point, edge or face | position, length (edge), area (face), radius and diameter of a circle, arc or cylinder, bounding box |
+| a sketch corner, curve or region | the position of a corner, the length or radius of a curve, the area and perimeter of a region (for a 40 x 20 mm rectangle: 800 mm², 120 mm) |
 | two things | distance with the offsets along X, Y and Z, angle, radii, bounding box of both |
 | more | radii and the bounding box of all |
 

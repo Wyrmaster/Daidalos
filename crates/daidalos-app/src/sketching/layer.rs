@@ -21,6 +21,8 @@ pub struct ProfileMarks {
   pub selected: Vec<(u64, u64)>,
   pub hover_element: Option<(u64, u64)>,
   pub selected_elements: Vec<(u64, u64)>,
+  /// Sketches selected as a whole (the browser, the timeline): all their profiles stand out.
+  pub sketches: Vec<u64>,
 }
 
 fn profile_of(item: &SelectionItem) -> Option<(u64, u64)> {
@@ -46,11 +48,18 @@ impl ProfileMarks {
       selected: selection.iter().filter_map(profile_of).collect(),
       hover_element: hover.as_ref().and_then(element_of),
       selected_elements: selection.iter().filter_map(element_of).collect(),
+      sketches: selection
+        .iter()
+        .filter_map(|item| match item {
+          SelectionItem::Sketch { sketch } => Some(*sketch),
+          _ => None,
+        })
+        .collect(),
     }
   }
 
   fn shows_profiles(&self) -> bool {
-    self.pickable || self.hover.is_some() || !self.selected.is_empty()
+    self.pickable || self.hover.is_some() || !self.selected.is_empty() || !self.sketches.is_empty()
   }
 }
 
@@ -118,7 +127,12 @@ pub fn sketch_layer(
       let mut items = Vec::new();
       if marks.shows_profiles() {
         let of_sketch = |pair: &(u64, u64)| (pair.0 == step.0).then_some(pair.1);
-        let selected: Vec<u64> = marks.selected.iter().filter_map(of_sketch).collect();
+        let whole = marks.sketches.contains(&step.0);
+        let selected: Vec<u64> = if whole {
+          output.profiles.iter().map(|profile| profile.id.value()).collect()
+        } else {
+          marks.selected.iter().filter_map(of_sketch).collect()
+        };
         items.extend(profile_fills(
           &output.profiles,
           frame,

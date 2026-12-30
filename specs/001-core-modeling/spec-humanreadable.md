@@ -135,7 +135,7 @@ turns grid snapping on and off. Corners and midpoints of existing lines still wi
 - [x] [AC-12.5](spec.md#ac-12-5) Snapping is on when a sketch starts; a palette button switches it
 - [x] [AC-12.6](spec.md#ac-12-6) A new precision works at once in an open sketch
 - [x] [AC-12.7](spec.md#ac-12-7) Endpoint and midpoint snaps win; typed values are not rounded
-- [ ] [AC-12.8](spec.md#ac-12-8) The manual describes the setting and the button
+- [x] [AC-12.8](spec.md#ac-12-8) The manual describes the setting and the button
 
 **Finish Sketch** ([FR-13](spec.md#fr-13-finish-sketch))
 Finish Sketch (or Enter or Escape when nothing is being drawn) leaves sketch mode and shows the sketch in the timeline. It must never do nothing.
@@ -162,21 +162,21 @@ After Finish, the edges, vertices and closed profiles of the sketch can be hover
 
 **Extrude from a selected sketch** ([FR-16](spec.md#fr-16-extrude-from-a-selected-sketch))
 Today you cannot pick the sketch for Extrude. After this, you click a finished sketch (in the viewport, the browser or the timeline) and Extrude takes all its closed profiles; clicking one profile takes only that one. It works for a sketch on an origin plane, a flat face of a body or a construction plane. Sketching on curved faces is not part of this.
-- [ ] [AC-16.1](spec.md#ac-16-1) Clicking a sketch selects its profiles for Extrude; clicking one profile selects only it
-- [ ] [AC-16.2](spec.md#ac-16-2) A selection made before Extrude is taken over; picks while the dialog is open replace or add (Ctrl adds)
-- [ ] [AC-16.3](spec.md#ac-16-3) Same result for a sketch on an origin plane, a flat face and a construction plane
-- [ ] [AC-16.4](spec.md#ac-16-4) A sketch without a closed profile says why it cannot be extruded
-- [ ] [AC-16.5](spec.md#ac-16-5) Revolve, sweep and loft take the pick as well
-- [ ] [AC-16.6](spec.md#ac-16-6) The smoke run covers a sketch on a plane and one on a face of the extruded solid
+- [x] [AC-16.1](spec.md#ac-16-1) Clicking a sketch selects its profiles for Extrude; clicking one profile selects only it
+- [x] [AC-16.2](spec.md#ac-16-2) A selection made before Extrude is taken over; picks while the dialog is open replace or add (Ctrl adds)
+- [x] [AC-16.3](spec.md#ac-16-3) Same result for a sketch on an origin plane, a flat face and a construction plane
+- [x] [AC-16.4](spec.md#ac-16-4) A sketch without a closed profile says why it cannot be extruded
+- [x] [AC-16.5](spec.md#ac-16-5) Revolve, sweep and loft take the pick as well
+- [x] [AC-16.6](spec.md#ac-16-6) The smoke run covers a sketch on a plane and one on a face of the extruded solid
 
 **Every tool takes what you pick** ([FR-17](spec.md#fr-17-every-tool-takes-what-the-owner-picks))
 You found that it is not only Extrude: you cannot select an edge for Fillet either. After this, every tool with a pick field takes a click in the viewport: Fillet and Chamfer (edges), Shell and Draft (faces), Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, the construction tools and Measure.
 - [ ] [AC-17.1](spec.md#ac-17-1) A click on a matching item fills the field, highlights it and updates the preview
-- [ ] [AC-17.2](spec.md#ac-17-2) A selection made before the tool starts is taken over; items that do not fit are named, not dropped silently
-- [ ] [AC-17.3](spec.md#ac-17-3) Ctrl+click adds or removes; clicking empty space does not clear the field
-- [ ] [AC-17.4](spec.md#ac-17-4) The viewport says what to pick and highlights only matching items
-- [ ] [AC-17.5](spec.md#ac-17-5) Each tool in the list works in the running application
-- [ ] [AC-17.6](spec.md#ac-17-6) The smoke run clicks the picks of every tool with real pointer events
+- [x] [AC-17.2](spec.md#ac-17-2) A selection made before the tool starts is taken over; items that do not fit are named, not dropped silently
+- [x] [AC-17.3](spec.md#ac-17-3) Ctrl+click adds or removes; clicking empty space does not clear the field
+- [x] [AC-17.4](spec.md#ac-17-4) The viewport says what to pick and highlights only matching items
+- [x] [AC-17.5](spec.md#ac-17-5) Each tool in the list works in the running application
+- [x] [AC-17.6](spec.md#ac-17-6) The smoke run clicks the picks of every tool with real pointer events
 
 ## Not part of this version
 Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and

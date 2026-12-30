@@ -157,7 +157,7 @@ pub fn shape_of(item: &SelectionItem, geometry: &BodyGeometry) -> Option<Shape3>
     SelectionItem::Face { index, .. } => face_shape(geometry, index),
     SelectionItem::Edge { index, .. } => edge_shape(geometry, index),
     SelectionItem::Vertex { index, .. } => geometry.points.get(index as usize).map(|p| Shape3::Point(dvec(*p))),
-    SelectionItem::SketchElement { .. } | SelectionItem::Profile { .. } => None,
+    SelectionItem::SketchElement { .. } | SelectionItem::Profile { .. } | SelectionItem::Sketch { .. } => None,
   }
 }
 

@@ -21,12 +21,6 @@ pub struct Update {
 }
 
 impl PickSet {
-  /// Starts from the selection as it is now: what is selected already is not taken (the references of items that were
-  /// picked earlier are kept, so deselecting them still takes their references away).
-  pub fn begin(&mut self, items: &[SelectionItem]) {
-    self.seen = items.to_vec();
-  }
-
   /// The field's references after the selection changed to `items`: those of deselected items go, those of newly selected
   /// items (made by `make`) are appended without repeats.
   pub fn update(
@@ -66,6 +60,11 @@ impl PickSet {
       }
     }
     problem
+  }
+
+  /// Forgets everything (the selection was changed by the program).
+  pub fn forget(&mut self) {
+    *self = Self::default();
   }
 
   /// The selected items whose references are all gone from the field (a chip was removed): they are to be deselected.
@@ -137,10 +136,9 @@ mod tests {
   }
 
   #[test]
-  fn what_was_selected_before_begin_is_not_taken_and_errors_are_reported() {
+  fn errors_are_reported_and_the_rest_is_taken() {
     let mut set = PickSet::default();
-    set.begin(&[edge(7)]);
-    let update = set.update(&[edge(7), edge(99), edge(3)], &[], &make);
+    let update = set.update(&[edge(99), edge(3)], &[], &make);
     assert_eq!(update.refs, vec![value(3)]);
     assert_eq!(update.problem.as_deref(), Some("stale"));
   }

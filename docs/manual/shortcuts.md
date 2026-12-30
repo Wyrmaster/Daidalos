@@ -96,6 +96,11 @@ These keys work while the 3D view has the focus.
 
 A click moves at most 4 pixels; more than that is a drag. The pick filter (View menu, section Select) decides what a click
 picks: Smart (a corner or an edge near the pointer, otherwise the face), Faces, Edges, Vertices, Bodies or Profiles.
+While a feature dialog waits for a pick (Fillet, Extrude, Mirror and the others), a click fills the field that fits the item,
+`Ctrl` + click adds or removes an item, and a click on empty space leaves the field as it is. Such a dialog with a field for
+several items also toggles the item on a plain click, so the double click for a whole body is not available there. See
+[Picking](tool-reference.md#how-the-tools-work).
+
 While a tool is active in a sketch the left button belongs to the sketch: the middle and the right button still move the
 camera.
 

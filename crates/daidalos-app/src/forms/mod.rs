@@ -28,10 +28,12 @@ pub mod mirror;
 pub mod operation;
 pub mod overlays;
 pub mod pattern;
+pub mod picker;
 pub mod pickset;
 pub mod preview;
 pub mod profiles;
 pub mod revolve;
+pub mod route;
 pub mod session;
 pub mod shell;
 pub mod sweep;
@@ -46,6 +48,8 @@ mod tests;
 mod tests_features;
 #[cfg(test)]
 mod tests_modify;
+#[cfg(test)]
+mod tests_picks;
 #[cfg(test)]
 mod tests_transform;
 #[cfg(test)]

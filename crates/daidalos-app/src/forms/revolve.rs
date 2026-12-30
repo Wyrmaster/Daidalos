@@ -2,6 +2,7 @@
 //! of a body), the angle (a full turn or an expression) and the operation with its target body.
 
 use daidalos_model::document::{Document, Expression, RevolveStep, StepId, StepKind};
+use daidalos_model::rebuild::Model;
 
 use super::candidates;
 use super::editor::StepEditor;
@@ -164,9 +165,14 @@ impl StepEditor for RevolveEditor {
     operation::replace(document, id, kind)
   }
 
-  fn overlay(&self, values: &FormValues, document: &Document) -> Vec<OverlayItem> {
+  fn overlay_with(
+    &self,
+    values: &FormValues,
+    document: &Document,
+    preview: Option<(&Model, StepId)>,
+  ) -> Vec<OverlayItem> {
     match values.refs(AXIS).first() {
-      Some(RefValue::Axis(axis)) => overlays::axis(document, axis),
+      Some(RefValue::Axis(axis)) => overlays::axis(document, axis, preview.map(|(model, _)| model)),
       _ => Vec::new(),
     }
   }

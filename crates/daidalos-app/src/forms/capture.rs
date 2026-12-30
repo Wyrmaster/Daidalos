@@ -18,7 +18,8 @@ pub fn filter_for(kind: RefKind) -> Option<crate::viewport::selection::PickFilte
     RefKind::Plane => Some(PickFilter::Faces),
     RefKind::Axis => Some(PickFilter::Edges),
     RefKind::Point => Some(PickFilter::Vertices),
-    RefKind::Path | RefKind::Feature => None,
+    RefKind::Path => Some(PickFilter::Profiles),
+    RefKind::Feature => None,
   }
 }
 
@@ -42,6 +43,8 @@ pub fn filter_with(kind: RefKind, rules: PickRules) -> Option<crate::viewport::s
 pub trait Expander {
   fn edges_of_face(&self, face: &SelectionItem) -> Result<Vec<SelectionItem>, String>;
   fn tangent_chain(&self, edge: &SelectionItem) -> Result<Vec<SelectionItem>, String>;
+  /// The closed profiles of a sketch (as selection items); the message says why there are none.
+  fn profiles_of(&self, sketch: u64) -> Result<Vec<SelectionItem>, String>;
 }
 
 /// The items one pick stands for under the rules (the pick itself when nothing applies).
@@ -54,6 +57,9 @@ pub fn expand_item(
   match (kind, item.kind()) {
     (RefKind::Edge, ItemKind::Face) if rules.face_edges => expander.edges_of_face(item),
     (RefKind::Edge, ItemKind::Edge) if rules.tangent_chain => expander.tangent_chain(item),
+    (RefKind::Profile, ItemKind::Sketch | ItemKind::SketchElement) => item
+      .sketch()
+      .map_or_else(|| Ok(vec![*item]), |sketch| expander.profiles_of(sketch)),
     _ => Ok(vec![*item]),
   }
 }
@@ -64,19 +70,20 @@ fn reference(
   lookup: &dyn Fn(&SelectionItem) -> Result<ItemReference, String>,
 ) -> Result<Option<RefValue>, String> {
   match (kind, item.kind(), item) {
-    (RefKind::Body, ItemKind::Body, SelectionItem::Body(id)) => Ok(Some(RefValue::Body(*id))),
+    (RefKind::Body, _, other) => Ok(other.body().map(RefValue::Body)),
     (RefKind::Profile, ItemKind::Profile, SelectionItem::Profile { sketch, profile }) => {
       Ok(Some(RefValue::Profile(ProfileRef {
         sketch: StepId(*sketch),
         profile: *profile,
       })))
     }
-    (RefKind::Sketch, ItemKind::Profile, SelectionItem::Profile { sketch, .. }) => {
-      Ok(Some(RefValue::Sketch(StepId(*sketch))))
+    (RefKind::Sketch, ItemKind::Profile | ItemKind::Sketch | ItemKind::SketchElement, other) => {
+      Ok(other.sketch().map(|sketch| RefValue::Sketch(StepId(sketch))))
     }
     (RefKind::Face | RefKind::Plane, ItemKind::Face, _)
     | (RefKind::Edge | RefKind::Axis, ItemKind::Edge, _)
-    | (RefKind::Point, ItemKind::Vertex, _) => Ok(Some(face_or_edge(kind, lookup(item)?))),
+    | (RefKind::Point, ItemKind::Vertex, _)
+    | (RefKind::Path, ItemKind::SketchElement, _) => Ok(Some(face_or_edge(kind, lookup(item)?))),
     _ => Ok(None),
   }
 }
@@ -89,6 +96,7 @@ fn face_or_edge(kind: RefKind, found: ItemReference) -> RefValue {
     (_, ItemReference::Face(face)) => RefValue::Face(face),
     (_, ItemReference::Edge(edge)) => RefValue::Edge(edge),
     (_, ItemReference::Point(point)) => RefValue::Point(point),
+    (_, ItemReference::Path(path)) => RefValue::Path(path),
   }
 }
 
@@ -101,7 +109,8 @@ pub fn from_selection(
 ) -> Result<Vec<RefValue>, String> {
   let mut found = Vec::new();
   for item in items {
-    found.extend(reference(kind, item, lookup)?);
+    let value = reference(kind, item, lookup)?;
+    found.extend(value.filter(|value| !found.contains(value)));
   }
   Ok(found)
 }
@@ -123,6 +132,7 @@ mod tests {
         body: BodyId(2),
         index: 1,
       },
+      SelectionItem::Profile { sketch: 1, profile: 2 },
     ];
     let found = from_selection(RefKind::Body, &items, &lookup).unwrap();
     assert_eq!(found, vec![RefValue::Body(BodyId(2))]);
@@ -186,6 +196,52 @@ mod tests {
           .collect(),
       )
     }
+
+    /// Sketch 4 has two profiles, every other sketch none.
+    fn profiles_of(&self, sketch: u64) -> Result<Vec<SelectionItem>, String> {
+      if sketch != 4 {
+        return Err("no closed profile".to_string());
+      }
+      Ok(
+        (1..3)
+          .map(|profile| SelectionItem::Profile { sketch, profile })
+          .collect(),
+      )
+    }
+  }
+
+  #[test]
+  fn a_sketch_stands_for_its_profiles_for_a_profile_field_and_for_itself_for_a_sketch_field() {
+    let rules = PickRules::default();
+    let sketch = SelectionItem::Sketch { sketch: 4 };
+    let edge = SelectionItem::SketchElement { sketch: 4, element: 2 };
+    assert_eq!(expand_item(RefKind::Profile, rules, &sketch, &Fake).unwrap().len(), 2);
+    assert_eq!(expand_item(RefKind::Profile, rules, &edge, &Fake).unwrap().len(), 2);
+    let profile = SelectionItem::Profile { sketch: 4, profile: 1 };
+    assert_eq!(expand_item(RefKind::Profile, rules, &profile, &Fake), Ok(vec![profile]));
+    assert_eq!(
+      expand_item(RefKind::Profile, rules, &SelectionItem::Sketch { sketch: 9 }, &Fake),
+      Err("no closed profile".to_string()),
+      "a sketch without a closed profile says why"
+    );
+    let lookup = |_: &SelectionItem| Err("unused".to_string());
+    assert_eq!(
+      from_selection(RefKind::Sketch, &[sketch, edge, profile], &lookup),
+      Ok(vec![RefValue::Sketch(StepId(4))])
+    );
+  }
+
+  #[test]
+  fn any_part_of_a_body_is_a_click_on_the_body() {
+    let lookup = |_: &SelectionItem| Err("unused".to_string());
+    let face = SelectionItem::Face {
+      body: BodyId(3),
+      index: 1,
+    };
+    assert_eq!(
+      from_selection(RefKind::Body, &[face], &lookup),
+      Ok(vec![RefValue::Body(BodyId(3))])
+    );
   }
 
   #[test]
