@@ -327,6 +327,15 @@ async fn finish_empty(shell: &Shell, input: &RealInput, report: &Report, (name, 
   );
 }
 
+/// The private compositor gives the window the keyboard focus only when the first key arrives; a modifier pressed before
+/// that is lost (a Ctrl+click would be a plain click). A Shift press, which nothing reacts to, takes care of that first.
+async fn wake_keyboard(shell: &Shell, input: &RealInput) {
+  shell.window.present();
+  input.key(SHIFT).await;
+  wait_for(|| shell.window.is_active()).await;
+  sleep(200).await;
+}
+
 /// A new, empty document, the window large and presented.
 async fn prepare(shell: &Shell, report: &Report) -> bool {
   shell.window.maximize();
@@ -353,6 +362,7 @@ async fn prepare(shell: &Shell, report: &Report) -> bool {
 /// What follows a finished sketch: picks, reopening, empty sketches, then the tool dialogs.
 async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
   pick_sketch(shell, input, report).await;
+  crate::smoke_flow_measure::run(shell, input, report).await;
   reopen_sketch(shell, input, report).await;
   finish_empty(shell, input, report, ("Enter", RETURN, 1)).await;
   finish_empty(shell, input, report, ("Escape (the first only asks)", ESCAPE, 2)).await;
@@ -374,6 +384,7 @@ pub async fn run(shell: &Shell, report: &Report) {
       .check("flow: the compositor accepts input (RemoteDesktop session)", false);
     return;
   };
+  wake_keyboard(shell, &input).await;
   if prepare(shell, report).await && draw_rectangle(shell, &input, report).await && finish(shell, &input, report).await
   {
     after_finish(shell, &input, report).await;

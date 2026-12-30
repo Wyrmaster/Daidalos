@@ -12,6 +12,16 @@ use crate::tools::overlay::SketchFrame;
 /// The profile under a ray among the sketches `pickable` (the visible ones): the sketch step and the profile id; the plane
 /// met first wins.
 pub fn pick_profile(model: &Model, pickable: &[StepId], origin: Vec3, direction: Vec3) -> Option<SelectionItem> {
+  pick_profile_depth(model, pickable, origin, direction).map(|(_, item)| item)
+}
+
+/// `pick_profile` with the distance of the hit from the ray origin (to compare it with a face of a body).
+pub fn pick_profile_depth(
+  model: &Model,
+  pickable: &[StepId],
+  origin: Vec3,
+  direction: Vec3,
+) -> Option<(f32, SelectionItem)> {
   let mut best: Option<(f64, SelectionItem)> = None;
   for (step, output) in model.sketch_outputs().filter(|(step, _)| pickable.contains(step)) {
     let frame = SketchFrame::from_plane(&output.plane);
@@ -32,7 +42,7 @@ pub fn pick_profile(model: &Model, pickable: &[StepId], origin: Vec3, direction:
       ));
     }
   }
-  best.map(|(_, item)| item)
+  best.map(|(distance, item)| (distance as f32, item))
 }
 
 #[cfg(test)]

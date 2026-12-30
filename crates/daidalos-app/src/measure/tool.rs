@@ -20,8 +20,9 @@ use crate::viewport::geometry::BodyGeometry;
 use crate::viewport::selection::{SelectionEvent, SelectionItem};
 use crate::viewport::widget::Viewport;
 
-const HINT: &str = "Select two faces, edges, vertices or bodies for their distance and angle. One circle, bore or body \
-                    shows its radius and size. Esc ends the tool.";
+const HINT: &str = "Select two faces, edges, vertices or bodies, or sketch edges, vertices or profiles, for their \
+                    distance and angle. One circle, bore, body or profile shows its radius, size, area or perimeter. \
+                    Esc ends the tool.";
 
 type ChangeHandler = Box<dyn Fn(bool)>;
 

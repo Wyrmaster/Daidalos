@@ -99,6 +99,9 @@ fn single_lines(shape: &Shape3) -> Vec<Line> {
   if let Some(area) = shape.area() {
     lines.push(Line::new("Area", format_area(area)));
   }
+  if let Some(perimeter) = shape.perimeter() {
+    lines.push(Line::new("Perimeter", format_length(perimeter)));
+  }
   if let Shape3::Point(point) = shape {
     lines.push(Line::new("Position", format_point(*point)));
   }

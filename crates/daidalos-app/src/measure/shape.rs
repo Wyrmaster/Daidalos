@@ -53,6 +53,15 @@ pub enum Shape3 {
     surface: Surface,
     area: Option<f64>,
   },
+  /// A closed region of a sketch: its plane normal, exact area and perimeter, and the box around its outline. It has no
+  /// tessellation, so a distance to it is only a bound (the boxes).
+  Region {
+    normal: DVec3,
+    area: f64,
+    perimeter: f64,
+    min: DVec3,
+    max: DVec3,
+  },
   /// A body: its bounding box and (when known) its tessellation.
   Body {
     min: DVec3,
@@ -145,6 +154,7 @@ fn pieces(shape: &Shape3) -> Vec<Piece> {
     Shape3::Face { triangles, .. } | Shape3::Body { triangles, .. } => {
       triangles.iter().map(|t| Piece::Triangle(*t)).collect()
     }
+    Shape3::Region { .. } => Vec::new(),
   }
 }
 
@@ -179,7 +189,7 @@ impl Shape3 {
       Self::Point(p) => Some((*p, *p)),
       Self::Edge { points, .. } => points_bounds(points.iter().copied()),
       Self::Face { triangles, .. } => points_bounds(triangles.iter().flatten().copied()),
-      Self::Body { min, max, .. } => Some((*min, *max)),
+      Self::Body { min, max, .. } | Self::Region { min, max, .. } => Some((*min, *max)),
     }
   }
 
@@ -189,7 +199,7 @@ impl Shape3 {
       Self::Point(_) => true,
       Self::Edge { curve, .. } => matches!(curve, Curve::Line { .. }),
       Self::Face { surface, .. } => matches!(surface, Surface::Plane { .. }) && self.mesh_is_faithful(),
-      Self::Body { .. } => false,
+      Self::Body { .. } | Self::Region { .. } => false,
     }
   }
 
@@ -223,6 +233,7 @@ impl Shape3 {
         curve: Curve::Line { direction },
         ..
       } => Some(Direction::Line(*direction)),
+      Self::Region { normal, .. } => Some(Direction::Normal(*normal)),
       _ => None,
     }
   }
@@ -253,9 +264,18 @@ impl Shape3 {
     }
   }
 
+  /// The length of the boundary of a sketch region.
+  pub fn perimeter(&self) -> Option<f64> {
+    match self {
+      Self::Region { perimeter, .. } => Some(*perimeter),
+      _ => None,
+    }
+  }
+
   /// Area of a face: the kernel's, else that of its triangles.
   pub fn area(&self) -> Option<f64> {
     match self {
+      Self::Region { area, .. } => Some(*area),
       Self::Face { area: Some(exact), .. } => Some(*exact),
       Self::Face { triangles, .. } => Some(
         triangles

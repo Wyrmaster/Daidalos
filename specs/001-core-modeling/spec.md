@@ -179,12 +179,12 @@ normal 3D view again with the sketch in the timeline and the browser, ready for 
 After Finish Sketch, the geometry of the sketch can be picked in the viewport like the geometry of a body, so that it can
 be measured and used for the next steps.
 
-- [ ] <a id="ac-14-1"></a>**AC-14.1** Edges of a finished sketch (lines, arcs, circles, ellipses, splines) and its vertices (end points and centres) are highlighted when the pointer is over them and are selected by a click; Ctrl+click adds to the selection
-- [ ] <a id="ac-14-2"></a>**AC-14.2** Closed profiles of a finished sketch can be picked as faces and are highlighted as a surface
-- [ ] <a id="ac-14-3"></a>**AC-14.3** The measure tool works on the selected sketch geometry: the length of an edge, the radius and diameter of a circle or arc, the distance between two vertices or between a vertex and an edge, the angle between two lines, and the area and perimeter of a profile
-- [ ] <a id="ac-14-4"></a>**AC-14.4** The measured values equal the sketch's dimensions (a 40 x 20 rectangle measures 40 mm and 20 mm edges and an area of 800 mm2)
-- [ ] <a id="ac-14-5"></a>**AC-14.5** Selected sketch geometry shows in the properties panel with its type and size
-- [ ] <a id="ac-14-6"></a>**AC-14.6** The selection of sketch geometry works in the 3D view at any orbit angle, also when the sketch lies behind or inside a body, and is only taken from visible sketches
+- [x] <a id="ac-14-1"></a>**AC-14.1** Edges of a finished sketch (lines, arcs, circles, ellipses, splines) and its vertices (end points and centres) are highlighted when the pointer is over them and are selected by a click; Ctrl+click adds to the selection
+- [x] <a id="ac-14-2"></a>**AC-14.2** Closed profiles of a finished sketch can be picked as faces and are highlighted as a surface
+- [x] <a id="ac-14-3"></a>**AC-14.3** The measure tool works on the selected sketch geometry: the length of an edge, the radius and diameter of a circle or arc, the distance between two vertices or between a vertex and an edge, the angle between two lines, and the area and perimeter of a profile
+- [x] <a id="ac-14-4"></a>**AC-14.4** The measured values equal the sketch's dimensions (a 40 x 20 rectangle measures 40 mm and 20 mm edges and an area of 800 mm2)
+- [x] <a id="ac-14-5"></a>**AC-14.5** Selected sketch geometry shows in the properties panel with its type and size
+- [x] <a id="ac-14-6"></a>**AC-14.6** The selection of sketch geometry works in the 3D view at any orbit angle, also when the sketch lies behind or inside a body, and is only taken from visible sketches
 
 ### FR-15 The basics are proved in the running application
 The sketch workflow (settings, grid snap, Finish Sketch, picking, measuring) was ticked as done while it did not work for

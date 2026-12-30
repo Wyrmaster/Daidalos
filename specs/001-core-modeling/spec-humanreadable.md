@@ -148,12 +148,12 @@ Finish Sketch (or Enter or Escape when nothing is being drawn) leaves sketch mod
 
 **Pick and measure sketch geometry** ([FR-14](spec.md#fr-14-select-and-measure-the-geometry-of-a-finished-sketch))
 After Finish, the edges, vertices and closed profiles of the sketch can be hovered and clicked like those of a body, and the measure tool works on them.
-- [ ] [AC-14.1](spec.md#ac-14-1) Edges and vertices highlight and select; Ctrl adds
-- [ ] [AC-14.2](spec.md#ac-14-2) Closed profiles are picked as faces
-- [ ] [AC-14.3](spec.md#ac-14-3) Measure: edge length, radius, diameter, vertex distances, angle, area and perimeter of a profile
-- [ ] [AC-14.4](spec.md#ac-14-4) A 40 x 20 rectangle measures 40, 20 and 800 mm2
-- [ ] [AC-14.5](spec.md#ac-14-5) The properties panel shows the selected sketch geometry
-- [ ] [AC-14.6](spec.md#ac-14-6) Picking works at any angle and only for visible sketches
+- [x] [AC-14.1](spec.md#ac-14-1) Edges and vertices highlight and select; Ctrl adds
+- [x] [AC-14.2](spec.md#ac-14-2) Closed profiles are picked as faces
+- [x] [AC-14.3](spec.md#ac-14-3) Measure: edge length, radius, diameter, vertex distances, angle, area and perimeter of a profile
+- [x] [AC-14.4](spec.md#ac-14-4) A 40 x 20 rectangle measures 40, 20 and 800 mm2
+- [x] [AC-14.5](spec.md#ac-14-5) The properties panel shows the selected sketch geometry
+- [x] [AC-14.6](spec.md#ac-14-6) Picking works at any angle and only for visible sketches
 
 **Proved in the running application** ([FR-15](spec.md#fr-15-the-basics-are-proved-in-the-running-application))
 - [ ] [AC-15.1](spec.md#ac-15-1) A smoke run clicks the real buttons and pointer events and checks all of the above; run locally before a release

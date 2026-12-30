@@ -17,4 +17,5 @@ pub mod probe;
 pub mod profile_pick;
 pub mod scene;
 pub mod selection;
+pub mod sketch_pick;
 pub mod widget;

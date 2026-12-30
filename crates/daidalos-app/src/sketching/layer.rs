@@ -3,7 +3,8 @@
 //! stand out (AC-3.9).
 
 use daidalos_model::document::{Document, StepId, StepKind};
-use daidalos_model::rebuild::Model;
+use daidalos_model::rebuild::{Model, SketchOutput};
+use daidalos_sketch::EntityId;
 
 use super::render::{Marks, profile_fills, sketch_items};
 use crate::forms::overlays;
@@ -11,18 +12,27 @@ use crate::session::{RowKey, ViewState};
 use crate::tools::overlay::{OverlayItem, SketchFrame};
 use crate::viewport::selection::{PickFilter, SelectionItem};
 
-/// What is shown of the profiles of finished sketches: whether they can be picked now, and which are hovered or selected
-/// (sketch step and profile id).
+/// What is shown of finished sketches besides their lines: whether profiles can be picked now, and which profiles
+/// (sketch step and profile id) and which edges and vertices (sketch step and element) are hovered or selected.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileMarks {
   pub pickable: bool,
   pub hover: Option<(u64, u64)>,
   pub selected: Vec<(u64, u64)>,
+  pub hover_element: Option<(u64, u64)>,
+  pub selected_elements: Vec<(u64, u64)>,
 }
 
 fn profile_of(item: &SelectionItem) -> Option<(u64, u64)> {
   match item {
     SelectionItem::Profile { sketch, profile } => Some((*sketch, *profile)),
+    _ => None,
+  }
+}
+
+fn element_of(item: &SelectionItem) -> Option<(u64, u64)> {
+  match item {
+    SelectionItem::SketchElement { sketch, element } => Some((*sketch, *element)),
     _ => None,
   }
 }
@@ -34,6 +44,8 @@ impl ProfileMarks {
       pickable: filter == PickFilter::Profiles,
       hover: hover.as_ref().and_then(profile_of),
       selected: selection.iter().filter_map(profile_of).collect(),
+      hover_element: hover.as_ref().and_then(element_of),
+      selected_elements: selection.iter().filter_map(element_of).collect(),
     }
   }
 
@@ -74,6 +86,22 @@ pub fn construction_layer(document: &Document, model: &Model, view: &ViewState) 
     .collect()
 }
 
+/// The selected and the hovered entities of the sketch `step`.
+fn element_marks(output: &SketchOutput, step: StepId, marks: &ProfileMarks) -> (Vec<EntityId>, Option<EntityId>) {
+  let ids = |pairs: &mut dyn Iterator<Item = &(u64, u64)>| -> Vec<EntityId> {
+    let wanted: Vec<u64> = pairs.filter(|pair| pair.0 == step.0).map(|pair| pair.1).collect();
+    output
+      .sketch
+      .entities()
+      .map(|(id, _)| id)
+      .filter(|id| wanted.contains(&(id.index() as u64)))
+      .collect()
+  };
+  let selected = ids(&mut marks.selected_elements.iter());
+  let hover = ids(&mut marks.hover_element.iter()).first().copied();
+  (selected, hover)
+}
+
 /// Every built, visible sketch except `skip` (the one being edited draws itself).
 pub fn sketch_layer(
   document: &Document,
@@ -98,8 +126,77 @@ pub fn sketch_layer(
           marks.hover.as_ref().and_then(of_sketch),
         ));
       }
-      items.extend(sketch_items(&output.sketch, frame, false, &Marks::default()));
+      let (selected, hover) = element_marks(output, step, marks);
+      let shown = Marks {
+        selected: &selected,
+        hover,
+        ..Marks::default()
+      };
+      items.extend(sketch_items(&output.sketch, frame, false, &shown));
       items
     })
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::tools::overlay::Stroke;
+  use crate::viewport::demo::build_demo;
+
+  fn layer_with(marks: &ProfileMarks) -> Vec<OverlayItem> {
+    let model = build_demo("block").unwrap();
+    let view = ViewState::default();
+    sketch_layer(model.document(), &model, &view, None, marks)
+  }
+
+  fn strokes(items: &[OverlayItem]) -> (usize, usize, usize) {
+    let count = |wanted: Stroke| {
+      items
+        .iter()
+        .filter(|item| match item {
+          OverlayItem::Curve { stroke, .. } | OverlayItem::Point { stroke, .. } => *stroke == wanted,
+          _ => false,
+        })
+        .count()
+    };
+    (count(Stroke::Hover), count(Stroke::Selected), items.len())
+  }
+
+  #[test]
+  fn a_hovered_edge_and_a_selected_vertex_stand_out_and_the_vertex_is_drawn_only_then() {
+    let model = build_demo("block").unwrap();
+    let (step, output) = model.sketch_outputs().next().unwrap();
+    let element_of = |is_point: bool| {
+      output
+        .sketch
+        .entities()
+        .find(|(_, entity)| matches!(entity.kind, daidalos_sketch::EntityKind::Point { .. }) == is_point)
+        .map(|(id, _)| id.index() as u64)
+        .unwrap()
+    };
+    let plain = strokes(&layer_with(&ProfileMarks::default()));
+    assert_eq!((plain.0, plain.1), (0, 0), "nothing stands out");
+    let marks = ProfileMarks {
+      hover_element: Some((step.0, element_of(false))),
+      selected_elements: vec![(step.0, element_of(true))],
+      ..ProfileMarks::default()
+    };
+    let marked = strokes(&layer_with(&marks));
+    assert_eq!((marked.0, marked.1), (1, 1), "one hovered edge, one selected vertex");
+    assert_eq!(
+      marked.2,
+      plain.2 + 1,
+      "the selected vertex is drawn, the others are not"
+    );
+    let elsewhere = ProfileMarks {
+      hover_element: Some((step.0 + 1, element_of(false))),
+      ..ProfileMarks::default()
+    };
+    assert_eq!(
+      strokes(&layer_with(&elsewhere)),
+      plain,
+      "an element of another sketch marks nothing here"
+    );
+  }
 }

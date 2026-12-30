@@ -110,12 +110,12 @@ pub fn polyline_distance(p: Pt, points: &[Pt]) -> f64 {
 }
 
 /// The shape of a round entity as the sketch stores it.
-struct Round {
-  center: Pt,
-  radius: f64,
+pub struct Round {
+  pub center: Pt,
+  pub radius: f64,
   /// Start angle and counter-clockwise sweep; a circle sweeps a full turn.
-  start: f64,
-  sweep: f64,
+  pub start: f64,
+  pub sweep: f64,
 }
 
 fn arc_round(sketch: &Sketch, id: EntityId) -> Option<Round> {
@@ -137,7 +137,8 @@ fn arc_round(sketch: &Sketch, id: EntityId) -> Option<Round> {
   })
 }
 
-fn round(sketch: &Sketch, id: EntityId) -> Option<Round> {
+/// The centre, radius and span of a circle or an arc; `None` for any other entity.
+pub fn round(sketch: &Sketch, id: EntityId) -> Option<Round> {
   let entity = sketch.entity(id).ok()?;
   match entity.kind {
     EntityKind::Arc { .. } => arc_round(sketch, id),

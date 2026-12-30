@@ -11,6 +11,7 @@ use glam::{DVec3, Vec3};
 use super::geom::{Closest, Triangle};
 use super::report::{Measurement, measure};
 use super::shape::{Accuracy, Curve, Distance, Shape3, Surface, fit_circle, fit_cylinder};
+use super::sketch::sketch_thing;
 use crate::viewport::geometry::{BodyGeometry, Mark};
 use crate::viewport::selection::SelectionItem;
 
@@ -148,7 +149,8 @@ fn body_shape(geometry: &BodyGeometry) -> Shape3 {
   }
 }
 
-/// The measurable form of a selected item; `None` for items without geometry (sketch elements and profiles) or stale indices.
+/// The measurable form of a selected item of a body; `None` for a sketch element or profile (`sketch::sketch_thing`
+/// makes those) or a stale index.
 pub fn shape_of(item: &SelectionItem, geometry: &BodyGeometry) -> Option<Shape3> {
   match *item {
     SelectionItem::Body(_) => Some(body_shape(geometry)),
@@ -204,9 +206,9 @@ pub fn measure_selection(
 ) -> Measurement {
   let shapes: Vec<Shape3> = items
     .iter()
-    .filter_map(|item| {
-      let geometry = geometry_of(item.body()?)?;
-      shape_of(item, &geometry)
+    .filter_map(|item| match item.body() {
+      Some(body) => shape_of(item, geometry_of(body)?.as_ref()),
+      None => sketch_thing(model?, item).map(|thing| thing.shape),
     })
     .collect();
   let exact = match (items, model) {
@@ -395,8 +397,12 @@ mod tests {
     );
     assert!(
       fixture
-        .measure(&[SelectionItem::SketchElement { sketch: 1, element: 1 }])
-        .is_empty()
+        .measure(&[
+          SelectionItem::SketchElement { sketch: 99, element: 1 },
+          SelectionItem::Profile { sketch: 99, profile: 1 }
+        ])
+        .is_empty(),
+      "a sketch that is not there measures nothing"
     );
     assert!(
       shape_of(

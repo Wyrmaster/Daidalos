@@ -21,11 +21,12 @@ use super::geometry::BodyGeometry;
 use super::gl::pick::PickFrame;
 use super::gl::renderer::{Frame, Renderer};
 use super::job::{JobShared, run_job};
-use super::picking::{Candidates, CpuPick, exposed_within, pick_cpu, resolve};
+use super::picking::{Candidates, CpuPick, exposed_within, nearest_face, pick_cpu, resolve};
 use super::pose::{Pose, StandardView, orientation_for_direction};
 use super::profile_pick::pick_profile;
 use super::scene::{DisplayOptions, Scene, SceneUpdate, ShadingMode};
 use super::selection::{ClickMode, PickFilter, SelectionItem, SelectionStore};
+use super::sketch_pick::{BodyHits, SketchHits, combine, sketch_hits, takes_sketch};
 use crate::style::Palette;
 use crate::tools::overlay::SketchFrame;
 
@@ -698,13 +699,62 @@ impl Viewport {
   }
 
   /// The item a click or hover at `at` selects with the current filter; `whole_body` (Alt, double click) takes the body.
+  /// Edges, vertices and profiles of the visible, finished sketches are picked besides the geometry of the bodies
+  /// (`sketch_pick::combine` ranks them).
   pub fn item_at(&self, at: Vec2, whole_body: bool) -> Option<SelectionItem> {
-    if self.state.borrow().filter == PickFilter::Profiles {
+    let filter = self.state.borrow().filter;
+    if filter == PickFilter::Profiles {
       return self.profile_at(at);
     }
     let candidates = self.candidates_at(at);
+    if whole_body || matches!(filter, PickFilter::Bodies | PickFilter::Faces) {
+      let state = self.state.borrow();
+      return resolve(filter, whole_body, &candidates, &state.scene);
+    }
+    // Sketch geometry is for the user's own Smart filter: a filter that a tool field pushed, and the toolbar's Edges and
+    // Vertices, take body geometry only.
+    let own_smart = takes_sketch(filter, !self.filter_stack.borrow().is_empty());
+    let sketch = if own_smart {
+      self.sketch_hits_at(at)
+    } else {
+      SketchHits::default()
+    };
     let state = self.state.borrow();
-    resolve(state.filter, whole_body, &candidates, &state.scene)
+    let kind = |of| resolve(of, false, &candidates, &state.scene);
+    let (vertex, edge, face) = (
+      kind(PickFilter::Vertices),
+      kind(PickFilter::Edges),
+      kind(PickFilter::Faces),
+    );
+    // The depth of the face matters only when a profile is to be compared with it.
+    let compare = sketch.profile.is_some() && vertex.is_none() && edge.is_none();
+    let body = BodyHits {
+      vertex,
+      edge,
+      face,
+      face_depth: face
+        .filter(|_| compare)
+        .and_then(|_| nearest_face(&state.scene, &state.camera.ray(at)))
+        .map(|(_, _, depth)| depth),
+    };
+    combine(filter, &body, &sketch)
+  }
+
+  /// What the pointer is on among the visible, finished sketches.
+  fn sketch_hits_at(&self, at: Vec2) -> SketchHits {
+    let pickable = self.pickable_sketches.borrow().clone();
+    let mut guard = self.state.borrow_mut();
+    let state = &mut *guard;
+    state
+      .camera
+      .set_size(self.area.width() as f32, self.area.height() as f32);
+    let Some(model) = state.model.clone() else {
+      return SketchHits::default();
+    };
+    let extent = state.scene.extent();
+    let project = state.camera.projector(Some(&extent));
+    let ray = state.camera.ray(at);
+    sketch_hits(&model, &pickable, (&project, &ray), at)
   }
 
   /// The sketches whose profiles can be picked (the visible, finished ones; set by the tool layer).

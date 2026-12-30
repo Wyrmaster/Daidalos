@@ -326,7 +326,7 @@ pub fn nearest_face(scene: &Scene, ray: &Ray) -> Option<(BodyId, u32, f32)> {
 }
 
 /// Screen space distance of `point` to the segment `a`-`b` and the parameter of the closest point on it.
-fn segment_distance(point: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
+pub(super) fn segment_distance(point: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
   let along = b - a;
   let length_squared = along.length_squared();
   let t = if length_squared > 1e-12 {

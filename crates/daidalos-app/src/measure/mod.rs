@@ -6,4 +6,5 @@ pub mod format;
 pub mod geom;
 pub mod report;
 pub mod shape;
+pub mod sketch;
 pub mod tool;

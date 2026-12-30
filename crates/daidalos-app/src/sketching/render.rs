@@ -48,7 +48,10 @@ pub fn sketch_items(sketch: &Sketch, frame: SketchFrame, active: bool, marks: &M
   for (id, entity) in sketch.entities() {
     let stroke = stroke_of(id, entity.construction, active, marks);
     if let EntityKind::Point { .. } = entity.kind {
-      if active && let Ok((u, v)) = sketch.point(id) {
+      let marked = matches!(stroke, Stroke::Selected | Stroke::Hover);
+      if (active || marked)
+        && let Ok((u, v)) = sketch.point(id)
+      {
         items.push(OverlayItem::Point {
           at: Anchor::Sketch { frame, u, v },
           stroke,

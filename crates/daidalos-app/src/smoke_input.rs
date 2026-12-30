@@ -213,6 +213,8 @@ impl RealInput {
     self
       .call("NotifyKeyboardKeysym", Some((modifier, true).to_variant()))
       .await;
+    // The compositor tells the window about the modifier asynchronously; a press right behind it would not see it.
+    sleep(150).await;
     let arrived = self.click(target).await;
     self
       .call("NotifyKeyboardKeysym", Some((modifier, false).to_variant()))

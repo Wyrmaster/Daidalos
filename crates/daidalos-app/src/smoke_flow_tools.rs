@@ -125,6 +125,10 @@ async fn extrude_dialog(shell: &Shell, input: &RealInput, report: &Report) -> Op
     ),
     toggle_on(&dialog, PROFILE) == Some(true),
   );
+  // The Select-off click left the profile in the viewport selection; with Select on a click on it would toggle it off.
+  // Emptied (setup), so that this click is what fills the field.
+  shell.viewport.selection().clear();
+  sleep(200).await;
   pick_into_profile(shell, input, report, &dialog, "Select on").await;
   Some(dialog)
 }

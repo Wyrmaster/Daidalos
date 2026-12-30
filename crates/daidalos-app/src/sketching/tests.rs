@@ -1457,3 +1457,45 @@ fn a_finish_that_is_refused_says_why_and_the_sketch_stays_open() {
   assert_eq!(mode.host.errors, vec!["The sketch could not be finished: refused"]);
   assert_eq!(mode.session.document().timeline().len(), 1);
 }
+
+#[test]
+fn an_emptied_re_edited_sketch_with_an_extrusion_on_it_keeps_its_step_and_says_why() {
+  let mut mode = Mode::on_xy();
+  mode.action("circle");
+  mode.click((10.0, 10.0));
+  mode.click((14.0, 10.0));
+  mode.action("finish");
+  mode.wait_idle();
+  let model = mode.session.model().unwrap();
+  let profile = model.sketch_output(mode.step()).unwrap().profiles[0].id.value();
+  extrude_ring(&mode, profile);
+  mode.wait_idle();
+  let sketch = mode.step();
+  mode.controller.start(SketchTool::edit(sketch), &mut mode.host);
+  mode.action("select");
+  mode.click((14.0, 10.0));
+  mode.key(ToolKey::Delete);
+  assert_eq!(mode.working_entities(), 0);
+  mode.host.errors.clear();
+  mode.action("finish");
+  assert_eq!(
+    mode.controller.state(),
+    Some(ToolState::Active),
+    "the sketch stays open"
+  );
+  assert_eq!(
+    mode.host.errors,
+    vec![
+      "The sketch could not be finished: other steps use this sketch. Draw something in it, or delete those steps first"
+    ]
+  );
+  let document = mode.session.document();
+  assert!(document.step(sketch).is_some(), "the step is not removed");
+  assert!(
+    document
+      .timeline()
+      .iter()
+      .all(|step| !matches!(step.state, daidalos_model::document::StepState::Error(_))),
+    "nothing was broken"
+  );
+}

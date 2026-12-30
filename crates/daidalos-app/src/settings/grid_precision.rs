@@ -21,9 +21,22 @@ pub fn or_default(value: f64) -> f64 {
   if is_valid(value) { value } else { DEFAULT_MM }
 }
 
+/// True for a comma followed by exactly three digits (`1,000`): a thousands separator, not a decimal comma. It is refused
+/// instead of read as 1.0.
+fn thousands_separator(text: &str) -> bool {
+  let Some((head, tail)) = text.split_once(',') else {
+    return false;
+  };
+  let digits = tail.chars().take_while(char::is_ascii_digit).count();
+  !head.is_empty() && digits == 3 && head.chars().all(|c| c.is_ascii_digit())
+}
+
 /// The number a text stands for, a decimal comma accepted (`0,25`); `None` when it is not a number.
 fn number(text: &str) -> Option<f64> {
   let text = text.trim();
+  if thousands_separator(text) {
+    return None;
+  }
   let text = if text.contains('.') {
     text.to_string()
   } else {
@@ -41,7 +54,12 @@ fn number(text: &str) -> Option<f64> {
 /// The precision a text stands for, or the message that says why it is refused (every message names the range).
 pub fn parse(text: &str) -> Result<f64, String> {
   let Some(value) = number(text) else {
-    return Err(format!("That is not a number. Enter a precision from {RANGE}."));
+    let hint = if thousands_separator(text.trim()) {
+      " Write 1000 or 1.000, not 1,000."
+    } else {
+      ""
+    };
+    return Err(format!("That is not a number.{hint} Enter a precision from {RANGE}."));
   };
   if value == 0.0 {
     return Err(format!("The precision cannot be zero. Enter a precision from {RANGE}."));
@@ -81,11 +99,22 @@ mod tests {
   #[test]
   fn every_refusal_names_the_range() {
     for text in [
-      "", "abc", "1 mm", "nan", "inf", "-inf", "1,2,3", "0", "0.0", "-1", "-0.5", "0.0009", "1000.1", "1e9",
+      "", "abc", "1 mm", "nan", "inf", "-inf", "1,2,3", "1,000", "0", "0.0", "-1", "-0.5", "0.0009", "1000.1", "1e9",
     ] {
       let message = parse(text).expect_err(text);
       assert!(message.contains("0.001 to 1000 mm"), "{text}: {message}");
     }
+  }
+
+  #[test]
+  fn a_comma_with_three_digits_is_not_read_as_a_decimal() {
+    for text in ["1,000", " 12,345 ", "0,001,5"] {
+      assert_eq!(number(text), None, "{text}");
+    }
+    assert!(parse("1,000").unwrap_err().contains("not 1,000"));
+    assert_eq!(parse("0,25"), Ok(0.25));
+    assert_eq!(parse("0,5"), Ok(0.5));
+    assert_eq!(parse("0,0015"), Ok(0.0015));
   }
 
   #[test]

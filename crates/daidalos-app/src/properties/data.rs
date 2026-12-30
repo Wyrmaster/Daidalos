@@ -13,6 +13,8 @@ use crate::measure::format::{
   format_area, format_length, format_point, format_size, format_value, format_volume, trim_number,
 };
 use crate::measure::report::Line;
+use crate::measure::shape::Shape3;
+use crate::measure::sketch::{SketchThing, sketch_thing};
 use crate::session::{RowKey, Snapshot};
 use crate::viewport::geometry::{BodyGeometry, Mark};
 use crate::viewport::selection::{ItemKind, SelectionItem};
@@ -244,12 +246,51 @@ fn item_properties(snapshot: &Snapshot, item: &SelectionItem, sources: &Sources)
   })
 }
 
+/// The numbers of a piece of a finished sketch (FR-14, AC-14.5): its type and size, from the sketch's own geometry.
+fn sketch_lines_of(thing: &SketchThing) -> Vec<Line> {
+  let shape = &thing.shape;
+  let mut lines = vec![line("Type", thing.kind)];
+  if let Shape3::Point(position) = shape {
+    lines.push(line("Position", format_point(*position)));
+  }
+  if let Some(length) = shape.length() {
+    lines.push(line("Length", format_length(length)));
+  }
+  if let Some(radius) = shape.radius() {
+    lines.push(line("Radius", format_length(radius)));
+    lines.push(line("Diameter", format_length(radius * 2.0)));
+  }
+  if let Some(area) = shape.area() {
+    lines.push(line("Area", format_area(area)));
+  }
+  if let Some(perimeter) = shape.perimeter() {
+    lines.push(line("Perimeter", format_length(perimeter)));
+  }
+  lines
+}
+
+fn sketch_item_properties(snapshot: &Snapshot, item: &SelectionItem) -> Option<Properties> {
+  let thing = sketch_thing(snapshot.model.as_deref()?, item)?;
+  let sketch = snapshot.document.step(thing.sketch).map(|step| step.name.clone());
+  Some(Properties {
+    icon: "find-location-symbolic",
+    title: thing.kind.to_string(),
+    subtitle: sketch.map(|name| format!("of {name}")),
+    sections: vec![Section {
+      title: None,
+      lines: sketch_lines_of(&thing),
+    }],
+  })
+}
+
 fn count_text(items: &[SelectionItem]) -> Vec<Line> {
   [
     (ItemKind::Body, "Bodies"),
     (ItemKind::Face, "Faces"),
     (ItemKind::Edge, "Edges"),
     (ItemKind::Vertex, "Vertices"),
+    (ItemKind::SketchElement, "Sketch elements"),
+    (ItemKind::Profile, "Profiles"),
   ]
   .into_iter()
   .filter_map(|(kind, label)| {
@@ -263,6 +304,9 @@ fn items_properties(snapshot: &Snapshot, items: &[SelectionItem], sources: &Sour
   match items {
     [] => None,
     [SelectionItem::Body(id)] => body_properties(snapshot, *id, sources),
+    [item @ (SelectionItem::SketchElement { .. } | SelectionItem::Profile { .. })] => {
+      sketch_item_properties(snapshot, item)
+    }
     [item] => item_properties(snapshot, item, sources),
     many => Some(Properties {
       icon: "view-list-symbolic",
@@ -550,6 +594,37 @@ mod tests {
       value(&fixture.describe(&subject).unwrap(), "Not available"),
       Some("kernel said no")
     );
+  }
+
+  #[test]
+  fn a_sketch_edge_and_a_profile_show_their_type_and_size() {
+    let fixture = Fixture::new("block");
+    let model = fixture.snapshot.model.clone().unwrap();
+    let (step, output) = model.sketch_outputs().next().unwrap();
+    let profile = SelectionItem::Profile {
+      sketch: step.0,
+      profile: output.profiles[0].id.value(),
+    };
+    let shown = fixture.describe(&Subject::Items(vec![profile])).unwrap();
+    assert_eq!(shown.title, "Profile");
+    assert_eq!(value(&shown, "Type"), Some("Profile"));
+    assert_eq!(value(&shown, "Area"), Some("800 mm\u{b2}"));
+    assert_eq!(value(&shown, "Perimeter"), Some("120 mm"));
+    let (id, _) = output
+      .sketch
+      .entities()
+      .find(|(_, entity)| matches!(entity.kind, daidalos_sketch::EntityKind::Line { .. }))
+      .unwrap();
+    let edge = SelectionItem::SketchElement {
+      sketch: step.0,
+      element: id.index() as u64,
+    };
+    let shown = fixture.describe(&Subject::Items(vec![edge])).unwrap();
+    assert_eq!(value(&shown, "Type"), Some("Line"));
+    assert!(matches!(value(&shown, "Length"), Some("40 mm" | "20 mm")), "{shown:?}");
+    let two = fixture.describe(&Subject::Items(vec![edge, profile])).unwrap();
+    assert_eq!(value(&two, "Sketch elements"), Some("1"));
+    assert_eq!(value(&two, "Profiles"), Some("1"));
   }
 
   #[test]

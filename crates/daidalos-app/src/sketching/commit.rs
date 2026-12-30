@@ -23,8 +23,14 @@ pub fn add_sketch(document: &mut Document, plane: PlaneRef) -> EditResult<StepId
   Ok(document.add_step(None, StepKind::Sketch(step))?)
 }
 
-/// Removes an empty sketch, new or re-edited (a sketch that nothing is drawn in is not kept, AC-13.5).
+/// Removes an empty sketch, new or re-edited (a sketch that nothing is drawn in is not kept, AC-13.5). A sketch that
+/// other steps use is refused: removing it would break them.
 pub fn discard_sketch(document: &mut Document, step: StepId) -> EditResult<Option<StepId>> {
+  if !document.dependents(step)?.is_empty() {
+    return Err(EditError(
+      "other steps use this sketch. Draw something in it, or delete those steps first".into(),
+    ));
+  }
   document.delete_step(step)?;
   Ok(None)
 }
