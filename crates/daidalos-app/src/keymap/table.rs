@@ -123,6 +123,27 @@ pub const FIXED: [(&str, &str); 14] = [
   ("<Shift>F10", "the context menu key"),
 ];
 
+const DELETES: &str = "Delete (removes the selected sketch entities, timeline step or browser row)";
+const MOVES: &str = "moving the cursor and the selection in text fields, lists and the timeline";
+const CONTEXT_MENU: &str = "the Menu key (opens the context menu of the browser and the timeline)";
+
+/// Keys that the application reads itself, without a command modifier: key, what it does, the places where a shortcut
+/// on it would take it away (the 3D view's Home is a view key of the table, so only the places that need it are listed).
+pub const READ_BY_APPLICATION: [(&str, &str, &[Scope]); 12] = [
+  ("Delete", DELETES, &[Scope::Global, Scope::View]),
+  ("KP_Delete", DELETES, &[Scope::Global]),
+  ("Menu", CONTEXT_MENU, &[Scope::Global, Scope::Browser]),
+  ("Left", MOVES, &[Scope::Global, Scope::Browser]),
+  ("Right", MOVES, &[Scope::Global, Scope::Browser]),
+  ("Up", MOVES, &[Scope::Global, Scope::Browser]),
+  ("Down", MOVES, &[Scope::Global, Scope::Browser]),
+  ("Home", MOVES, &[Scope::Global]),
+  ("End", MOVES, &[Scope::Global]),
+  ("Page_Up", MOVES, &[Scope::Global]),
+  ("Page_Down", MOVES, &[Scope::Global]),
+  ("Insert", MOVES, &[Scope::Global]),
+];
+
 /// The view actions, in the order of the manual: action, title, accelerators of the whole window, keys of the 3D view.
 const VIEW_ACTIONS: [(&str, &str, &[&str], &[&str]); 12] = [
   ("win.view-fit", "Zoom to Fit", &["<Primary>Home"], &["Home"]),

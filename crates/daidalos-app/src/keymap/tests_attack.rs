@@ -250,7 +250,6 @@ fn every_key_that_the_table_calls_fixed_is_refused_for_every_action_also_as_type
 }
 
 #[test]
-#[ignore = "F-2: Shift+Tab is captured as <Shift>ISO_Left_Tab but FIXED holds ISO_Left_Tab without Shift"]
 fn a_press_of_shift_tab_is_the_fixed_key() {
   // GTK reports Shift+Tab as ISO_Left_Tab with Shift in the state; the page captures exactly that.
   let Capture::Chord(pressed) = capture(gdk::Key::ISO_Left_Tab, gdk::ModifierType::SHIFT_MASK) else {
@@ -357,7 +356,6 @@ fn a_capture_is_never_a_combination_that_parse_refuses() {
 /// Keys the application reads itself without the table: the timeline chip (Delete, Space, Enter), the sketch (Delete),
 /// the browser's context menu key, and the arrow keys that move inside text fields and lists.
 #[test]
-#[ignore = "F-1: Delete, arrows, Home, End and others are offered to window-wide shortcuts (see the real-key attack in smoke_flow_attack_keys)"]
 fn keys_that_the_application_reads_itself_are_not_given_to_window_wide_shortcuts() {
   let map = Keymap::default();
   let mut offered = Vec::new();
@@ -386,7 +384,6 @@ fn keys_that_the_application_reads_itself_are_not_given_to_window_wide_shortcuts
 }
 
 #[test]
-#[ignore = "F-1: Delete is read by sketch mode and the timeline but not fixed"]
 fn delete_is_not_given_to_a_view_or_sketch_key_while_sketch_mode_reads_it() {
   let map = Keymap::default();
   assert!(
@@ -396,28 +393,34 @@ fn delete_is_not_given_to_a_view_or_sketch_key_while_sketch_mode_reads_it() {
 }
 
 #[test]
-#[ignore = "F-3: Help, the constraint symbols and the Join, Cut and Intersect presets have no row in the shortcuts window"]
 fn the_shortcuts_window_lists_every_shortcut_of_the_table() {
-  let source = include_str!("../shortcuts.rs");
-  let missing: Vec<String> = entries()
+  let table = entries();
+  let listed: Vec<String> = crate::shortcuts::table_rows(&table)
+    .into_iter()
+    .flat_map(|(_, rows)| rows.into_iter().map(|(_, id)| id))
+    .collect();
+  let missing: Vec<&str> = table
     .iter()
-    .filter(|entry| entry.scope != Scope::View || entry.id == "view:win.measure")
-    .filter(|entry| !source.contains(&format!("\"{}\"", entry.id)))
-    .map(|entry| entry.id.clone())
+    .map(|entry| entry.id.as_str())
+    .filter(|id| !listed.iter().any(|listed| listed == id))
     .collect();
   assert!(missing.is_empty(), "not in the shortcuts window: {missing:?}");
 }
 
 #[test]
-#[ignore = "F-4: the keys of the 3D view (numpad, Home) are in no row of the shortcuts window"]
 fn every_view_key_of_the_table_is_shown_somewhere() {
-  // The 3D view's keys (numpad, Home) are alternatives of window-wide shortcuts; the manual and the settings page show them.
-  let source = include_str!("../shortcuts.rs");
-  let missing: Vec<String> = entries()
+  // The 3D view's keys (numpad, Home) are rows of their own group in the shortcuts window.
+  let table = entries();
+  let listed: Vec<String> = crate::shortcuts::table_rows(&table)
+    .into_iter()
+    .filter(|(group, _)| *group == Group::ViewKeys)
+    .flat_map(|(_, rows)| rows.into_iter().map(|(_, id)| id))
+    .collect();
+  let missing: Vec<&str> = table
     .iter()
     .filter(|entry| entry.scope == Scope::View)
-    .filter(|entry| !source.contains(&format!("\"{}\"", entry.id)))
-    .map(|entry| entry.id.clone())
+    .map(|entry| entry.id.as_str())
+    .filter(|id| !listed.iter().any(|listed| listed == id))
     .collect();
   assert!(missing.is_empty(), "view keys not in the shortcuts window: {missing:?}");
 }

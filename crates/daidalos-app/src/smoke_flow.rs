@@ -372,15 +372,16 @@ async fn after_finish(shell: &Shell, input: &RealInput, report: &Report) {
   crate::smoke_flow_attack::run(shell, input, report).await;
 }
 
-pub async fn run(shell: &Shell, report: &Report) {
+/// True when real input may be driven; else the reason is on the report.
+fn input_allowed(report: &Report) -> bool {
   match smoke_input::mode() {
-    smoke_input::Mode::Real => {}
+    smoke_input::Mode::Real => true,
     smoke_input::Mode::Skipped => {
       report.borrow_mut().check(
         "flow: skipped (needs DAIDALOS_SMOKE_INPUT=remote-desktop in a private compositor, packaging/ci/real-input.sh)",
         true,
       );
-      return;
+      false
     }
     smoke_input::Mode::Refused => {
       report.borrow_mut().check(
@@ -388,8 +389,14 @@ pub async fn run(shell: &Shell, report: &Report) {
         (WAYLAND_DISPLAY daidalos-real-input-*, DAIDALOS_REAL_INPUT_INNER=1), so nothing was driven",
         false,
       );
-      return;
+      false
     }
+  }
+}
+
+pub async fn run(shell: &Shell, report: &Report) {
+  if !input_allowed(report) {
+    return;
   }
   let Some(input) = RealInput::start(shell).await else {
     report
@@ -398,13 +405,17 @@ pub async fn run(shell: &Shell, report: &Report) {
     return;
   };
   wake_keyboard(shell, &input).await;
-  if prepare(shell, report).await
-    && crate::smoke_flow_view::run(shell, &input, report).await
-    && draw_rectangle(shell, &input, report).await
-    && finish(shell, &input, report).await
-  {
+  if sketch_flow(shell, &input, report).await {
     after_finish(shell, &input, report).await;
     crate::smoke_flow_view_attack::run(shell, &input, report).await;
     crate::smoke_flow_attack_keys::run(shell, &input, report).await;
   }
+}
+
+/// Prepares, shows the view, draws and finishes a rectangle; false at the first step that fails.
+async fn sketch_flow(shell: &Shell, input: &RealInput, report: &Report) -> bool {
+  prepare(shell, report).await
+    && crate::smoke_flow_view::run(shell, input, report).await
+    && draw_rectangle(shell, input, report).await
+    && finish(shell, input, report).await
 }

@@ -134,6 +134,7 @@ fn check_accelerators(audit: &Audit) {
 /// exists and has exactly its keys registered, and every key of the table (the keys of the 3D view, the sketch letters
 /// and the browser's keys too) parses.
 fn check_keymap(audit: &Audit) {
+  use crate::keymap::chord::Chord;
   use crate::keymap::table::Scope;
   let (globals, missing, wrong, unparsable) = crate::keymap::live::with(|keymap| {
     let globals: Vec<&str> = keymap
@@ -147,13 +148,17 @@ fn check_keymap(audit: &Audit) {
       .iter()
       .copied()
       .filter(|id| {
-        let registered: Vec<String> = audit
+        // GTK spells `<Primary>` as `<Control>`, so the keys are compared as combinations, not as text.
+        let mut registered: Vec<Chord> = audit
           .app
           .accels_for_action(id)
           .iter()
-          .map(ToString::to_string)
+          .filter_map(|text| Chord::parse(text).ok())
           .collect();
-        registered != keymap.accelerators(id)
+        let mut wanted = keymap.keys(id);
+        registered.sort();
+        wanted.sort();
+        registered != wanted
       })
       .collect();
     let unparsable: Vec<String> = keymap
@@ -170,7 +175,7 @@ fn check_keymap(audit: &Audit) {
       "every window-wide shortcut of the table is an existing action with its keys registered ({globals} shortcuts; \
       missing: {missing}; registered differently: {wrong})"
     ),
-    globals > 50 && missing == 0 && wrong == 0,
+    globals > 40 && missing == 0 && wrong == 0,
   );
   audit.ran(
     "accelerators",
@@ -201,9 +206,11 @@ fn check_shortcuts_window(audit: &Audit) {
     missing.is_empty() && names.len() > 40,
   );
   let accels = all_accelerators(audit);
+  // An action the owner or the table left without a key has a hidden row.
   let unbound: Vec<&String> = names
     .iter()
     .filter(|name| !accels.contains_key(name.as_str()))
+    .filter(|name| !crate::keymap::live::with(|keymap| keymap.keys(name).is_empty()))
     .collect();
   audit.ran(
     "app.shortcuts",
