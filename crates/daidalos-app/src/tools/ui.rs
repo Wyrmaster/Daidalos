@@ -824,6 +824,12 @@ impl ToolsUi {
         ui.dispatch(&ToolEvent::SelectionChanged);
       }
     });
+    let weak = Rc::downgrade(self);
+    self.viewport.connect_plane_click(move |plane| {
+      if let Some(ui) = weak.upgrade() {
+        ui.dispatch(&ToolEvent::Action(crate::sketching::tool::plane_action(plane).into()));
+      }
+    });
     self.add_pointer();
     self.add_keys();
   }

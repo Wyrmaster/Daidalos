@@ -52,6 +52,9 @@ pub fn feed_viewport(session: &Rc<Session>, viewport: &Rc<Viewport>) {
     Change::Model => {
       viewport.set_hidden_bodies(session.hidden_bodies());
       if let Some(model) = session.model() {
+        if session.take_just_loaded() {
+          viewport.fit_next_model();
+        }
         viewport.show_model(model);
       }
     }

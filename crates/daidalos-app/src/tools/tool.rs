@@ -179,8 +179,14 @@ pub trait ToolHost {
   fn set_selection(&mut self, items: Vec<SelectionItem>);
   /// The model reference of a face of a body on screen; fails with a readable message when the face is stale.
   fn face_reference(&self, body: BodyId, index: u32) -> Result<FaceRef, String>;
+  /// Shows or hides the three origin plane quads that a click can choose (FR-18).
+  fn set_origin_planes(&mut self, shown: bool);
   /// Turns the camera to look straight at a sketch plane (animated).
   fn look_at_plane(&mut self, frame: &SketchFrame);
+  /// Whether the setting "Auto-fit view" is on: only then does a sketch turn the view to its plane by itself (FR-19).
+  fn auto_fit(&self) -> bool {
+    false
+  }
   /// The pixel (logical, origin top left) a point in space is at in the current view; `None` behind the camera.
   fn project(&self, point: glam::Vec3) -> Option<glam::Vec2>;
   /// The part of a sketch plane the viewport shows, as (u min, v min, u max, v max); `None` when the camera does not see
@@ -215,6 +221,11 @@ pub trait Tool {
   /// The selection filter the tool wants.
   fn pick_filter(&self) -> Option<PickFilter> {
     None
+  }
+  /// Whether the three origin plane quads are shown for a click that chooses a plane (a new sketch waiting for its
+  /// plane, FR-18).
+  fn origin_planes(&self) -> bool {
+    false
   }
   /// The pointer shape, a CSS cursor name.
   fn cursor(&self) -> &'static str {
@@ -270,6 +281,7 @@ pub trait Tool {
 struct Applied {
   mode: ViewportMode,
   filter: Option<PickFilter>,
+  planes: bool,
 }
 
 /// Keeps one tool active.
@@ -403,9 +415,11 @@ impl ToolController {
     let wanted = Applied {
       mode: tool.mode(),
       filter: tool.pick_filter(),
+      planes: tool.origin_planes(),
     };
     if self.applied != Some(wanted) {
       host.set_viewport_mode(wanted.mode);
+      host.set_origin_planes(wanted.planes);
       if self.applied.map(|applied| applied.filter) != Some(wanted.filter) {
         host.set_pick_filter(wanted.filter);
       }
@@ -424,6 +438,7 @@ impl ToolController {
     }
     host.set_viewport_mode(ViewportMode::Select);
     host.set_pick_filter(None);
+    host.set_origin_planes(false);
     host.set_hint("");
     self.applied = None;
     self.hint.clear();
@@ -491,6 +506,10 @@ pub mod fake {
     pub fail_commands: bool,
     pub selected: Vec<SelectionItem>,
     pub looked_at: Vec<SketchFrame>,
+    /// Every `set_origin_planes` call.
+    pub origin_planes: Vec<bool>,
+    /// The setting "Auto-fit view".
+    pub auto_fit: bool,
     /// Millimetres per pixel.
     pub pixel_size: f32,
     /// How points of space become pixels; by default x times 10 and y times -10 (the view of the XY plane, y up).
@@ -519,6 +538,8 @@ pub mod fake {
         fail_commands: false,
         selected: Vec::new(),
         looked_at: Vec::new(),
+        origin_planes: Vec::new(),
+        auto_fit: false,
         pixel_size: 0.1,
         projection: None,
         bodies: Vec::new(),
@@ -612,8 +633,16 @@ pub mod fake {
         .map_err(|error| error.to_string())
     }
 
+    fn set_origin_planes(&mut self, shown: bool) {
+      self.origin_planes.push(shown);
+    }
+
     fn look_at_plane(&mut self, frame: &SketchFrame) {
       self.looked_at.push(*frame);
+    }
+
+    fn auto_fit(&self) -> bool {
+      self.auto_fit
     }
 
     fn visible_bounds(&self, _: &SketchFrame) -> Option<(f64, f64, f64, f64)> {

@@ -72,6 +72,8 @@ struct Inner {
   /// Counts the edits that need no rebuild (visibility); they must not make a running rebuild stale, so they have a
   /// counter of their own (`Session::serial` adds both).
   quiet_edits: u64,
+  /// A document was just loaded (opened, new, a demo) and no model of it has been announced yet (FR-19).
+  just_loaded: bool,
 }
 
 /// A copy of what the panels draw from.
@@ -126,6 +128,7 @@ impl Session {
         progress: None,
         retired: Vec::new(),
         quiet_edits: 0,
+        just_loaded: false,
       }),
       observers: RefCell::default(),
       next_observer: Cell::new(0),
@@ -150,6 +153,12 @@ impl Session {
       handle.join();
     }
     count
+  }
+
+  /// True once after a document was loaded (opened, new, a demo): the model that is announced next belongs to it. The
+  /// viewport fits that one model whatever the setting "Auto-fit view" says (FR-19).
+  pub fn take_just_loaded(&self) -> bool {
+    std::mem::take(&mut self.inner.borrow_mut().just_loaded)
   }
 
   /// Counts edits, undos, redos and loads (not the states a rebuild stores): a result computed from the document at
@@ -327,6 +336,7 @@ impl Session {
     inner.wanted = false;
     inner.paused = false;
     inner.progress = None;
+    inner.just_loaded = true;
   }
 
   // ----- the rebuild -----
@@ -468,6 +478,7 @@ impl Session {
   // ----- edits (all through the history) -----
 
   /// Runs an edit of the document as one undo entry. The document is unchanged when it fails. After it a rebuild runs.
+  /// An edit also ends the "just loaded" state: the model that follows is the owner's change, not the opened file.
   pub fn edit<R>(
     &self,
     label: impl Into<String>,
@@ -476,6 +487,7 @@ impl Session {
     let result = {
       let mut inner = self.inner.borrow_mut();
       let result = inner.history.edit(label, change)?;
+      inner.just_loaded = false;
       Self::after_edit(&mut inner);
       result
     };

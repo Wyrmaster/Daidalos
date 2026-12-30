@@ -1,6 +1,6 @@
-//! The settings window (FR-12, T-71): `win.settings`, Ctrl+, and the main menu entry. It holds one setting, the grid snap
-//! precision. A valid value is stored and takes effect at once; an invalid one shows the message of
-//! `settings::grid_precision::parse` and the previous value stays in use.
+//! The settings window (FR-12, T-71): `win.settings`, Ctrl+, and the main menu entry. It holds the grid snap precision
+//! and the switch "Auto-fit view" (FR-19). A valid value is stored and takes effect at once; an invalid one shows the
+//! message of `settings::grid_precision::parse` and the previous value stays in use.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -13,10 +13,14 @@ use crate::settings::{LayoutStore, grid_precision};
 /// The title of the precision field; the smoke parts find the row by it.
 pub const PRECISION_TITLE: &str = "Grid snap precision (mm)";
 
+/// The title of the auto-fit switch.
+pub const AUTO_FIT_TITLE: &str = "Auto-fit view";
+
 pub struct SettingsDialog {
   pub dialog: adw::Dialog,
   store: Rc<LayoutStore>,
   field: adw::EntryRow,
+  auto_fit: adw::SwitchRow,
   message: gtk::Label,
   me: Weak<SettingsDialog>,
 }
@@ -49,6 +53,7 @@ impl SettingsDialog {
       dialog: adw::Dialog::new(),
       store: Rc::clone(store),
       field: adw::EntryRow::new(),
+      auto_fit: adw::SwitchRow::new(),
       message: gtk::Label::new(None),
       me: me.clone(),
     });
@@ -93,14 +98,30 @@ impl SettingsDialog {
     group.set_description(Some("Snapping to the grid uses this distance at every zoom level."));
     group.add(&self.field);
     group.add(&self.message);
+    self.auto_fit.set_title(AUTO_FIT_TITLE);
+    self.auto_fit.set_subtitle(
+      "Fit the model into the view when its extent changes. A file that is opened is always fitted once.",
+    );
+    self.auto_fit.set_active(self.store.auto_fit());
+    let view_group = adw::PreferencesGroup::new();
+    view_group.set_title("View");
+    view_group.add(&self.auto_fit);
     let page = adw::PreferencesPage::new();
     page.add(&group);
+    page.add(&view_group);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&page));
     self.dialog.set_child(Some(&view));
     self.dialog.set_focus(Some(&self.field));
     let weak = Rc::downgrade(self);
+    let store = Rc::clone(&self.store);
+    self.auto_fit.connect_active_notify(move |row| {
+      if store.set_auto_fit(row.is_active()).is_err() {
+        // The setting could not be stored: the switch shows what is in force.
+        row.set_active(store.auto_fit());
+      }
+    });
     self.field.connect_changed(move |_| {
       if let Some(dialog) = weak.upgrade() {
         dialog.take_text();
@@ -123,6 +144,11 @@ impl SettingsDialog {
         self.message.set_visible(true);
       }
     }
+  }
+
+  /// Flips the "Auto-fit view" switch as the owner does (for the smoke parts).
+  pub fn set_auto_fit_active(&self, active: bool) {
+    self.auto_fit.set_active(active);
   }
 
   /// What the field holds.

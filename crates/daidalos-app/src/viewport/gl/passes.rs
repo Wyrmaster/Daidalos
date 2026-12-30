@@ -190,14 +190,9 @@ impl Renderer {
         .iter()
         .for_each(|(u, v)| segments.extend(outline(*u, *v, half)));
     }
-    if options.axes {
-      for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-        let end = axis * half * 1.15;
-        segments.push([0.0, 0.0, 0.0, end.x, end.y, end.z]);
-      }
-    }
-    if segments.is_empty() {
-      return;
+    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+      let end = axis * half * 1.15;
+      segments.push([0.0, 0.0, 0.0, end.x, end.y, end.z]);
     }
     self.overlay.upload(&self.gl, &segments);
     self.set_blend(true);
@@ -216,13 +211,11 @@ impl Renderer {
         first += 4;
       }
     }
-    if options.axes {
-      for color in frame.colors.axes {
-        self.line_uniforms(ctx, AXIS_WIDTH, OVERLAY_BIAS, color);
-        self.programs.line.mat4(&self.gl, "u_model", &Mat4::IDENTITY);
-        self.overlay.draw(&self.gl, first, 1);
-        first += 1;
-      }
+    for color in frame.colors.axes {
+      self.line_uniforms(ctx, AXIS_WIDTH, OVERLAY_BIAS, color);
+      self.programs.line.mat4(&self.gl, "u_model", &Mat4::IDENTITY);
+      self.overlay.draw(&self.gl, first, 1);
+      first += 1;
     }
   }
 

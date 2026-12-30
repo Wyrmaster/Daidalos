@@ -220,12 +220,108 @@ Draft (faces), Hole (a face and a point), Combine, Mirror, Pattern, Transform (b
 and sections), the construction tools (planes, axes, points) and the measure tool. Today the owner cannot select an edge
 for Fillet either.
 
-- [x] <a id="ac-17-1"></a>**AC-17.1** For every tool and dialog that has a pick field, a click in the viewport on a matching item (edge, face, body, vertex, sketch or profile) fills the field, the item is highlighted, and the preview updates. A planar face stands for a plane and a straight edge for an axis; origin planes, origin axes and construction planes are chosen in the dialog's list (owner decision 2026-12-30)
+- [x] <a id="ac-17-1"></a>**AC-17.1** For every tool and dialog that has a pick field, a click in the viewport on a matching item (edge, face, body, vertex, sketch or profile) fills the field, the item is highlighted, and the preview updates. A planar face stands for a plane and a straight edge for an axis; origin planes, origin axes and construction planes are chosen in the dialog's list (owner decision 2026-12-30; origin axes and planes become pickable in the viewport too in FR-27)
 - [x] <a id="ac-17-2"></a>**AC-17.2** A selection made before the tool is started is taken over by the tool when it fits the field; items that do not fit are ignored with a note, never silently dropped
 - [x] <a id="ac-17-3"></a>**AC-17.3** Ctrl+click adds to a field that takes several items and removes an item that is already in it; a click on empty space does not clear the field
 - [x] <a id="ac-17-4"></a>**AC-17.4** While a field waits for a pick the viewport says what is wanted (for example "Pick edges") and only matching items highlight on hover
 - [x] <a id="ac-17-5"></a>**AC-17.5** Tool by tool, the pick works in the running application: Fillet and Chamfer on an edge of a block, Shell on a face, Hole on a face, Combine with a second body, Mirror and Pattern of a body, Transform of a body, Sweep along a path, Loft between two sketches, a construction plane on a face, and Measure on two faces
 - [x] <a id="ac-17-6"></a>**AC-17.6** The smoke run of FR-15 clicks the picks with real pointer events for every tool of AC-17.5 (not only a programmatic selection) and checks the result
+
+### FR-18 Plane quads only to choose a sketch plane
+Today the three origin plane quads (XY, XZ, YZ) are drawn in the viewport and their size changes with the model, which makes the view jump and hides what the owner works on. After this the quads are a picker and nothing else.
+
+- [x] <a id="ac-18-1"></a>**AC-18.1** The three origin plane quads are drawn only while a new sketch waits for its plane and no face is selected; a click on a quad chooses that plane and starts the sketch
+- [x] <a id="ac-18-2"></a>**AC-18.2** With a planar face selected, the sketch starts on that face and no quads are shown
+- [x] <a id="ac-18-3"></a>**AC-18.3** In every other state (no tool, a feature dialog, an open sketch, an existing sketch selected) the origin plane quads are not drawn; the preview quad of a construction plane being made stays as it is
+- [x] <a id="ac-18-4"></a>**AC-18.4** The X, Y and Z axis lines are drawn at all times, in the usual axis colours, and are the only origin indicator besides the picker of AC-18.1
+- [x] <a id="ac-18-5"></a>**AC-18.5** The size of the quads and axis lines does not change the camera or the view scale
+
+### FR-19 The viewport changes only when the owner changes it
+The view in the work area (zoom, pan, orientation) must not change by itself. The owner moves it; there is an optional automatic fit.
+
+- [x] <a id="ac-19-1"></a>**AC-19.1** With "Auto-fit view" off (the default) no action of the owner other than orbit, pan, zoom, the view buttons and the Fit command changes the camera: not finishing a sketch, not a feature, not an edit, not a rebuild, not showing or hiding a body or panel
+- [x] <a id="ac-19-2"></a>**AC-19.2** The settings window has the switch "Auto-fit view", off by default, stored with the other settings
+- [x] <a id="ac-19-3"></a>**AC-19.3** With it on, the view fits the model when the model's extent changes (a feature, an edit, an opened file); with it off, only the Fit command does it, except that opening a file fits the view once (the owner took the draft answer)
+- [x] <a id="ac-19-4"></a>**AC-19.4** The Fit command, the view buttons and the scale of the grid and other drawn items are as they were
+- [x] <a id="ac-19-5"></a>**AC-19.5** The smoke run checks that the camera is unchanged after a sketch, an extrude and an edit with the switch off, and that it fits with the switch on
+
+### FR-20 Create/Edit bar
+Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit, and a bar like the sketch palette gives the same tools at one click.
+
+- [ ] <a id="ac-20-1"></a>**AC-20.1** The menu "Create" is renamed "Create/Edit" (menu button, tooltip, accessible label, manual); it keeps all its entries
+- [ ] <a id="ac-20-2"></a>**AC-20.2** A bar in the work area, built like the sketch palette, offers every tool of the Create/Edit menu, one button each with icon, tooltip and shortcut; Combine appears as Join, Cut and Intersect
+- [ ] <a id="ac-20-3"></a>**AC-20.3** A click on a button opens that tool's usual dialog on the right side with the selection taken over (FR-17); with Join, Cut or Intersect the Combine dialog opens with that operation set
+- [ ] <a id="ac-20-4"></a>**AC-20.4** Buttons whose tool cannot run (nothing to work on) are disabled with the reason in the tooltip; the bar is hidden while a sketch is open (the sketch palette takes its place)
+- [ ] <a id="ac-20-5"></a>**AC-20.5** The menu and all dialogs are unchanged otherwise
+
+### FR-21 Combine in the context menu
+- [ ] <a id="ac-21-1"></a>**AC-21.1** A right click on a body, with two or more bodies selected, shows Join, Cut and Intersect in the context menu
+- [ ] <a id="ac-21-2"></a>**AC-21.2** Each entry opens the Combine dialog on the right with the selected bodies taken over and the operation set; nothing runs before the owner confirms
+- [ ] <a id="ac-21-3"></a>**AC-21.3** With fewer than two bodies selected the entries are not shown
+
+### FR-22 Colour scheme of the work area
+- [ ] <a id="ac-22-1"></a>**AC-22.1** The settings window has "Work area": Follow the app (default), Light, Dark
+- [ ] <a id="ac-22-2"></a>**AC-22.2** The choice changes only the 3D work area (background, grid, edges, sketch and overlay colours); menus, header, timeline, browser and properties stay in the app's scheme
+- [ ] <a id="ac-22-3"></a>**AC-22.3** Every combination of app scheme (light, dark) and work area (follow, light, dark) is readable: text, handles and overlays keep their contrast; the change applies at once and is stored
+- [ ] <a id="ac-22-4"></a>**AC-22.4** The smoke run renders dark app with light work area and checks the work-area and menu colours
+
+### FR-23 Editable shortcuts
+- [ ] <a id="ac-23-1"></a>**AC-23.1** The settings window lists every shortcut (application, view, tools, sketch tools) by group, with its action and key; a click on a row waits for a key combination and sets it
+- [ ] <a id="ac-23-2"></a>**AC-23.2** A combination that another action already uses is refused with the name of that action; nothing changes
+- [ ] <a id="ac-23-3"></a>**AC-23.3** One action or all actions can be reset to the default
+- [ ] <a id="ac-23-4"></a>**AC-23.4** Changed shortcuts are stored, apply at once and are shown in tooltips, menus, the shortcuts window and the manual's tool reference
+- [ ] <a id="ac-23-5"></a>**AC-23.5** Keys that the input method would swallow (plain letters while typing in a field) and Escape/Enter stay fixed and are not offered
+
+### FR-24 Named groups in the browser
+The browser lists sketches and bodies in its fixed sections. The owner can collect them in groups with free names, nested to any depth, to keep a bigger model tidy. Groups are a way to organise and to act on several bodies at once; the timeline (the build order) stays flat and is not changed by groups.
+
+- [ ] <a id="ac-24-1"></a>**AC-24.1** A group holds either sketches or bodies, never both; groups of the same kind nest to any depth, and the browser shows them as a tree inside the Sketches and Bodies sections
+- [ ] <a id="ac-24-2"></a>**AC-24.2** The owner makes a group in three ways: a "New group" button in the browser, "Group" in the context menu with the current selection, and by drag and drop of items and groups into and out of a group. Dropping an item of the wrong kind into a group is refused with a note
+- [ ] <a id="ac-24-3"></a>**AC-24.3** Every group has a free name (any text, duplicates allowed), renamed in the browser like other items
+- [ ] <a id="ac-24-4"></a>**AC-24.4** Show/hide, select all and collapse/expand on a group apply to everything inside it, including nested groups
+- [ ] <a id="ac-24-5"></a>**AC-24.5** When a group of bodies is selected, every operation with a body field (Transform with move, rotate and scale, Mirror, Pattern, Combine, Fillet, Shell and so on) takes all bodies in the group, nested ones included, as if they were selected one by one. Sketches in a group are not affected by this
+- [ ] <a id="ac-24-6"></a>**AC-24.6** Dissolving a group, or deleting it, moves its contents to the group above (or to the section); the contents are never deleted with it. Deleting an item deletes only that item
+- [ ] <a id="ac-24-7"></a>**AC-24.7** Groups are saved in the project file and load back as saved; a file written by an older version loads without groups, and the timeline and the geometry are the same with and without groups
+- [ ] <a id="ac-24-8"></a>**AC-24.8** A body made from bodies of different groups (Combine) lands in the group of the first (target) body; a body made by a feature lands in the group of the body it came from, or in the section when it has none
+- [ ] <a id="ac-24-9"></a>**AC-24.9** Export, measuring and the viewport treat groups as they treat their contents; groups are not exported
+- [ ] <a id="ac-24-10"></a>**AC-24.10** The smoke run makes a group, nests another, scales the outer group and checks every body, then saves, reloads and checks the tree
+
+### FR-25 Scale keeps the position
+Scaling a body today also moves it: the step always scales about the coordinate origin (`ScaleStep` has only the bodies and the factor, the Scale dialog has no way to choose another point), so the result depends on where the body is. Moving is the job of Move; Scale only changes the size.
+
+- [ ] <a id="ac-25-1"></a>**AC-25.1** By default Scale grows or shrinks the body about its own centre, so the centre of its bounding box stays where it was
+- [ ] <a id="ac-25-2"></a>**AC-25.2** The Scale dialog has a "Scale about" option: Body centre (default), Coordinate origin, Selected face (its centre), Selected point or vertex; the point stays fixed and the preview shows it
+- [ ] <a id="ac-25-3"></a>**AC-25.3** With several bodies or a group selected, Body centre means the common centre of all of them, so their distances change by the same factor and none moves away on its own
+- [ ] <a id="ac-25-4"></a>**AC-25.4** Existing Scale steps keep working: a step saved before this change loads as "Coordinate origin" and gives the same shape as before; mesh bodies scale about the chosen point too
+- [ ] <a id="ac-25-5"></a>**AC-25.5** The tests check that the bounding box centre is unchanged after a default scale, and that each "Scale about" option keeps its point fixed
+
+- [ ] <a id="ac-25-6"></a>**AC-25.6** The Scale dialog has a switch "Uniform" (on by default); with it off there are three factors, X, Y and Z (each 0.001 to 1000, default 1), applied along the X, Y and Z directions of the model
+- [ ] <a id="ac-25-7"></a>**AC-25.7** The fixed point (AC-25.2) and the common centre for several bodies or a group (AC-25.3) work the same for each factor; mesh bodies scale per axis too
+- [ ] <a id="ac-25-8"></a>**AC-25.8** Scaling a solid with different factors turns its curved surfaces into approximated B-spline surfaces (a circle becomes an ellipse); the dialog says so when the factors differ, and a failure of the kernel is reported as a normal step error
+- [ ] <a id="ac-25-9"></a>**AC-25.9** Steps saved with one factor load as uniform and give the same shape as before
+
+### FR-26 On-canvas handles for operations
+While a dialog is open, the owner can drag a handle in the viewport instead of typing a number. Every handle moves along exactly one line (or turns about one axis), so one drag changes one value.
+
+- [ ] <a id="ac-26-1"></a>**AC-26.1** While the dialog of an operation of this list is open, its handles are drawn in the viewport; dragging a handle changes the dialog field live, the preview follows, and typing in the field moves the handle. OK, Cancel and Escape work as before
+- [ ] <a id="ac-26-2"></a>**AC-26.2** Extrude and Cut: one arrow along the profile normal at the centre of the profile; the distance is the drag, and dragging through zero reverses the direction (a negative distance). Symmetric and two-sided stay options of the dialog
+- [ ] <a id="ac-26-3"></a>**AC-26.3** Move: three arrows (X, Y, Z) that are dragged independently, each changing only its own field. Rotate: one ring handle about the chosen axis that changes the angle
+- [ ] <a id="ac-26-4"></a>**AC-26.4** Revolve: a handle for the angle. Offset plane: an arrow along the plane's normal. Scale: a handle on a line from the fixed point that sets the factor (three arrows, one per axis, when Scale is not uniform). Fillet, Chamfer and Shell: a handle at the picked edge or face for radius, distance or thickness. Hole: an arrow for the depth. Linear pattern: an arrow for the spacing. Mirror and Combine have no handle
+- [ ] <a id="ac-26-5"></a>**AC-26.5** Dragging snaps to the grid precision of the settings (FR-12); Ctrl while dragging gives fine steps
+- [ ] <a id="ac-26-6"></a>**AC-26.6** A field that holds a parameter or a formula (for example `width/2`) is never overwritten by a drag: its handle is shown, cannot be dragged, and says why in a tooltip. Plain numbers are dragged freely
+- [ ] <a id="ac-26-7"></a>**AC-26.7** With several bodies or a group selected, the handles of Move, Rotate and Scale sit at their common centre
+- [ ] <a id="ac-26-8"></a>**AC-26.8** A handle is a thick, solid arrow (or ring), easy to hit, with a constant size on the screen, highlights and shows a cursor on hover, and takes the click first within a few pixels; a click elsewhere picks as before (FR-17). Showing or dragging handles never changes the camera (FR-19)
+- [ ] <a id="ac-26-9"></a>**AC-26.9** The smoke run drags the handle of Extrude, Move (each axis), Rotate and Scale with real pointer events and checks the field, the preview and the committed step
+
+### FR-27 Pick origin axes and planes in the viewport
+Axes and planes of the origin can only be chosen in the dialog's list today (a decision of FR-17). The owner wants to click them in the viewport too, for every field that asks for an axis or a plane. The list stays.
+
+- [ ] <a id="ac-27-1"></a>**AC-27.1** While a dialog field asks for an axis, the X, Y and Z lines of the origin are pickable: they highlight on hover and a click fills the field; straight edges and construction axes pick as before
+- [ ] <a id="ac-27-2"></a>**AC-27.2** While a dialog field asks for a plane, the three origin plane quads are drawn and pickable: they highlight on hover and a click fills the field; planar faces and construction planes pick as before
+- [ ] <a id="ac-27-3"></a>**AC-27.3** The quads are drawn only while a field (or a new sketch, FR-18) asks for a plane; otherwise they stay hidden, and the axis lines stay always visible without reacting to the pointer
+- [ ] <a id="ac-27-4"></a>**AC-27.4** It works for every axis and plane field of every dialog (Move and Rotate, Pattern, Revolve, Mirror, Draft, construction planes, Extrude and other extents to a plane, Sketch plane); the list of fields is found in the code and named in the plan
+- [ ] <a id="ac-27-5"></a>**AC-27.5** The viewport says what is wanted ("Pick an axis", "Pick a plane") and only matching items highlight (AC-17.4); a click on a body picks nothing for these fields unless the body offers a matching edge or face
+- [ ] <a id="ac-27-6"></a>**AC-27.6** The smoke run clicks an origin axis and an origin plane with real pointer events for at least Rotate, Mirror and a construction plane and checks the field and the result
 
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials
@@ -255,6 +351,17 @@ for Fillet either.
 
 ## Open questions
 None for FR-12 to FR-15 (see the decisions below). FR-16 (extrude from a selected sketch) is approved; FR-17 (every tool takes what is picked) is drafted and waits for the owner's approval.
+
+## Decisions on FR-18 to FR-25 (owner, 2026-12-30)
+The owner approved FR-18 to FR-25 and took the draft answers: opening a file fits the view once even with Auto-fit off (AC-19.3), the Create/Edit bar sits along the top of the work area (AC-20.2), keys typed into text fields, Escape and Enter stay fixed (AC-23.5).
+
+## Decisions on FR-26 (owner, 2026-12-30)
+The owner agreed to the list of operations, the sync with the dialog field, grid snapping with Ctrl for fine steps, and the reversing arrow, and asked that every handle works in one dimension only (Move has three independent arrows and a rotation handle). A field with a parameter or formula is never overwritten by a drag (AC-26.6, the Technical Lead's choice).
+
+## Open questions (FR-18 to FR-23, answered above)
+- Opening a file: should it fit the view once even with "Auto-fit view" off? Draft answer: yes, since there is no view yet (AC-19.3 as written fits only with the switch on; this would be an exception).
+- The Create/Edit bar's place: along the top of the work area like the sketch palette. Draft answer: yes.
+- FR-23 covers the keys of the tools that the owner can already trigger; keys that only work inside a text field stay fixed (AC-23.5).
 
 ## Decisions on the manual (owner)
 - Viewer: a pure-Rust Markdown parser crate (pulldown-cmark) feeding GTK widgets, no WebKit.

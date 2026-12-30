@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use daidalos_kernel::MeshQuality;
-use daidalos_model::document::{BodyId, EdgeRef, FaceRef, PathRef, StepId};
+use daidalos_model::document::{BodyId, EdgeRef, FaceRef, OriginPlane, PathRef, StepId};
 use daidalos_model::rebuild::Model;
 use glam::Vec2;
 use gtk::{gdk, glib};
@@ -53,6 +53,9 @@ pub struct Capture {
   pub gl_errors: Vec<u32>,
 }
 
+/// Called when a click chooses an origin plane quad.
+type PlaneObserver = Rc<dyn Fn(OriginPlane)>;
+
 pub(super) struct State {
   pub camera: Camera,
   pub scene: Scene,
@@ -68,6 +71,12 @@ pub(super) struct State {
   pending: usize,
   fit_pending: bool,
   fitted_first: bool,
+  /// The setting "Auto-fit view" (FR-19): the view fits the model by itself when its extent changes.
+  auto_fit: bool,
+  /// A file was just opened: its model is fitted once, whatever the setting says.
+  fit_on_open: bool,
+  /// The box of the last automatic fit; a model of the same extent leaves the camera alone.
+  fitted_bounds: Aabb,
   pub filter: PickFilter,
   pub mode: ViewportMode,
   shared: JobShared,
@@ -93,6 +102,8 @@ pub struct Viewport {
   pub(super) probe: RefCell<Option<Vec<super::probe::FrameCost>>>,
   /// Called after the scene got new geometry (panels that describe faces and edges read it again).
   scene_observers: RefCell<Vec<Rc<dyn Fn()>>>,
+  /// Called when a click chooses an origin plane quad.
+  plane_observers: RefCell<Vec<PlaneObserver>>,
   /// The filters that were active before each `push_pick_filter` (the top is the newest).
   filter_stack: RefCell<Vec<PickFilter>>,
   /// The sketches whose profiles the `Profiles` filter can pick.
@@ -163,6 +174,7 @@ impl Viewport {
       rendered: Cell::new(0),
       probe: RefCell::new(None),
       scene_observers: RefCell::default(),
+      plane_observers: RefCell::default(),
       filter_stack: RefCell::default(),
       pickable_sketches: RefCell::default(),
       previewing: Cell::new(false),
@@ -428,8 +440,61 @@ impl Viewport {
 
   // ----- model feed -----
 
+  /// Decides whether the model that is about to arrive moves the camera (FR-19): a file that was just opened is fitted
+  /// once, and with "Auto-fit view" on every model whose extent changed is. Otherwise the camera stays where it is.
+  fn arm_fit(state: &mut State) {
+    let first = state.scene.body_count() == 0;
+    let open = std::mem::take(&mut state.fit_on_open);
+    if open || state.auto_fit {
+      state.fit_pending = true;
+      state.fitted_first = !(open || first);
+    }
+  }
+
+  /// The next model that is shown comes from a file that was just opened: it is fitted into the view once, even with
+  /// "Auto-fit view" off.
+  pub fn fit_next_model(&self) {
+    self.state.borrow_mut().fit_on_open = true;
+  }
+
+  /// Whether the setting "Auto-fit view" is on.
+  pub fn auto_fit_on(&self) -> bool {
+    self.state.borrow().auto_fit
+  }
+
+  /// Shows or hides the three origin plane quads; a sketch that waits for its plane shows them (FR-18).
+  pub fn set_origin_planes(&self, shown: bool) {
+    if self.options().planes != shown {
+      self.set_option(|options| options.planes = shown);
+    }
+  }
+
+  /// Calls `observer` when a click on an origin plane quad chooses that plane (only while the quads are shown).
+  pub fn connect_plane_click(&self, observer: impl Fn(OriginPlane) + 'static) {
+    self.plane_observers.borrow_mut().push(Rc::new(observer));
+  }
+
+  /// The quad under a pixel while the quads are shown.
+  pub(crate) fn origin_plane_at(&self, at: Vec2) -> Option<OriginPlane> {
+    Self::plane_under(&self.state.borrow(), at)
+  }
+
+  /// The quad under a pixel; none while the quads are not shown.
+  fn plane_under(state: &State, at: Vec2) -> Option<OriginPlane> {
+    if !state.scene.options.planes {
+      return None;
+    }
+    let half = super::gl::passes::plane_half(state.scene.extent().radius());
+    super::picking::origin_plane_at(&state.camera.ray(at), half)
+  }
+
+  /// Switches the automatic fit on or off (the setting "Auto-fit view").
+  pub fn set_auto_fit(&self, on: bool) {
+    self.state.borrow_mut().auto_fit = on;
+  }
+
   /// Shows a model: tessellates its bodies off the UI thread and fills the scene as they arrive. A newer call makes
-  /// the older job stop. The first model of an empty scene is fitted into the view.
+  /// the older job stop. The camera only moves as `arm_fit` says.
   pub fn show_model(&self, model: Arc<Model>) {
     let Some(this) = self.this() else {
       return;
@@ -437,10 +502,7 @@ impl Viewport {
     let (generation, quality, shared) = {
       let mut state = self.state.borrow_mut();
       state.generation += 1;
-      if state.scene.body_count() == 0 {
-        state.fit_pending = true;
-        state.fitted_first = false;
-      }
+      Self::arm_fit(&mut state);
       state.model = Some(Arc::clone(&model));
       (state.generation, state.quality, state.shared.clone())
     };
@@ -531,7 +593,7 @@ impl Viewport {
       return None;
     }
     Self::count_pending(&mut state, layout_size, before);
-    Self::auto_fit(&mut state, layout_size.is_some());
+    Self::auto_fit(&mut state, layout_size);
     Some(match body {
       Some((id, old, new)) => SceneChange::Body { id, old, new },
       None => SceneChange::Layout(state.scene.bodies().map(|body| body.id).collect()),
@@ -577,20 +639,27 @@ impl Viewport {
     self.selection.set_hover(None);
   }
 
-  /// Frames the model automatically as long as the user has not touched the camera: when the first body arrives and
-  /// once more when the last one has.
-  fn auto_fit(state: &mut State, is_layout: bool) {
-    if !state.fit_pending || is_layout || state.scene.bounds().is_empty() {
+  /// Frames the model automatically when `arm_fit` asked for it and the user has not touched the camera since: when the
+  /// first body arrives (a file that was opened) and once more when the last one has, if the extent changed.
+  fn auto_fit(state: &mut State, layout_size: Option<usize>) {
+    if !state.fit_pending {
+      return;
+    }
+    if let Some(size) = layout_size {
+      state.fit_pending &= size > 0;
+      return;
+    }
+    let bounds = state.scene.bounds();
+    if bounds.is_empty() {
       return;
     }
     let last = state.pending == 0;
-    if !state.fitted_first || last {
+    if !state.fitted_first || (last && bounds != state.fitted_bounds) {
       Self::fit_state(state, false);
       state.fitted_first = true;
+      state.fitted_bounds = bounds;
     }
-    if last {
-      state.fit_pending = false;
-    }
+    state.fit_pending &= !last;
   }
 
   /// The user changed the camera: the model is not framed automatically any more.
@@ -807,7 +876,13 @@ impl Viewport {
     }
     self.last_click.set(Some((at, mode, whole_body)));
     let item = self.item_at(at, whole_body);
-    self.selection.click(mode, item)
+    let plane = item.is_none().then(|| self.origin_plane_at(at)).flatten();
+    let changed = self.selection.click(mode, item);
+    if let Some(plane) = plane {
+      let observers: Vec<PlaneObserver> = self.plane_observers.borrow().clone();
+      observers.iter().for_each(|observer| observer(plane));
+    }
+    changed
   }
 
   /// Makes the last click again (a dialog showed the preview when the click came: the items it resolved belong to the
@@ -1173,8 +1248,11 @@ impl State {
       model: None,
       generation: 0,
       pending: 0,
-      fit_pending: true,
+      fit_pending: false,
       fitted_first: false,
+      auto_fit: false,
+      fit_on_open: false,
+      fitted_bounds: Aabb::EMPTY,
       filter: PickFilter::default(),
       mode: ViewportMode::default(),
       shared: JobShared::default(),
@@ -1183,5 +1261,107 @@ impl State {
       ticking: false,
       last_tick: None,
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::viewport::geometry::{BodyKind, Vertex};
+
+  fn state() -> State {
+    State::new(&crate::style::palette(true, [0.2, 0.5, 0.9, 1.0]), MeshQuality::Normal)
+  }
+
+  fn body_update(id: u64, max: f32) -> SceneUpdate {
+    SceneUpdate::Body {
+      generation: 1,
+      id: BodyId(id),
+      geometry: Arc::new(BodyGeometry {
+        vertices: vec![Vertex::default()],
+        bounds: Aabb::from_points([[0.0; 3], [max; 3]]),
+        ..BodyGeometry::blank(1, BodyKind::Solid)
+      }),
+    }
+  }
+
+  /// What `update_scene` does for a model with one body of the given size, without a GL area.
+  fn show(state: &mut State, max: f32) {
+    Viewport::arm_fit(state);
+    let layout = SceneUpdate::Layout {
+      generation: 1,
+      bodies: vec![(BodyId(1), true)],
+    };
+    state.scene.apply(layout);
+    Viewport::auto_fit(state, Some(1));
+    state.pending = 1;
+    state.scene.apply(body_update(1, max));
+    state.pending = 0;
+    Viewport::auto_fit(state, None);
+  }
+
+  #[test]
+  fn a_quad_is_hit_only_while_the_quads_are_shown() {
+    let mut state = state();
+    state.camera.set_size(800.0, 600.0);
+    let centre = Vec2::new(400.0, 300.0);
+    assert_eq!(Viewport::plane_under(&state, centre), None, "quads are off by default");
+    state.scene.options.planes = true;
+    assert!(
+      Viewport::plane_under(&state, centre).is_some(),
+      "the origin is in the middle of the view"
+    );
+    state.scene.options.planes = false;
+    assert_eq!(Viewport::plane_under(&state, centre), None);
+  }
+
+  #[test]
+  fn with_auto_fit_off_a_model_never_moves_the_camera() {
+    let mut state = state();
+    let before = state.camera.pose();
+    show(&mut state, 50.0);
+    show(&mut state, 500.0);
+    assert_eq!(state.camera.pose(), before);
+  }
+
+  #[test]
+  fn a_file_that_was_just_opened_is_fitted_once_even_with_auto_fit_off() {
+    let mut state = state();
+    let before = state.camera.pose();
+    state.fit_on_open = true;
+    show(&mut state, 50.0);
+    let fitted = state.camera.pose();
+    assert_ne!(fitted, before);
+    show(&mut state, 500.0);
+    assert_eq!(state.camera.pose(), fitted, "the next model is not an opened file");
+  }
+
+  #[test]
+  fn with_auto_fit_on_a_changed_extent_is_fitted_and_an_unchanged_one_is_not() {
+    let mut state = state();
+    state.auto_fit = true;
+    show(&mut state, 50.0);
+    let first = state.camera.pose();
+    state.camera.jump_to(Pose {
+      distance: first.distance * 2.0,
+      ..first
+    });
+    let moved = state.camera.pose();
+    show(&mut state, 50.0);
+    assert_eq!(state.camera.pose(), moved, "same extent: the owner's view stays");
+    show(&mut state, 500.0);
+    assert_ne!(state.camera.pose(), moved, "a bigger model is fitted");
+  }
+
+  #[test]
+  fn an_empty_model_that_was_opened_does_not_leave_a_fit_waiting_for_the_next_body() {
+    let mut state = state();
+    state.fit_on_open = true;
+    Viewport::arm_fit(&mut state);
+    Viewport::auto_fit(&mut state, Some(0));
+    assert!(!state.fit_pending);
+    let before = state.camera.pose();
+    show(&mut state, 50.0);
+    assert_eq!(state.camera.pose(), before);
   }
 }

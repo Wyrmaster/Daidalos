@@ -91,7 +91,10 @@ async fn start(shell: &Shell, input: &RealInput, place: &Place) -> bool {
   if let Place::Plane(name) = place {
     action(shell, name);
   }
-  wait_for(|| shell.tools.sketch_frame().is_some()).await
+  let framed = wait_for(|| shell.tools.sketch_frame().is_some()).await;
+  // A new sketch does not turn the view by itself (FR-19, Auto-fit view is off): the owner presses Look At.
+  action(shell, "look-at");
+  framed
 }
 
 /// A real click on Finish Sketch; when the step does not arrive the button is pressed again (the tool may have been waiting

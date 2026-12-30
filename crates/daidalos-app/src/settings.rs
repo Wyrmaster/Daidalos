@@ -105,6 +105,9 @@ impl WindowLayout {
 /// The observers of the grid precision.
 type GridWatchers = RefCell<Vec<Box<dyn Fn(f64)>>>;
 
+/// The observers of the "Auto-fit view" switch.
+type FitWatchers = RefCell<Vec<Box<dyn Fn(bool)>>>;
+
 /// Persistent store for the layout: GSettings when the schema is available, otherwise memory only.
 pub struct LayoutStore {
   settings: Option<gio::Settings>,
@@ -115,6 +118,10 @@ pub struct LayoutStore {
   grid_precision: Cell<f64>,
   /// Who wants to know when the grid precision changes (the settings window, an open sketch).
   grid_watchers: Rc<GridWatchers>,
+  /// "Auto-fit view" when there are no settings (FR-19).
+  auto_fit: Cell<bool>,
+  /// Who wants to know when "Auto-fit view" changes (the viewport).
+  fit_watchers: Rc<FitWatchers>,
 }
 
 /// Directories with compiled schemas to try before the system installation: the entries of `GSETTINGS_SCHEMA_DIR`
@@ -165,6 +172,8 @@ impl LayoutStore {
       manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
       grid_precision: Cell::new(grid_precision::DEFAULT_MM),
       grid_watchers: Rc::default(),
+      auto_fit: Cell::new(false),
+      fit_watchers: Rc::default(),
     }
   }
 
@@ -185,6 +194,8 @@ impl LayoutStore {
       manual_page: RefCell::new(DEFAULT_MANUAL_PAGE.to_string()),
       grid_precision: Cell::new(grid_precision::DEFAULT_MM),
       grid_watchers: Rc::default(),
+      auto_fit: Cell::new(false),
+      fit_watchers: Rc::default(),
     }
   }
 
@@ -232,6 +243,46 @@ impl LayoutStore {
     let watchers = Rc::clone(&self.grid_watchers);
     settings.connect_changed(Some("grid-precision"), move |settings, key| {
       let value = grid_precision::or_default(settings.double(key));
+      watchers.borrow().iter().for_each(|watcher| watcher(value));
+    });
+  }
+
+  /// "Auto-fit view" (FR-19): the view fits the model by itself when its extent changes. Off by default.
+  pub fn auto_fit(&self) -> bool {
+    match &self.settings {
+      Some(settings) => settings.boolean("auto-fit"),
+      None => self.auto_fit.get(),
+    }
+  }
+
+  /// Stores "Auto-fit view" and tells the watchers.
+  pub fn set_auto_fit(&self, value: bool) -> Result<(), String> {
+    match &self.settings {
+      Some(settings) => {
+        settings
+          .set_boolean("auto-fit", value)
+          .map_err(|error| error.to_string())?;
+        gio::Settings::sync();
+      }
+      None => self.auto_fit.set(value),
+    }
+    self.fit_watchers.borrow().iter().for_each(|watcher| watcher(value));
+    Ok(())
+  }
+
+  /// Calls `on_change` with the new value whenever "Auto-fit view" is set, here or from outside (`gsettings set`).
+  pub fn watch_auto_fit(&self, on_change: impl Fn(bool) + 'static) {
+    self.fit_watchers.borrow_mut().push(Box::new(on_change));
+  }
+
+  /// Makes changes of "Auto-fit view" made from outside the application reach the watchers.
+  pub fn follow_outside_fit_changes(&self) {
+    let Some(settings) = &self.settings else {
+      return;
+    };
+    let watchers = Rc::clone(&self.fit_watchers);
+    settings.connect_changed(Some("auto-fit"), move |settings, key| {
+      let value = settings.boolean(key);
       watchers.borrow().iter().for_each(|watcher| watcher(value));
     });
   }
@@ -448,6 +499,20 @@ mod tests {
       assert!(xml.contains(&format!("<choice value=\"{}\"/>", preset.as_str())));
     }
     assert_eq!(xml.matches("<choice ").count(), 3);
+  }
+
+  #[test]
+  fn auto_fit_is_off_by_default_and_watchers_hear_about_changes() {
+    let store = LayoutStore::in_memory();
+    assert!(!store.auto_fit());
+    assert_eq!(default_of("auto-fit"), "false");
+    let seen = Rc::new(Cell::new(false));
+    let sink = Rc::clone(&seen);
+    store.watch_auto_fit(move |value| sink.set(value));
+    store.set_auto_fit(true).unwrap();
+    assert!(store.auto_fit() && seen.get());
+    store.set_auto_fit(false).unwrap();
+    assert!(!store.auto_fit() && !seen.get());
   }
 
   #[test]

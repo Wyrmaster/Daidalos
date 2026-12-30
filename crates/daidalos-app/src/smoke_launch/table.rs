@@ -54,10 +54,6 @@ fn check_switches(audit: &Audit) {
   let trackball = || viewport.camera().orbit_mode() == OrbitMode::Trackball;
   check_switch(audit, "win.view-trackball", "the orbit mode", trackball);
   check_switch(audit, "win.show-grid", "the grid", || viewport.options().grid);
-  check_switch(audit, "win.show-planes", "the origin planes", || {
-    viewport.options().planes
-  });
-  check_switch(audit, "win.show-axes", "the origin axes", || viewport.options().axes);
 }
 
 /// The radio-style actions: each target sets the state and the viewport.

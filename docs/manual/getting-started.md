@@ -8,8 +8,8 @@ sketch with constraints, a feature that turns the sketch into a solid, a timelin
 
 ## Before you start
 
-Start Daidalos. It opens an empty document called "Untitled". The 3D view in the middle shows the three origin planes
-(XY, XZ and YZ), the grid and the view cube in the top right corner. The Browser on the left lists bodies, sketches
+Start Daidalos. It opens an empty document called "Untitled". The 3D view in the middle shows the three origin axes,
+the grid and the view cube (the origin planes XY, XZ and YZ appear only when you start a sketch) in the top right corner. The Browser on the left lists bodies, sketches
 and parameters (it says "No Bodies Yet" for now), the Properties panel on the right describes what you select, and the
 timeline along the bottom will list every step you make.
 
@@ -35,8 +35,9 @@ see [Units](files-and-export.md#units).
 1. Open the Create menu (plus sign in the header bar) and choose New Sketch in the section Sketch. The shortcut is
    `Ctrl+Alt+S`. The menu in the picture writes the modifiers in the application's own order (`Shift+Ctrl+X`); this
    manual writes `Ctrl+Shift+X`, the same keys.
-2. A column of buttons appears at the left edge of the 3D view. Click XY. The sketch is made on the XY plane, the camera
-   turns to look straight at it, the rest of the model is dimmed and a grid is drawn.
+2. The three origin planes appear in the 3D view, and a column of buttons at the left edge. Click the XY plane in the
+   view, or the XY button. The sketch is made on the XY plane, the rest of the model is dimmed and a grid is drawn. The
+   view does not move by itself; the Look At button in the column turns it to look straight at the plane.
 3. The column now holds the sketch tools (hover over a button for its name and key). Click the Rectangle button, or
    press `R`.
 4. Click once near the middle of the grid for the first corner. Move the pointer up and to the right of the first

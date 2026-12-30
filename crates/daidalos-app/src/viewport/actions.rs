@@ -19,29 +19,15 @@ struct Toggle {
   set: fn(&mut DisplayOptions, bool),
 }
 
-const TOGGLES: [Toggle; 3] = [
-  Toggle {
-    action: "show-grid",
-    label: "_Grid",
-    get: |options| options.grid,
-    set: |options, value| options.grid = value,
-  },
-  Toggle {
-    action: "show-planes",
-    label: "Origin _Planes",
-    get: |options| options.planes,
-    set: |options, value| options.planes = value,
-  },
-  Toggle {
-    action: "show-axes",
-    label: "Origin _Axes",
-    get: |options| options.axes,
-    set: |options, value| options.axes = value,
-  },
-];
+const TOGGLES: [Toggle; 1] = [Toggle {
+  action: "show-grid",
+  label: "_Grid",
+  get: |options| options.grid,
+  set: |options, value| options.grid = value,
+}];
 
 /// Application accelerators of the view actions. They all need a modifier, so they never take a key from a text entry.
-pub const ACCELERATORS: [(&str, &[&str]); 13] = [
+pub const ACCELERATORS: [(&str, &[&str]); 12] = [
   ("win.view-fit", &["<Primary>Home"]),
   ("win.view-fit-selection", &["<Primary><Shift>Home"]),
   ("win.view-front", &["<Alt>1"]),
@@ -54,7 +40,6 @@ pub const ACCELERATORS: [(&str, &[&str]); 13] = [
   ("win.view-ortho", &["<Alt>8"]),
   ("win.view-trackball", &["<Alt>9"]),
   ("win.show-grid", &["<Alt>g"]),
-  ("win.show-axes", &["<Alt>a"]),
 ];
 
 /// Plain keys that only work while the viewport has the focus (a shortcut controller on the area), so a future text
@@ -276,6 +261,6 @@ mod tests {
       (toggle.set)(&mut options, false);
       assert!(!(toggle.get)(&options), "{}", toggle.action);
     }
-    assert!(!options.grid && !options.planes && !options.axes);
+    assert!(!options.grid);
   }
 }

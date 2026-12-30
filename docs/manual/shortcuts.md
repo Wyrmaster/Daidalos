@@ -39,7 +39,6 @@ same keys.
 | Perspective / Orthographic | Alt+8 |
 | Trackball Orbit | Alt+9 |
 | Grid | Alt+G |
-| Origin Axes | Alt+A |
 | New Sketch | Ctrl+Alt+S |
 | Extrude | Ctrl+Shift+X |
 | Revolve | Ctrl+Shift+R |

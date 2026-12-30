@@ -27,7 +27,7 @@ fn keysym(c: char) -> u32 {
 }
 
 /// Opens the window with the real accelerator.
-async fn open_settings(shell: &Shell, input: &RealInput) -> Option<std::rc::Rc<SettingsDialog>> {
+pub(crate) async fn open_settings(shell: &Shell, input: &RealInput) -> Option<std::rc::Rc<SettingsDialog>> {
   input.chord(&[CTRL], COMMA).await;
   wait_for(|| SettingsDialog::open().is_some()).await;
   let dialog = SettingsDialog::open()?;

@@ -521,7 +521,7 @@ dialog (volume 5 * (30 * 20 - pi * 25)) and writes `sketch-mode-{dark,light}.png
 
 **Limits.** Ellipses and
 splines are drawn but do not make profiles; no tangent arcs; the camera keeps its distance when
-the view turns to the plane (its target moves onto the plane, so the pixel size for snapping and the grid is that of the
+the view is turned to the plane (the Look At button, and a new sketch when "Auto-fit view" is on; its target moves onto the plane, so the pixel size for snapping and the grid is that of the
 plane in a view along the normal; in a perspective view that is off the normal it is approximate); a sketch whose plane
 is gone (the face or plane it lies on no longer exists) says "The sketch plane no longer exists" and a model that has not
 caught up says it is still being rebuilt.
@@ -787,8 +787,12 @@ does not exist. A `Body` is referenced by its id. A corner is `ItemReference::Po
 `Viewport::show_model(Arc<Model>)` starts a job: the layout (which bodies, visible or not) goes to the scene first, then
 each body is tessellated in a thread-pool task (`Kernel::lock()` per body, mesh preset from the settings) and arrives as
 a `SceneUpdate`. A newer model makes the older job stop before its next body (generation counter, the scene also ignores
-stale updates). Old geometry keeps showing until the new one arrives. The first model is fitted into the view as soon as
-the first body arrives. Mesh bodies (`MeshData`) go through the same path. `--demo bracket` builds a small document in
+stale updates). Old geometry keeps showing until the new one arrives. The camera moves only as FR-19 says: a file that was just opened is fitted once (`Session::take_just_loaded`,
+`Viewport::fit_next_model`), and with the setting "Auto-fit view" (`auto-fit`, default off, `LayoutStore::auto_fit`,
+`Viewport::set_auto_fit`) every model whose extent changed is fitted. The origin plane quads are drawn only while a
+new sketch waits for its plane (`Tool::origin_planes`, `Viewport::set_origin_planes`); a click on a quad
+(`picking::origin_plane_at`, `Viewport::connect_plane_click`) sends the action of the plane's button.
+Mesh bodies (`MeshData`) go through the same path. `--demo bracket` builds a small document in
 code (plate with rounded corners, two holes, a pocket, and a block as second body) and rebuilds it on a worker thread; `--demo block` is one 40 x 20 x 5 mm block with a spare parameter. Both load through the session (`session::drive::load_demo`).
 
 ### Controls
@@ -814,7 +818,7 @@ code (plate with rounded corners, two holes, a pocket, and a block as second bod
 | Alt+1 .. Alt+7 | Front, back, left, right, top, bottom, isometric (work everywhere, also without numpad) |
 | Numpad 5 (viewport focused) or Alt+8 | Toggle perspective / orthographic |
 | Alt+9 | Toggle trackball orbit |
-| Alt+G / Alt+A | Show or hide grid / axes |
+| Alt+G | Show or hide the grid (the origin axes are always drawn; the origin plane quads only show while a new sketch waits for its plane) |
 | M (viewport focused) / Ctrl+M | Measure tool on or off; Esc ends it, Ctrl+C copies the card |
 
 Plain keys (Home, numpad) are a shortcut controller on the viewport, so a future text entry keeps them; application accelerators all carry a modifier. All of this is also in the View menu of the header bar. Standard views keep target and distance and only turn the

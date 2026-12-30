@@ -178,6 +178,24 @@ You found that it is not only Extrude: you cannot select an edge for Fillet eith
 - [x] [AC-17.5](spec.md#ac-17-5) Each tool in the list works in the running application
 - [x] [AC-17.6](spec.md#ac-17-6) The smoke run clicks the picks of every tool with real pointer events
 
+## FR-18 to FR-23 (new)
+- **Plane quads (FR-18):** the three plane squares show only when you start a new sketch with no face selected; you click one to choose the plane. Never at other times. The X, Y and Z lines are always visible. [AC-18.1](spec.md#ac-18-1) to [AC-18.5](spec.md#ac-18-5)
+- **No view jumps (FR-19):** the view moves only when you move it. A new switch "Auto-fit view" in the settings, off by default, fits the view to the model when its size changes. [AC-19.1](spec.md#ac-19-1) to [AC-19.5](spec.md#ac-19-5)
+- **Create/Edit bar (FR-20):** the Create menu is renamed Create/Edit. A bar like the sketch palette gives all its tools at one click, with Join, Cut and Intersect for Combine. A click opens the usual dialog on the right. [AC-20.1](spec.md#ac-20-1) to [AC-20.5](spec.md#ac-20-5)
+- **Combine in the context menu (FR-21):** with two or more bodies selected, a right click offers Join, Cut and Intersect, which open the Combine dialog. [AC-21.1](spec.md#ac-21-1) to [AC-21.3](spec.md#ac-21-3)
+- **Work-area colours (FR-22):** the settings get "Work area: follow the app, light, dark", so you can have dark menus and a light work area. [AC-22.1](spec.md#ac-22-1) to [AC-22.4](spec.md#ac-22-4)
+- **Editable shortcuts (FR-23):** all shortcuts are listed in the settings and can be changed; a key already in use is refused and names its owner; reset is possible. [AC-23.1](spec.md#ac-23-1) to [AC-23.5](spec.md#ac-23-5)
+
+## FR-24 and FR-25 (new)
+- **Groups (FR-24):** in the browser you can make groups with free names and nest them as deep as you like. A group holds only sketches or only bodies. Make them with a button, the context menu or drag and drop. Show/hide, select and collapse work on the whole group. Selecting a group of bodies and running an operation (move, rotate, scale, mirror and so on) applies it to every body in it. Dissolving or deleting a group keeps its contents. Groups are saved in the file; the timeline is unchanged. [AC-24.1](spec.md#ac-24-1) to [AC-24.10](spec.md#ac-24-10)
+- **Scale keeps the position (FR-25):** Today Scale always works from the coordinate origin, so a body away from the origin also moves, and the dialog gives no choice. Scale only changes the size. By default it scales about the body's own centre; the dialog lets you choose the coordinate origin, a selected face or a point instead. [AC-25.1](spec.md#ac-25-1) to [AC-25.5](spec.md#ac-25-5)
+
+## FR-26 (new)
+- **Handles in the viewport (FR-26):** with a dialog open you drag a thick arrow instead of typing: extrude and cut along the normal (through zero reverses), Move with three independent arrows X, Y and Z, Rotate with a ring about the axis, and the same idea for revolve, offset plane, scale, fillet, chamfer, shell, hole depth and pattern spacing. Each handle changes one value only. Dragging snaps to the grid precision, Ctrl gives fine steps, and a field with a parameter or formula is never overwritten (its handle is shown but locked). [AC-26.1](spec.md#ac-26-1) to [AC-26.9](spec.md#ac-26-9)
+
+- **Scale per axis (FR-25, extended):** the Scale dialog gets a switch "Uniform"; switched off, you set the X, Y and Z factors separately. Solids get approximated curved surfaces when the factors differ (the dialog says so); meshes are fine. [AC-25.6](spec.md#ac-25-6) to [AC-25.9](spec.md#ac-25-9)
+- **Pick origin axes and planes (FR-27):** wherever a dialog asks for an axis or a plane you can click the origin X/Y/Z line or the origin plane square in the viewport (the squares appear only then); the list stays. [AC-27.1](spec.md#ac-27-1) to [AC-27.6](spec.md#ac-27-6)
+
 ## Not part of this version
 Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
 slicer hand-off, anything online, scripting, Windows/macOS.

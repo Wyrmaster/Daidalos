@@ -18,7 +18,7 @@
 //! and imported-mesh edges carry the index `NO_INDEX` and are ignored when reading the image (they still hide what is
 //! behind them). The image is not multisampled and not blended, so ids are never mixed.
 
-use daidalos_model::document::BodyId;
+use daidalos_model::document::{BodyId, OriginPlane};
 use glam::Vec2;
 use glam::Vec3;
 
@@ -485,6 +485,30 @@ pub fn pick_cpu(scene: &Scene, camera: &Camera, request: CpuPick) -> Candidates 
   candidates
 }
 
+/// The origin plane quad a ray goes through, the nearest one in front of the eye: the quads are squares of side
+/// `2 * half` around the origin (FR-18, the picker for a new sketch's plane).
+pub fn origin_plane_at(ray: &Ray, half: f32) -> Option<OriginPlane> {
+  let planes = [
+    (OriginPlane::Xy, Vec3::X, Vec3::Y),
+    (OriginPlane::Xz, Vec3::X, Vec3::Z),
+    (OriginPlane::Yz, Vec3::Y, Vec3::Z),
+  ];
+  planes
+    .into_iter()
+    .filter_map(|(plane, u, v)| {
+      let normal = u.cross(v);
+      let denominator = ray.direction.dot(normal);
+      if denominator.abs() < 1e-6 {
+        return None;
+      }
+      let t = -ray.origin.dot(normal) / denominator;
+      let at = ray.origin + ray.direction * t;
+      (t > 0.0 && at.dot(u).abs() <= half && at.dot(v).abs() <= half).then_some((t, plane))
+    })
+    .min_by(|a, b| a.0.total_cmp(&b.0))
+    .map(|(_, plane)| plane)
+}
+
 #[cfg(test)]
 mod tests {
   use std::sync::Arc;
@@ -493,6 +517,45 @@ mod tests {
   use crate::viewport::bounds::Aabb;
   use crate::viewport::geometry::Vertex;
   use crate::viewport::scene::SceneUpdate;
+
+  fn ray(origin: [f32; 3], direction: [f32; 3]) -> Ray {
+    Ray {
+      origin: Vec3::from(origin),
+      direction: Vec3::from(direction).normalize(),
+    }
+  }
+
+  #[test]
+  fn a_ray_from_above_hits_the_xy_quad_and_one_from_the_front_the_xz_quad() {
+    assert_eq!(
+      origin_plane_at(&ray([10.0, 12.0, 100.0], [0.0, 0.0, -1.0]), 50.0),
+      Some(OriginPlane::Xy)
+    );
+    assert_eq!(
+      origin_plane_at(&ray([10.0, -100.0, 12.0], [0.0, 1.0, 0.0]), 50.0),
+      Some(OriginPlane::Xz)
+    );
+    assert_eq!(
+      origin_plane_at(&ray([100.0, 10.0, 12.0], [-1.0, 0.0, 0.0]), 50.0),
+      Some(OriginPlane::Yz)
+    );
+  }
+
+  #[test]
+  fn a_ray_outside_the_quads_behind_the_eye_or_along_a_plane_hits_nothing() {
+    assert_eq!(origin_plane_at(&ray([60.0, 0.0, 100.0], [0.0, 0.0, -1.0]), 50.0), None);
+    assert_eq!(origin_plane_at(&ray([10.0, 12.0, 100.0], [0.0, 0.0, 1.0]), 50.0), None);
+    assert_eq!(origin_plane_at(&ray([60.0, 70.0, 0.0], [-1.0, 0.0, 0.0]), 50.0), None);
+  }
+
+  #[test]
+  fn the_nearest_quad_wins() {
+    // From above and the side, the ray goes through the XY quad (z = 0) and the XZ quad (y = 0): which one first?
+    let from = ray([10.0, 30.0, 40.0], [0.0, -1.0, -1.0]);
+    assert_eq!(origin_plane_at(&from, 50.0), Some(OriginPlane::Xz));
+    let from = ray([10.0, 40.0, 30.0], [0.0, -1.0, -1.0]);
+    assert_eq!(origin_plane_at(&from, 50.0), Some(OriginPlane::Xy));
+  }
 
   #[test]
   fn ids_round_trip_and_the_background_is_nothing() {

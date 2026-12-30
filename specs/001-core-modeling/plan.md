@@ -301,3 +301,71 @@ Status: Draft, waits for the owner's approval.
 - The Finish defect may be in the GTK event path (focus, gate, an observer that re-enters the tool), which unit tests do not reach. T-68 is a task of its own so that the fix is based on a reproduction.
 - Picking sketch edges next to body edges can be ambiguous; the rule is the existing priority (vertex, edge, face, then sketch geometry only where no body is hit nearer than the sketch).
 - Sketches on faces depend on the rebuild having run; the dialogs must show a clear state while it runs.
+
+## Part 10: Stable viewport, Create/Edit bar, work-area scheme, shortcuts, groups and Scale (FR-18 to FR-25; T-84 to T-117)
+
+Status: Draft, waits for the owner's approval. Facts below were read from the code on 2026-12-30 (all paths in `crates/daidalos-app/src` unless stated).
+
+**Order:** viewport (T-84 to T-89), Scale (T-90 to T-92), bar and context menu (T-93 to T-98), work-area scheme (T-99 to T-102), shortcuts (T-103 to T-107), groups (T-108 to T-115), handles (T-118 to T-125, Part 11), then manual and release check (T-116, T-117). The steps are independent enough to be reviewed and committed one by one; groups come last because they touch the document format and the browser, and shortcuts before them because both touch the settings window.
+
+**FR-18 and FR-19 (T-84 to T-89), tasks [T-84](tasks.md#t-84) to [T-89](tasks.md#t-89)**
+- The origin quads are GL passes (`viewport/gl/passes.rs` `draw_planes`, `draw_overlay`), gated by `DisplayOptions.planes` (default true, View menu `show-planes`). They become tool-driven: on only while `SketchTool` is in `Start::Pick` and no face is selected. The View-menu toggle goes. The construction-plane preview quad (`forms/overlays.rs` `plane_quad`, 80 mm) is a different thing and stays.
+- Clicking a quad does not exist today (the palette buttons `plane-xy/xz/yz` choose the plane). Add a ray-versus-plane test in `viewport/picking.rs` for the three planes, active only in that state; the palette buttons stay as the second way.
+- Axes: `draw_overlay` draws them when `options.axes` is set (View menu, `<Alt>a`). The option, toggle, accelerator, shortcuts-window entry and tests are removed; the half-axes are always drawn.
+- Automatic camera moves found: `Viewport::auto_fit` (`viewport/widget.rs:582`, from `update_scene` and `show_model` when the first body arrives), and `look_at_plane` (`tools/host.rs:190`, from `SketchTool::enter` on every sketch start or edit). All other fit and look calls are user actions. With "Auto-fit view" off, `auto_fit` only runs for a just-opened file (once) and `look_at_plane` is not called from `enter` (the palette's look-at button stays). This reads AC-19.1 strictly: **entering a sketch no longer turns the view to the plane.** The owner can veto this in the review of the plan.
+- The setting follows the grid-precision pattern: gschema key, `LayoutStore` field with memory fallback, `adw::SwitchRow` in `settings_window.rs`.
+
+**FR-25 (T-90 to T-92)**
+- Today `rebuild/exec/transform.rs:154` calls `cx.kernel.scale(&shape, [0.0; 3], factor)` and `MeshData::scaled(factor)`, both about the origin. The kernel already takes a centre.
+- `ScaleStep` gets `centre: ScaleCentre { Origin, BodyCentre, Face(FaceRef), Point(PointRef) }` with `#[serde(default, skip_serializing_if = "is_origin")]`, so a saved step loads as `Origin` and writes unchanged (AC-25.4); files with the new field are refused by older versions (`deny_unknown_fields`), which is accepted. New dialogs default to `BodyCentre`.
+- Body centre is the centre of the union bounding box of all bodies of the step (`kernel.bounding_box`, `MeshData::bounds`), which is one body's own centre for one body and the common centre for several or a group (AC-25.3). Meshes get `scaled_about(centre, factor)`.
+- Dialog: a choice field plus a pick field with `is_visible`, as `MoveEditor` does; the fixed point is shown as an overlay in the preview. The pick field needs which refs exist for "point or vertex"; the Developer reports to the Technical Lead if no point reference type fits (the plan then adds one).
+
+**FR-20 and FR-21 (T-93 to T-98)**
+- The Create menu comes from `tools/ui.rs` `create_menu(registry)`; each `ToolDef` has `enabled(&Snapshot)` and action `win.tool-<id>`. The new bar is a second `GtkOverlay` child along the top, built from `registry.defs()` with the palette's button code (`fill_bar`, `bar_button`) and hidden while a sketch is open. It is refreshed with the same stale check as `BarState`.
+- Combine presets: `CombineEditor` becomes `CombineEditor { operation }` and three tool ids (`combine-join`, `-cut`, `-intersect`) are registered; the menu keeps one Combine. `FeatureTool::activate` only takes profiles from the selection today; a `take_bodies` fills target and tools from selected bodies by the router (`forms/route.rs`).
+- The viewport has no context menu: add a secondary-click gesture (ignored when the press moved, since right-drag may be pan) with a `PopoverMenu`. The browser already has `menu_for`; the same entries are added there for two or more selected bodies.
+
+**FR-22 (T-99 to T-102)**
+- `style::current_palette` takes the dark flag from libadwaita; `palette(dark, accent)` is pure. The setting overrides the flag at the three call sites (`window.rs` two, `panels.rs` one) and re-applies on change. The OSD classes are fixed dark and `.sidebar` uses libadwaita colours, so the menus stay as they are. Risk: widgets drawn over the viewport with libadwaita colours (view cube labels, dimension entries) must stay readable in every combination (T-100).
+
+**FR-23 (T-103 to T-107)**
+- There is no central table: shortcuts are defined in `app.rs` (16), `viewport/actions.rs` (13 accelerators, 11 plain keys), `tools/builtin.rs` (per tool), `tools/ui.rs:668`, `sketching/tool.rs` (14 sketch letters plus constraint keys), and literals (browser F2/Delete, timeline Return/Alt+arrows, F1, Escape/Enter). One table module takes the editable ones (application, view, tools, sketch letters, F1, F2, Delete); the timeline keys, Escape and Enter stay fixed (AC-23.5). Overrides are stored as an `a{ss}` key (only changed actions). Display places (tooltips via `accels_for_action`, shortcuts window, `sketching/tool.rs` `tool_tip`, manual tables) read the table.
+- Clash rule: global accelerators clash with any key; sketch letters clash with the viewport keys of the sketch. The settings page shows the owner of the key it refuses.
+
+**FR-24 (T-108 to T-115)**
+- Today the browser sections are a fixed enum `Group` and rows are a flat list with depth 0 or 1; nothing but the hidden set is saved, there is no drag and drop, and the document holds `bodies: Vec<Body>` and sketches as steps in the timeline.
+- Groups are stored in the document: `Group { id, name, kind, parent, members }`, with `#[serde(default, skip_serializing_if)]` on `Document` and `RawDocument`. The format version stays 1 (an old file loads without groups; an old program refuses a file that has groups). `validate.rs` checks ids, parent, cycles, kind and single membership. Groups are not timeline steps and do not influence the rebuild; membership of new bodies is set after the rebuild (T-109).
+- Browser: `RowKey::UserGroup(id)`, `build_rows` builds a tree to any depth inside the Sketches and Bodies sections. New group button, "Group" in the context menu and drag and drop (GTK `DragSource` and `DropTarget` on the rows, plus "Move to group" for the keyboard).
+- A selected group of bodies is expanded to its bodies in `selection_changed` (`browser/mod.rs`) so every tool takes them as an ordinary selection; no tool code changes.
+
+**Tests**
+- Unit: gate of the camera moves, the three plane choices, `ScaleCentre` for solids and meshes and old-file loading, bar states, the Combine presets and the body take-over, palettes in all six combinations, the shortcut table (unique, parse, clashes, overrides), group validation and file round trip, `build_rows` with nesting.
+- Smoke parts with real input (like T-79): camera, plane quads, bar and context menu, work-area scheme, rebinding, groups.
+
+**Risks**
+- Strict AC-19.1 removes the view turning to the plane when a sketch starts; the owner may want it back (a second switch).
+- The shortcut table touches seven places and the manual tests that compare them; a missed place leaves a key that cannot be changed.
+- Groups touch the file format and the browser at once; the old-file and broken-file tests (T-108, T-115) are the guard.
+- Drag and drop in a `GtkListView` is new to this code base and may need the keyboard path as the main one.
+- Scale on a face or point needs reference types that may not exist for a vertex (T-91).
+- Release: the next release is likely 1.2.0 (new features); tagging and pushing wait for the owner.
+
+## Part 11: On-canvas handles (FR-26; T-118 to T-125)
+
+Status: Draft, waits for the owner's approval.
+
+- Not researched in the code yet: the first task ([T-118](tasks.md#t-118)) is a design step. It starts from facts found for Part 10: overlays are drawn by `tools/paint.rs` with `ViewportColors`; picks run through `viewport/picking.rs` and `viewport/controls.rs`; dialogs are `forms/` sessions whose fields are `FieldValue::Text` expressions; the preview comes from the form on every change; the grid precision is in `LayoutStore`. The Developer reports the design (handle model, where the drag gesture is captured, how a drag reaches `FormSession`) and the Technical Lead approves it before the operations are built.
+- Every handle is one-dimensional: a signed distance along a line or an angle about an axis. The same abstraction serves all operations, and each editor says which fields its handles drive and where they sit (profile centre and normal, body or group centre, picked edge or face).
+- A drag only writes plain numbers with the field's unit; a field whose text is not a plain number (a parameter or a formula) keeps its text and the handle is locked.
+- Handles are thick solid arrows (and a thick ring), drawn at constant screen size and take the click only within a few pixels, so the pick of FR-17 keeps working; they never move the camera (FR-19).
+- Tests: unit tests of the binding (sync both ways, snapping, formula guard, reversal through zero) and a smoke part with real drags (T-123).
+- Risks: the hit test competing with picks, handles behind the camera or inside a body, and a drag during a running rebuild (the preview must not queue up; the existing preview debounce is reused).
+
+## Part 12: Pick origin axes and planes in the viewport, and Scale per axis (FR-27, FR-25 extended; T-126 to T-131)
+
+Status: Draft, waits for the owner's approval.
+
+- **Picking (T-128 to T-131):** axis fields already take straight edges by click (`forms/capture.rs` maps `ItemReference::Edge` to `AxisRef::Edge`); the origin axes and planes are only in the dialog lists (`candidates::axes`, `candidates::planes`). The field's `RefKind` tells which filter is active. Origin axes: a screen-space distance test to the three half-axes drawn by `draw_overlay`; origin planes: the ray-plane test added for the sketch plane choice (T-87), with the quads switched on by the active field instead of by the sketch tool alone. A click produces the same `RefValue` as the list choice. T-128 lists every axis and plane field of the dialogs found in the code before the work starts.
+- **Scale per axis (T-126, T-127):** `ScaleStep` gets `factors: Option<[Expression; 3]>` (`#[serde(default, skip_serializing_if)]`; `None` is the old uniform step and keeps using `factor`). Solids need a general (non-uniform) transformation of the kernel bridge (`bridge.rs`, next to `scale_shape`), which converts curved surfaces into B-spline approximations; meshes scale their vertices about the centre. The dialog says so when the factors differ.
+- Risks: a plane or axis seen edge-on is hard to hit (the hit test uses a tolerance and the list stays as the fallback); the non-uniform transformation can produce invalid solids for unusual shapes (reported as a normal step error); both interact with FR-26 (three Scale arrows) and FR-18 (quad display), so they run after those.

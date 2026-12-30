@@ -101,7 +101,7 @@ pub(crate) async fn settle_view(shell: &Shell) -> bool {
 }
 
 /// Two real clicks with the rectangle tool; the corners are looked up again for each attempt.
-async fn click_corners(shell: &Shell, input: &RealInput) -> Option<((f64, f64), bool)> {
+pub(crate) async fn click_corners(shell: &Shell, input: &RealInput) -> Option<((f64, f64), bool)> {
   action(shell, "rectangle");
   let first = sketch_pixel(shell, (0.0, 0.0))?;
   let second = sketch_pixel(shell, (WIDTH, HEIGHT))?;
@@ -329,7 +329,7 @@ async fn finish_empty(shell: &Shell, input: &RealInput, report: &Report, (name, 
 
 /// The private compositor gives the window the keyboard focus only when the first key arrives; a modifier pressed before
 /// that is lost (a Ctrl+click would be a plain click). A Shift press, which nothing reacts to, takes care of that first.
-async fn wake_keyboard(shell: &Shell, input: &RealInput) {
+pub(crate) async fn wake_keyboard(shell: &Shell, input: &RealInput) {
   shell.window.present();
   input.key(SHIFT).await;
   wait_for(|| shell.window.is_active()).await;
@@ -398,7 +398,10 @@ pub async fn run(shell: &Shell, report: &Report) {
     return;
   };
   wake_keyboard(shell, &input).await;
-  if prepare(shell, report).await && draw_rectangle(shell, &input, report).await && finish(shell, &input, report).await
+  if prepare(shell, report).await
+    && crate::smoke_flow_view::run(shell, &input, report).await
+    && draw_rectangle(shell, &input, report).await
+    && finish(shell, &input, report).await
   {
     after_finish(shell, &input, report).await;
   }

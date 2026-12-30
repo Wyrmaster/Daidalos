@@ -314,6 +314,18 @@ fn set_palette_updates(panels: &Rc<panels::PanelStyle>, viewport: &Rc<Viewport>)
   }
 }
 
+/// Keeps the viewport's automatic fit in step with the setting "Auto-fit view": its value now and every change.
+fn follow_auto_fit(store: &Rc<LayoutStore>, viewport: &Rc<Viewport>) {
+  viewport.set_auto_fit(store.auto_fit());
+  let weak = Rc::downgrade(viewport);
+  store.watch_auto_fit(move |on| {
+    if let Some(viewport) = weak.upgrade() {
+      viewport.set_auto_fit(on);
+    }
+  });
+  store.follow_outside_fit_changes();
+}
+
 /// Builds the main window (not yet presented).
 /// `real_run` is false for smoke and bench runs: they neither autosave, nor offer recovery, nor touch the recent list.
 pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> Shell {
@@ -328,6 +340,7 @@ pub fn build(app: &adw::Application, store: Rc<LayoutStore>, real_run: bool) -> 
   let palette = style::current_palette(&adw::StyleManager::default());
   let viewport = Viewport::new(&palette, layout.mesh_preset.quality());
   set_palette_updates(&panel_style, &viewport);
+  follow_auto_fit(&settings_store, &viewport);
   keeper.follow_mesh_preset(glib::clone!(
     #[weak]
     viewport,

@@ -50,6 +50,15 @@ pub struct SketchTool {
   created: Option<StepId>,
 }
 
+/// The palette action of the button that chooses an origin plane; a click on the plane's quad sends the same one.
+pub fn plane_action(plane: OriginPlane) -> &'static str {
+  match plane {
+    OriginPlane::Xy => "plane-xy",
+    OriginPlane::Xz => "plane-xz",
+    OriginPlane::Yz => "plane-yz",
+  }
+}
+
 /// How the drawing tools are grouped in the bar.
 const TOOL_GROUPS: [usize; 5] = [1, 2, 2, 2, 4];
 
@@ -239,7 +248,9 @@ impl SketchTool {
     work.scale(f64::from(host.pixel_size()));
     work.adopt_bindings(&document);
     host.set_selection(Vec::new());
-    host.look_at_plane(&frame);
+    if host.auto_fit() {
+      host.look_at_plane(&frame);
+    }
     self.work = Some(work);
     self.state = ToolState::Active;
     self.refresh_overlay(host);
@@ -551,6 +562,10 @@ impl Tool for SketchTool {
 
   fn pick_filter(&self) -> Option<PickFilter> {
     self.work.is_none().then_some(PickFilter::Faces)
+  }
+
+  fn origin_planes(&self) -> bool {
+    self.work.is_none() && matches!(self.start, Start::Pick)
   }
 
   fn cursor(&self) -> &'static str {

@@ -611,11 +611,25 @@ impl Mode {
 }
 
 #[test]
-fn new_sketch_enters_sketch_mode_one_undo_step_and_the_view_turns_to_the_plane() {
+fn with_auto_fit_on_a_new_sketch_turns_the_view_to_the_plane() {
+  let mut mode = Mode::new();
+  mode.host.auto_fit = true;
+  mode.controller.start(
+    SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }),
+    &mut mode.host,
+  );
+  assert_eq!(mode.host.looked_at.len(), 1);
+}
+
+#[test]
+fn new_sketch_enters_sketch_mode_one_undo_step_and_the_view_stays_where_it_is() {
   let mode = Mode::on_xy();
   assert_eq!(mode.controller.active_id(), Some("sketch"));
   assert_eq!(mode.session.undo_label().as_deref(), Some("New Sketch"));
-  assert_eq!(mode.host.looked_at.len(), 1);
+  assert!(
+    mode.host.looked_at.is_empty(),
+    "FR-19: Auto-fit view is off, the camera stays"
+  );
   assert_eq!(
     mode.host.modes.last(),
     Some(&crate::viewport::controls::ViewportMode::Tool)
@@ -802,6 +816,79 @@ fn the_plane_buttons_make_the_sketch_on_that_plane() {
     panic!("a sketch step");
   };
   assert_eq!(step.plane, PlaneRef::Origin { plane: OriginPlane::Xz });
+}
+
+#[test]
+fn the_origin_quads_show_only_while_the_new_sketch_waits_for_its_plane() {
+  let mut mode = Mode::new();
+  mode.controller.start(SketchTool::create(), &mut mode.host);
+  assert_eq!(mode.host.origin_planes.last(), Some(&true), "waiting for the plane");
+  assert_eq!(super::tool::plane_action(OriginPlane::Xy), "plane-xy");
+  assert_eq!(super::tool::plane_action(OriginPlane::Xz), "plane-xz");
+  assert_eq!(super::tool::plane_action(OriginPlane::Yz), "plane-yz");
+  mode.action("plane-yz");
+  assert_eq!(mode.host.origin_planes.last(), Some(&false), "the sketch is open");
+  assert!(mode.controller.sketch_frame().is_some());
+  mode.action("finish");
+  assert_eq!(
+    mode.host.origin_planes.last(),
+    Some(&false),
+    "nothing is shown afterwards"
+  );
+}
+
+#[test]
+fn a_sketch_on_a_plane_or_an_edited_one_never_shows_the_origin_quads() {
+  let mode = Mode::on_xy();
+  assert!(!mode.host.origin_planes.contains(&true));
+  let mut mode = mode;
+  let step = mode.step();
+  mode.action("finish");
+  mode.controller.start(SketchTool::edit(step), &mut mode.host);
+  assert!(mode.controller.sketch_frame().is_some() || mode.controller.active_id().is_none());
+  assert!(!mode.host.origin_planes.contains(&true));
+}
+
+#[test]
+fn cancelling_or_replacing_the_sketch_while_it_waits_ends_with_no_quads() {
+  let mut mode = Mode::new();
+  mode.controller.start(SketchTool::create(), &mut mode.host);
+  assert_eq!(mode.host.origin_planes.last(), Some(&true));
+  mode.controller.cancel(&mut mode.host);
+  assert_eq!(mode.host.origin_planes.last(), Some(&false), "cancelled");
+  mode.controller.start(SketchTool::create(), &mut mode.host);
+  assert_eq!(mode.host.origin_planes.last(), Some(&true));
+  mode.controller.start(
+    SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }),
+    &mut mode.host,
+  );
+  assert_eq!(
+    mode.host.origin_planes.last(),
+    Some(&false),
+    "replaced by another sketch tool"
+  );
+}
+
+#[test]
+fn a_preselected_face_starts_the_sketch_without_ever_showing_the_quads() {
+  let (mut mode, body) = plate_mode();
+  let index = face_towards(&mode, body, 1.0);
+  mode.host.selected = vec![SelectionItem::Face { body, index }];
+  mode.controller.start(SketchTool::create(), &mut mode.host);
+  assert!(mode.controller.sketch_frame().is_some());
+  assert!(!mode.host.origin_planes.contains(&true));
+}
+
+#[test]
+fn a_face_selected_while_the_quads_show_starts_the_sketch_and_hides_them() {
+  let (mut mode, body) = plate_mode();
+  let index = face_towards(&mode, body, 1.0);
+  mode.controller.start(SketchTool::create(), &mut mode.host);
+  assert_eq!(mode.host.origin_planes.last(), Some(&true));
+  mode.host.selected = vec![SelectionItem::Face { body, index }];
+  mode.controller.event(&ToolEvent::SelectionChanged, &mut mode.host);
+  assert!(mode.controller.sketch_frame().is_some());
+  assert_eq!(mode.host.origin_planes.last(), Some(&false));
 }
 
 #[test]

@@ -52,5 +52,10 @@
       <summary>Grid snap precision in millimetres</summary>
       <description>Points placed or dragged in a sketch snap to a multiple of this distance from the sketch origin.</description>
     </key>
+    <key name="auto-fit" type="b">
+      <default>false</default>
+      <summary>Auto-fit view</summary>
+      <description>Fit the model into the view by itself when its extent changes. Off: the view only changes when the owner moves it (a file that is opened is fitted once).</description>
+    </key>
   </schema>
 </schemalist>

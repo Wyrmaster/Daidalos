@@ -13,6 +13,8 @@ use crate::window::Shell;
 
 async fn begin(shell: &Shell, input: &RealInput) -> bool {
   let started = start_sketch(shell).await;
+  // A new sketch does not turn the view by itself (FR-19, Auto-fit view is off): the owner presses Look At.
+  action(shell, "look-at");
   settle_view(shell).await;
   input.move_to((10.0, 10.0)).await;
   started

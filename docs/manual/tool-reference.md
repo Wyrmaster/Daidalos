@@ -143,6 +143,11 @@ The precision is set in the Settings window: Main Menu, Settings, or `Ctrl+,`. E
 1000 (the default is 1). A value that is not a number, zero or outside the range is refused with a message that names the
 range, and the previous value stays in use. A change takes effect at once in an open sketch; no restart is needed.
 
+The Settings window also has the switch Auto-fit view, off by default. With it off the view never moves by itself: not
+when a sketch starts or ends, not after a feature, an edit or a rebuild. Only you move it (orbit, pan, zoom, the view
+buttons and Zoom to Fit), except that opening a file fits the view once. With it on, the view also fits the model when
+its extent changes, and a new sketch turns the view to look straight at its plane.
+
 ### Drawing tools
 
 ![The sketch tool column at the left edge of the 3D view, with an example sketch](images/sketch-constraints.png)

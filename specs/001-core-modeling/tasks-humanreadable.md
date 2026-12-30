@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 82 / 83
+Status: In progress. Progress: 87 / 131
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -139,3 +139,69 @@ Progress: 16 / 16
 - [x] [T-81](tasks.md#t-81) Review, tester pass and acceptance on the release build
 - [x] [T-82](tasks.md#t-82) Picks feed every tool (Fillet, Chamfer, Shell, Hole, Combine, Mirror, Pattern, Transform, Sweep, Loft, construction, Measure)
 - [x] [T-83](tasks.md#t-83) Real-click checks for all of them in the smoke run, also on the installed Flatpak and `.deb`
+
+## Viewport that stays put  (5 / 6)
+- [x] [T-84](tasks.md#t-84) A switch "Auto-fit view" in the settings, off by default
+- [x] [T-85](tasks.md#t-85) The view moves only when you move it (and once when a file is opened); with the switch on it fits when the model's size changes
+- [x] [T-86](tasks.md#t-86) The X, Y and Z lines are always drawn
+- [x] [T-87](tasks.md#t-87) The plane squares show only while you choose a plane for a new sketch; a click on one picks it
+- [x] [T-88](tasks.md#t-88) A smoke run proves the view stays put and the squares behave
+- [ ] [T-89](tasks.md#t-89) Review, tester pass and acceptance
+
+## Scale keeps the position  (0 / 5)
+- [ ] [T-90](tasks.md#t-90) Scale works about a chosen point, the default is the body's own centre; old files give the same shape
+- [ ] [T-91](tasks.md#t-91) The Scale dialog lets you choose what stays fixed
+- [ ] [T-126](tasks.md#t-126) Scale per axis in the model: separate X, Y and Z factors, old files unchanged
+- [ ] [T-127](tasks.md#t-127) The Scale dialog gets the "Uniform" switch and three factors
+- [ ] [T-92](tasks.md#t-92) Review, tester pass and acceptance
+
+## Create/Edit bar and Combine in the context menu  (0 / 6)
+- [ ] [T-93](tasks.md#t-93) "Create" becomes "Create/Edit"
+- [ ] [T-94](tasks.md#t-94) Join, Cut and Intersect open the Combine dialog already set and filled from the selection
+- [ ] [T-95](tasks.md#t-95) A bar with every Create/Edit tool at one click, opening the usual dialog
+- [ ] [T-96](tasks.md#t-96) Right click with two or more bodies selected offers Join, Cut and Intersect
+- [ ] [T-97](tasks.md#t-97) A smoke run clicks the bar and the context menu
+- [ ] [T-98](tasks.md#t-98) Review, tester pass and acceptance
+
+## Colour scheme of the work area  (0 / 4)
+- [ ] [T-99](tasks.md#t-99) Choose a light or dark work area independent of the menus
+- [ ] [T-100](tasks.md#t-100) Every combination stays readable
+- [ ] [T-101](tasks.md#t-101) A smoke run renders dark menus with a light work area
+- [ ] [T-102](tasks.md#t-102) Review, tester pass and acceptance
+
+## Editable shortcuts  (0 / 5)
+- [ ] [T-103](tasks.md#t-103) One list of every shortcut
+- [ ] [T-104](tasks.md#t-104) Changed shortcuts are saved and used everywhere
+- [ ] [T-105](tasks.md#t-105) A list in the settings where you change, reset or are refused a key
+- [ ] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
+- [ ] [T-107](tasks.md#t-107) Review, tester pass and acceptance
+
+## Named groups in the browser  (0 / 8)
+- [ ] [T-108](tasks.md#t-108) Groups exist in the document and are saved
+- [ ] [T-109](tasks.md#t-109) New bodies land in the right group
+- [ ] [T-110](tasks.md#t-110) Groups show as a tree you can rename, fold, hide and select
+- [ ] [T-111](tasks.md#t-111) Make groups by button, menu or drag and drop
+- [ ] [T-112](tasks.md#t-112) Operations on a group apply to every body in it
+- [ ] [T-113](tasks.md#t-113) Groups change nothing in export or measuring
+- [ ] [T-114](tasks.md#t-114) A smoke run covers groups end to end
+- [ ] [T-115](tasks.md#t-115) Review, tester pass and acceptance
+
+## Manual, code map and release check  (0 / 2)
+- [ ] [T-116](tasks.md#t-116) The manual and the code map describe the new features
+- [ ] [T-117](tasks.md#t-117) Final run on the release build
+
+## On-canvas handles  (0 / 8)
+- [ ] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
+- [ ] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
+- [ ] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
+- [ ] [T-121](tasks.md#t-121) Move with three arrows and Rotate with a ring
+- [ ] [T-122](tasks.md#t-122) Scale, fillet, chamfer, shell, hole and pattern
+- [ ] [T-123](tasks.md#t-123) A smoke run drags the handles
+- [ ] [T-124](tasks.md#t-124) Review, tester pass and acceptance
+- [ ] [T-125](tasks.md#t-125) The manual describes the handles
+
+## Pick origin axes and planes in the viewport  (0 / 4)
+- [ ] [T-128](tasks.md#t-128) Find every axis and plane field; hit tests and highlight for the origin axes and plane squares
+- [ ] [T-129](tasks.md#t-129) Plane squares show while a field asks for a plane; a click fills the field, the list stays
+- [ ] [T-130](tasks.md#t-130) A smoke run clicks an origin axis and plane for Rotate, Mirror and a construction plane
+- [ ] [T-131](tasks.md#t-131) Review, tester pass and acceptance

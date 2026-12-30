@@ -152,6 +152,8 @@ async fn make_plate(shell: &Shell, dialog: Dialog, report: &Report) -> bool {
   dialog.1.set_text(DISTANCE, "5 mm");
   let preview = ready(&dialog.1).await;
   let done = ours && preview && commit(shell, &dialog.0, "extrude").await;
+  // Auto-fit view is off, so the plate does not bring the view: the owner's Fit command does.
+  shell.viewport.fit_all(false);
   let found = crate::smoke_flow_modify::volumes(shell);
   let wanted = f64::from(PLATE.0 * PLATE.1 * PLATE.2);
   report.borrow_mut().check(

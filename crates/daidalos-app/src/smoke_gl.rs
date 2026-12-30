@@ -283,13 +283,12 @@ async fn check_selection_and_quality(viewport: &Viewport, report: &Report) {
   );
 }
 
-/// Shows or hides everything that is not a body (grid, planes, axes, cube), so a frame can be judged by the model alone.
+/// Shows or hides everything that is not a body (grid, origin plane quads, cube; the axes always stay), so a frame can be judged by the model alone.
 pub(crate) fn set_extras(viewport: &Viewport, shown: bool) {
   viewport.set_show_cube(shown);
   viewport.set_option(|options| {
     options.grid = shown;
     options.planes = shown;
-    options.axes = shown;
   });
 }
 

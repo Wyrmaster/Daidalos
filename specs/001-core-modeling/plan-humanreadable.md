@@ -74,3 +74,24 @@ How it is built:
 Main risks: the Finish problem may be in the window event path that unit tests do not reach; sketch edges next to body edges can be ambiguous; sketches on faces need the rebuild to have run.
 
 Picking for every tool (FR-17): you found that Fillet cannot take an edge either. Extrude and Fillet share the same pick path, so one cause is likely. The tutorial run does a Fillet and passes, so it probably selects without a real click. The first task therefore reproduces Fillet and Extrude with real pointer clicks, and later tasks fix the path, check each tool and add real-click checks to the smoke run.
+
+## Part 10: Stable viewport, Create/Edit bar, work-area colours, shortcuts, groups and Scale (FR-18 to FR-25)
+
+Waits for your approval. The work is done in this order, each part reviewed and committed on its own: stable viewport, Scale, bar and context menu, work-area colours, shortcuts, groups, manual.
+
+- **Viewport (FR-18, FR-19):** the three plane squares show only while you choose a plane for a new sketch, and you can click them. The axis lines are always on. A new setting "Auto-fit view" (off) decides whether the view fits the model by itself; opening a file fits once. **One consequence to check:** with the switch off, starting a sketch will also no longer turn the view to the sketch plane (the "look at" button still does).
+- **Scale (FR-25):** Scale gets a centre: the body's own centre (default), the origin, a face or a point. Old files give the same result as before.
+- **Bar and context menu (FR-20, FR-21):** a second bar along the top with all Create/Edit tools, built like the sketch palette. Join, Cut and Intersect are separate buttons and context-menu entries that open the Combine dialog already set up. The viewport gets a context menu for the first time.
+- **Work-area colours (FR-22):** a setting for light, dark or follow the app, which changes only the colours of the 3D view. Text over the view must stay readable in every combination.
+- **Shortcuts (FR-23):** one list of all shortcuts replaces the seven places where they are defined today. Changes are stored, a clash is refused, and the timeline keys, Escape and Enter stay fixed.
+- **Groups (FR-24):** groups are saved in the project file (an old file opens without groups) and do not change the build order. The browser becomes a tree; drag and drop is new here, so the menu entry "Move to group" is its backup. Selecting a group selects all its bodies, so every tool works on it without changes.
+
+Main risks: the view no longer turns to the plane when a sketch starts, a missed shortcut place, groups touching file format and browser together, drag and drop in the browser, and the missing "point" reference for Scale.
+
+## Part 11: Handles in the viewport (FR-26)
+
+Waits for your approval. The first step is a design look at how overlays, picks and the dialog fields fit together; I will show you the result before the operations are built. Every handle changes one value along one line or axis, writes plain numbers into the dialog field (and never over a formula or parameter), snaps to the grid precision and never moves the camera. Risks: the handle competing with picking, handles behind the camera or inside a body, and dragging while the model is rebuilding.
+
+## Part 12: Picking origin axes and planes, and Scale per axis (FR-27, FR-25)
+
+Waits for your approval. Clicking an origin axis line or plane square will fill a dialog field exactly like the list does; the squares appear only while a field asks for a plane. Scale gets separate X, Y and Z factors: solids get approximated curved surfaces in that case (a circle becomes an ellipse), meshes do not. Risks: planes seen edge-on are hard to click (the list stays), and unusual shapes may fail when stretched (shown as a normal error).

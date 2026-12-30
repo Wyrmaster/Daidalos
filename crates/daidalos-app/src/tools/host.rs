@@ -187,8 +187,16 @@ impl ToolHost for AppHost {
     }
   }
 
+  fn set_origin_planes(&mut self, shown: bool) {
+    self.viewport.set_origin_planes(shown);
+  }
+
   fn look_at_plane(&mut self, frame: &SketchFrame) {
     self.viewport.look_at_frame(frame, true);
+  }
+
+  fn auto_fit(&self) -> bool {
+    self.viewport.auto_fit_on()
   }
 
   fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)> {

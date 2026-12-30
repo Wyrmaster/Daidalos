@@ -104,7 +104,6 @@ fn view() -> gtk::ShortcutsGroup {
       ("Perspective / Orthographic", "win.view-ortho"),
       ("Trackball Orbit", "win.view-trackball"),
       ("Grid", "win.show-grid"),
-      ("Origin Axes", "win.show-axes"),
     ],
   )
 }

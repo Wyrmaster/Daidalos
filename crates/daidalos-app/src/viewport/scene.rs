@@ -69,8 +69,8 @@ impl ShadingMode {
 pub struct DisplayOptions {
   pub shading: ShadingMode,
   pub grid: bool,
+  /// The three origin plane quads: only while a new sketch waits for its plane (FR-18).
   pub planes: bool,
-  pub axes: bool,
 }
 
 impl Default for DisplayOptions {
@@ -78,8 +78,7 @@ impl Default for DisplayOptions {
     Self {
       shading: ShadingMode::ShadedEdges,
       grid: true,
-      planes: true,
-      axes: true,
+      planes: false,
     }
   }
 }
