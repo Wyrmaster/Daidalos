@@ -36,6 +36,8 @@ pub mod work;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_attack_boxes;
+#[cfg(test)]
 mod tests_constraints;
 #[cfg(test)]
 mod tests_element;
