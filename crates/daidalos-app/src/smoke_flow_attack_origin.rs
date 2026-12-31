@@ -241,23 +241,28 @@ async fn pick(ctx: Ctx<'_>, dialog: &Dialog, (tool, id): (&str, &str), wanted: O
   filled
 }
 
-/// A body shown in the browser while the dialog asks for an axis (the finding F-T3).
-async fn axes_off_after_showing(ctx: Ctx<'_>, dialog: &Dialog) {
+/// Bodies shown and hidden in the browser while the dialog asks for an axis: the axes stay pickable and the dialog stays
+/// open (F-T3, AC-27.8).
+async fn axes_stay_after_showing(ctx: Ctx<'_>, dialog: &Dialog) {
   let (shell, _, report) = ctx;
   dialog.1.set_choice(pattern::KIND, 0);
   dialog.1.set_refs(pattern::DIRECTION_A, Vec::new());
   quiet(dialog).await;
   let before = shell.viewport.origin_wanted().axes;
   bodies_visible(shell, true).await;
-  let after = shell.viewport.origin_wanted().axes;
+  let shown = shell.viewport.origin_wanted().axes;
+  bodies_visible(shell, false).await;
+  let hidden = shell.viewport.origin_wanted().axes;
+  bodies_visible(shell, true).await;
   check(
     report,
     &format!(
-      "FINDING F-T3 (open, pinned): showing the bodies in the browser while a dialog asks for an axis switches the origin axes \\
-      off in the viewport although the dialog still asks (axes pickable before {before}, after {after}, form asks {:?})",
-      dialog.1.asked()
+      "showing and hiding the bodies in the browser while a dialog asks for an axis keeps the axes pickable and the dialog \
+      open (axes pickable before {before}, after showing {shown}, after hiding {hidden}, form asks {:?}, tool {:?})",
+      dialog.1.asked(),
+      shell.tools.active_tool()
     ),
-    before && !after && dialog.1.asked().is_some(),
+    before && shown && hidden && dialog.1.asked().is_some() && shell.tools.active_tool() == Some("pattern"),
   );
 }
 
@@ -295,7 +300,7 @@ async fn pattern_fields(ctx: Ctx<'_>) {
     OriginPick::Axis(OriginAxis::Z),
   )
   .await;
-  axes_off_after_showing(ctx, &dialog).await;
+  axes_stay_after_showing(ctx, &dialog).await;
   leave(ctx).await;
 }
 
@@ -499,19 +504,21 @@ async fn quad_behind_hidden_bodies(ctx: Ctx<'_>, candidates: &[glam::Vec2], dial
   true
 }
 
-/// With the bodies shown again, the same quad where a body lies in front: the outcome is recorded as an observation.
+/// With the bodies shown again, the same quad where a body is under the pointer (AC-27.7, Q-T1). Where a face is exactly
+/// under the pointer the click takes the face, not the quad; a pixel that only lies beside the outline of a body (the id
+/// pass finds an edge within a few pixels) is decided by depth: the click takes what `origin_target` said.
 async fn quad_behind_shown_bodies(ctx: Ctx<'_>, candidates: &[glam::Vec2], dialog: &Dialog) {
   let (shell, _, report) = ctx;
-  let covered_at = candidates
-    .iter()
-    .find(|at| {
-      shell
-        .viewport
-        .item_at(**at, true)
-        .and_then(|item| item.body())
-        .is_some()
-    })
-    .copied();
+  let face_under = |at: &&glam::Vec2| shell.viewport.candidates_cpu(**at).face.is_some();
+  let beside = |at: &&glam::Vec2| {
+    shell
+      .viewport
+      .item_at(**at, true)
+      .and_then(|item| item.body())
+      .is_some()
+  };
+  let on_face = candidates.iter().find(face_under).copied();
+  let covered_at = on_face.or_else(|| candidates.iter().find(beside).copied());
   let Some(at) = covered_at.and_then(|at| window_of(shell, at)) else {
     check(report, "a pixel of the XY quad under a body is on the screen", false);
     return;
@@ -520,15 +527,22 @@ async fn quad_behind_shown_bodies(ctx: Ctx<'_>, candidates: &[glam::Vec2], dialo
   let target_before = shell.viewport.origin_target(viewport_at, None);
   let item = shell.viewport.item_at(viewport_at, true);
   let in_front = click_for_base(ctx, dialog, at).await;
-  // Observation, not a verdict: the body in front should win, but the pixel comes from a scan made with the bodies hidden
-  // (OPEN QUESTION Q-T1, see the report): the outcome is recorded with what the viewport said before the click.
+  let xy = OriginPick::Plane(OriginPlane::Xy);
+  let took_quad = in_front == [expected(xy)];
+  let right = if on_face.is_some() {
+    !took_quad && target_before != Some(xy)
+  } else {
+    took_quad == (target_before == Some(xy))
+  };
   check(
     report,
     &format!(
-      "OBSERVATION Q-T1: with the bodies shown again, a real click at a pixel of the XY quad under a body took {in_front:?} \
-      (before the click: origin target {target_before:?}, item under the pointer {item:?}, pixel {viewport_at:?})"
+      "Q-T1: with the bodies shown again, a real click at a pixel of the XY quad that a body covers takes what is nearest \
+      (face under the pointer {}, field {in_front:?}; before the click: origin target {target_before:?}, item under the \
+      pointer {item:?}, pixel {viewport_at:?})",
+      on_face.is_some()
     ),
-    true,
+    right,
   );
 }
 

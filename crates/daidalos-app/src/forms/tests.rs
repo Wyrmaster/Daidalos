@@ -361,6 +361,28 @@ fn a_form_notices_when_the_document_changed_under_it() {
 }
 
 #[test]
+fn showing_or_hiding_a_body_does_not_make_an_open_dialog_stale() {
+  // F-T3 / AC-27.8: a visibility change used to close the dialog, and with it the picker that makes the axes pickable.
+  let (model, engine) = build_demo_with_engine("block").unwrap();
+  let session = Session::new();
+  session.load_built(engine, model);
+  let form = real_form(session.document(), FormMode::Create);
+  let key = crate::session::RowKey::Body(session.document().bodies()[0].id);
+  let shown = session.is_visible(&key);
+  session.set_visible(&key, !shown);
+  assert_ne!(session.is_visible(&key), shown, "the visibility changed the document");
+  assert!(
+    form.is_based_on(&session.document()),
+    "hiding or showing keeps the dialog"
+  );
+  session.set_visible(&key, shown);
+  assert!(form.is_based_on(&session.document()));
+  let key = crate::session::RowKey::Step(session.document().timeline()[0].id);
+  session.rename(&key, "Renamed").unwrap();
+  assert!(!form.is_based_on(&session.document()), "a real edit still does");
+}
+
+#[test]
 fn a_value_outside_the_range_of_the_field_is_an_error() {
   let (form, _) = fake_form();
   form.set_text(DISTANCE, "1000000000000 mm");

@@ -775,3 +775,16 @@ fn set_parameters_checks_the_final_list_whatever_its_order() {
   assert!(document.set_parameters(many).is_err());
   assert_eq!(document.parameters(), before);
 }
+
+#[test]
+fn documents_that_differ_only_in_visibility_are_the_same_for_a_dialog() {
+  let document = sample_document();
+  let body = document.bodies()[0].id;
+  let mut hidden = document.clone();
+  hidden.set_body_visible(body, false).unwrap();
+  assert!(document.same_except_visibility(&hidden));
+  assert!(hidden.same_except_visibility(&document));
+  let mut renamed = document.clone();
+  renamed.rename_body(body, "Other".to_string()).unwrap();
+  assert!(!document.same_except_visibility(&renamed), "a rename is a real change");
+}

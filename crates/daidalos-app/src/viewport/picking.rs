@@ -325,6 +325,38 @@ pub fn nearest_face(scene: &Scene, ray: &Ray) -> Option<(BodyId, u32, f32)> {
     .min_by(|a, b| a.2.total_cmp(&b.2))
 }
 
+/// How far along the ray of the pointer the nearest part of a body is, as the id pass sees it: the face under the pointer,
+/// and the edges and corners within the pick tolerance that no face hides (they are picked as the body too, so a click
+/// beside a silhouette is the body's). `None` when no body is there. FR-27 compares this with the origin quads and axes.
+pub fn nearest_body_depth(scene: &Scene, camera: &Camera, request: CpuPick) -> Option<f32> {
+  let ray = camera.ray(request.at);
+  let face = (!request.wireframe)
+    .then(|| nearest_face(scene, &ray))
+    .flatten()
+    .map(|(_, _, depth)| depth);
+  let picker = CpuPicker {
+    scene,
+    camera,
+    request,
+    slack: scene.extent().radius() * DEPTH_SLACK,
+  };
+  let project = camera.projector(Some(&scene.extent()));
+  let mut near = Vec::new();
+  for body in scene
+    .bodies()
+    .filter(|body| body.visible && body.geometry.kind == BodyKind::Solid)
+  {
+    picker.near_edges(body, &project, &mut near);
+    picker.near_vertices(body, &project, &mut near);
+  }
+  near
+    .iter()
+    .filter(|item| !picker.hidden(item.point))
+    .map(|item| (item.point - ray.origin).dot(ray.direction))
+    .chain(face)
+    .min_by(f32::total_cmp)
+}
+
 /// Screen space distance of `point` to the segment `a`-`b` and the parameter of the closest point on it.
 pub(super) fn segment_distance(point: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
   let along = b - a;
@@ -977,5 +1009,64 @@ mod tests {
       direction: Vec3::X,
     };
     assert!(ray_triangle(&parallel, triangle).is_none());
+  }
+
+  #[test]
+  fn the_nearest_item_wins_between_the_origin_quads_and_a_body_also_beside_its_silhouette() {
+    use crate::viewport::origin::{OriginPick, OriginView, OriginWanted, origin_pick_at};
+    use crate::viewport::origin_pick::origin_pick_in;
+    let scene = scene_with(1, cube_geometry(1, BodyKind::Solid));
+    let camera = camera();
+    let wanted = OriginWanted {
+      axes: false,
+      planes: true,
+    };
+    let project = camera.projector(Some(&scene.extent()));
+    let half = crate::viewport::gl::passes::plane_half(scene.extent().radius());
+    let (mut face_hides, mut silhouette_hides, mut quad_free, mut quad_in_front) = (0, 0, 0, 0);
+    for column in (0..800).step_by(3) {
+      for row in (0..600).step_by(3) {
+        let at = Vec2::new(column as f32 + 0.5, row as f32 + 0.5);
+        let ray = camera.ray(at);
+        let view = OriginView {
+          project: &project,
+          ray: &ray,
+          at,
+          half,
+        };
+        let quad = origin_pick_at(wanted, &view, None);
+        let found = origin_pick_in(&scene, &camera, wanted, at);
+        let depth = nearest_body_depth(&scene, &camera, CpuPick { at, wireframe: false });
+        let face = nearest_face(&scene, &ray).map(|f| f.2);
+        let quad_depth = origin_plane_hit(&ray, half).map(|(_, t)| t);
+        match (quad, depth, quad_depth) {
+          (Some(_), Some(body), Some(quad_t)) if body <= quad_t + 1e-4 * quad_t.max(1.0) => {
+            assert_eq!(found, None, "the body is nearer at {at:?}");
+            if face.is_some() {
+              face_hides += 1;
+            } else {
+              silhouette_hides += 1;
+            }
+          }
+          (Some(plane), Some(_), Some(_)) => {
+            assert_eq!(found, Some(plane), "the quad is nearer at {at:?}");
+            quad_in_front += 1;
+          }
+          (Some(plane), None, _) => {
+            assert_eq!(found, Some(plane));
+            quad_free += 1;
+          }
+          _ => {}
+        }
+        assert!(!matches!(found, Some(OriginPick::Axis(_))));
+      }
+    }
+    assert!(face_hides > 0, "a cube face in front of a quad");
+    assert!(
+      silhouette_hides > 0,
+      "an edge beside the silhouette in front of a quad (Q-T1)"
+    );
+    assert!(quad_free > 0, "a quad with no body at all");
+    assert!(quad_in_front > 0, "a quad in front of a body");
   }
 }

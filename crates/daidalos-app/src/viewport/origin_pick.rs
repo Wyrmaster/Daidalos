@@ -8,9 +8,11 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
+use super::camera::Camera;
 use super::gl::passes::plane_half;
 use super::origin::{OriginPick, OriginView, OriginWanted, origin_pick_at};
-use super::picking::nearest_face;
+use super::picking::{CpuPick, nearest_body_depth};
+use super::scene::Scene;
 use super::scene::ShadingMode;
 use super::selection::{ItemKind, SelectionItem};
 use super::widget::Viewport;
@@ -42,6 +44,24 @@ impl OriginState {
     }
     same
   }
+}
+
+/// The origin axis or plane under `at` that is nearer to the camera than every body there (AC-27.7). A body counts where
+/// the id pass finds it: its face under the pointer, or an edge or corner within the pick tolerance that no face hides.
+/// Nothing hides in wireframe. At the same depth (a face lying in the plane) the origin item wins.
+pub(super) fn origin_pick_in(scene: &Scene, camera: &Camera, wanted: OriginWanted, at: Vec2) -> Option<OriginPick> {
+  let extent = scene.extent();
+  let project = camera.projector(Some(&extent));
+  let ray = camera.ray(at);
+  let wireframe = scene.options.shading == ShadingMode::Wireframe;
+  let body_depth = nearest_body_depth(scene, camera, CpuPick { at, wireframe });
+  let view = OriginView {
+    project: &project,
+    ray: &ray,
+    at,
+    half: plane_half(extent.radius()),
+  };
+  origin_pick_at(wanted, &view, body_depth)
 }
 
 /// Whether the old plane observers (the sketch plane choice, FR-18) get a click that picked nothing: not while a dialog
@@ -99,21 +119,7 @@ impl Viewport {
     state
       .camera
       .set_size(self.area.width() as f32, self.area.height() as f32);
-    let extent = state.scene.extent();
-    let project = state.camera.projector(Some(&extent));
-    let ray = state.camera.ray(at);
-    // Nothing hides in wireframe (as for the CPU picker).
-    let wireframe = state.scene.options.shading == ShadingMode::Wireframe;
-    let body_depth = nearest_face(&state.scene, &ray)
-      .map(|(_, _, depth)| depth)
-      .filter(|_| !wireframe);
-    let view = OriginView {
-      project: &project,
-      ray: &ray,
-      at,
-      half: plane_half(extent.radius()),
-    };
-    origin_pick_at(wanted, &view, body_depth)
+    origin_pick_in(&state.scene, &state.camera, wanted, at)
   }
 
   /// Highlights the origin axis or plane under the pointer and says what the field wants; `None` takes both away.
