@@ -266,10 +266,10 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 - [x] <a id="ac-22-4"></a>**AC-22.4** The smoke run renders dark app with light work area and checks the work-area and menu colours
 
 ### FR-23 Editable shortcuts
-- [ ] <a id="ac-23-1"></a>**AC-23.1** The settings window lists every shortcut (application, view, tools, sketch tools) by group, with its action and key; a click on a row waits for a key combination and sets it
+- [ ] <a id="ac-23-1"></a>**AC-23.1** The settings window lists every shortcut (application, view, tools, sketch tools, including the sketch constraint keys) by group, with its action and key; a click on a row waits for a key combination and sets it
 - [ ] <a id="ac-23-2"></a>**AC-23.2** A combination that another action already uses is refused with the name of that action; nothing changes
 - [ ] <a id="ac-23-3"></a>**AC-23.3** One action or all actions can be reset to the default
-- [ ] <a id="ac-23-4"></a>**AC-23.4** Changed shortcuts are stored, apply at once and are shown in tooltips, menus, the shortcuts window and the manual's tool reference
+- [ ] <a id="ac-23-4"></a>**AC-23.4** Changed shortcuts are stored, apply at once and are shown in tooltips, menus, the shortcuts window and the settings page; the manual documents the default keys and says they can be changed in the settings
 - [ ] <a id="ac-23-5"></a>**AC-23.5** Keys that the input method would swallow (plain letters while typing in a field) and Escape/Enter stay fixed and are not offered
 
 ### FR-24 Named groups in the browser

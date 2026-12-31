@@ -175,6 +175,7 @@ Progress: 16 / 16
 - [x] [T-105](tasks.md#t-105) A list in the settings where you change, reset or are refused a key
 - [x] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
 - [ ] [T-107](tasks.md#t-107) Review, tester pass and acceptance
+- [ ] [T-133](tasks.md#t-133) The sketch constraint keys (Shift plus a letter) can be changed like the other shortcuts
 
 ## Named groups in the browser  (7 / 8)
 - [x] [T-108](tasks.md#t-108) Groups exist in the document and are saved
