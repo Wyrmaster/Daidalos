@@ -375,3 +375,33 @@ fn a_sketch_letter_is_a_plain_letter_and_a_global_or_browser_key_never_a_shift_l
     Err(Refusal::Taken { .. })
   ));
 }
+
+#[test]
+fn f2_belongs_to_the_timeline_so_a_window_wide_shortcut_cannot_have_it_but_the_browser_keeps_it() {
+  let map = Keymap::default();
+  assert_eq!(map.accelerators("browser:rename"), ["F2"]);
+  assert!(matches!(
+    map.check("win.open", &chord("F2")),
+    Err(Refusal::Taken { .. })
+  ));
+  let mut cleared = Keymap::default();
+  cleared.clear("browser:rename");
+  assert!(matches!(
+    cleared.check("win.open", &chord("F2")),
+    Err(Refusal::Fixed(name)) if name.contains("timeline")
+  ));
+  cleared.reset("browser:rename").unwrap();
+  assert_eq!(cleared.accelerators("browser:rename"), ["F2"]);
+}
+
+#[test]
+fn a_plain_k_pressed_for_a_constraint_is_unfit() {
+  use super::capture::{Capture, capture};
+  let Capture::Chord(pressed) = capture(gtk::gdk::Key::k, gtk::gdk::ModifierType::empty()) else {
+    panic!("a combination expected");
+  };
+  let Err(Refusal::Unfit(why)) = Keymap::default().check("constrain:horizontal", &pressed) else {
+    panic!("a plain letter is no constraint key");
+  };
+  assert!(why.contains("sketch constraints use Shift and one letter"), "{why}");
+}

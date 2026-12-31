@@ -137,10 +137,13 @@ const CONTEXT_MENU: &str = "the Menu key (opens the context menu of the browser 
 
 /// Keys that the application reads itself, without a command modifier: key, what it does, the places where a shortcut
 /// on it would take it away (the 3D view's Home is a view key of the table, so only the places that need it are listed).
-pub const READ_BY_APPLICATION: [(&str, &str, &[Scope]); 12] = [
+/// Shift is no command modifier, so Shift+Delete, Shift+Left and the like are refused for window-wide shortcuts too:
+/// they edit text.
+pub const READ_BY_APPLICATION: [(&str, &str, &[Scope]); 13] = [
   ("Delete", DELETES, &[Scope::Global, Scope::View]),
   ("KP_Delete", DELETES, &[Scope::Global]),
   ("Menu", CONTEXT_MENU, &[Scope::Global, Scope::Browser]),
+  ("F2", "renaming the focused timeline step", &[Scope::Global]),
   ("Left", MOVES, &[Scope::Global, Scope::Browser]),
   ("Right", MOVES, &[Scope::Global, Scope::Browser]),
   ("Up", MOVES, &[Scope::Global, Scope::Browser]),

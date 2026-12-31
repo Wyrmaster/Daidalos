@@ -474,8 +474,8 @@ fn a_refusal_names_the_owner_in_every_context_pair() {
 #[test]
 fn a_cleared_key_of_the_browser_is_free_for_a_window_wide_shortcut() {
   let mut map = Keymap::default();
-  map.clear("browser:rename");
-  assert!(map.rebind("win.open", chord("F2")).is_ok());
-  map.reset("browser:rename").unwrap_err();
-  assert!(map.keys("browser:rename").is_empty());
+  map.clear("browser:group");
+  assert!(map.rebind("win.open", chord("<Primary>g")).is_ok());
+  map.reset("browser:group").unwrap_err();
+  assert!(map.keys("browser:group").is_empty());
 }
