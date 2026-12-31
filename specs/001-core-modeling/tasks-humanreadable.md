@@ -169,12 +169,12 @@ Progress: 16 / 16
 - [x] [T-101](tasks.md#t-101) A smoke run renders dark menus with a light work area
 - [x] [T-102](tasks.md#t-102) Review, tester pass and acceptance
 
-## Editable shortcuts  (5 / 6)
+## Editable shortcuts  (6 / 6)
 - [x] [T-103](tasks.md#t-103) One list of every shortcut
 - [x] [T-104](tasks.md#t-104) Changed shortcuts are saved and used everywhere
 - [x] [T-105](tasks.md#t-105) A list in the settings where you change, reset or are refused a key
 - [x] [T-106](tasks.md#t-106) A smoke run rebinds a key and tries a clash
-- [ ] [T-107](tasks.md#t-107) Review, tester pass and acceptance
+- [x] [T-107](tasks.md#t-107) Review, tester pass and acceptance
 - [x] [T-133](tasks.md#t-133) The sketch constraint keys (Shift plus a letter) can be changed like the other shortcuts
 
 ## Named groups in the browser  (7 / 8)
@@ -191,13 +191,13 @@ Progress: 16 / 16
 - [ ] [T-116](tasks.md#t-116) The manual and the code map describe the new features
 - [ ] [T-117](tasks.md#t-117) Final run on the release build
 
-## On-canvas handles  (0 / 8)
-- [ ] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
-- [ ] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
-- [ ] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
-- [ ] [T-121](tasks.md#t-121) Move with three arrows and Rotate with a ring
-- [ ] [T-122](tasks.md#t-122) Scale, fillet, chamfer, shell, hole and pattern
-- [ ] [T-123](tasks.md#t-123) A smoke run drags the handles
+## On-canvas handles  (6 / 8)
+- [x] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
+- [x] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
+- [x] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
+- [x] [T-121](tasks.md#t-121) Move with three arrows and Rotate with a ring
+- [x] [T-122](tasks.md#t-122) Scale, fillet, chamfer, shell, hole and pattern
+- [x] [T-123](tasks.md#t-123) A smoke run drags the handles
 - [ ] [T-124](tasks.md#t-124) Review, tester pass and acceptance
 - [ ] [T-125](tasks.md#t-125) The manual describes the handles
 - [ ] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step

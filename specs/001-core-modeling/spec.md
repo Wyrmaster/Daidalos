@@ -266,11 +266,11 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 - [x] <a id="ac-22-4"></a>**AC-22.4** The smoke run renders dark app with light work area and checks the work-area and menu colours
 
 ### FR-23 Editable shortcuts
-- [ ] <a id="ac-23-1"></a>**AC-23.1** The settings window lists every shortcut (application, view, tools, sketch tools, including the sketch constraint keys) by group, with its action and key; a click on a row waits for a key combination and sets it
-- [ ] <a id="ac-23-2"></a>**AC-23.2** A combination that another action already uses is refused with the name of that action; nothing changes
-- [ ] <a id="ac-23-3"></a>**AC-23.3** One action or all actions can be reset to the default
-- [ ] <a id="ac-23-4"></a>**AC-23.4** Changed shortcuts are stored, apply at once and are shown in tooltips, menus, the shortcuts window and the settings page; the manual documents the default keys and says they can be changed in the settings
-- [ ] <a id="ac-23-5"></a>**AC-23.5** Keys that the input method would swallow (plain letters while typing in a field) and Escape/Enter stay fixed and are not offered
+- [x] <a id="ac-23-1"></a>**AC-23.1** The settings window lists every shortcut (application, view, tools, sketch tools, including the sketch constraint keys) by group, with its action and key; a click on a row waits for a key combination and sets it
+- [x] <a id="ac-23-2"></a>**AC-23.2** A combination that another action already uses is refused with the name of that action; nothing changes
+- [x] <a id="ac-23-3"></a>**AC-23.3** One action or all actions can be reset to the default
+- [x] <a id="ac-23-4"></a>**AC-23.4** Changed shortcuts are stored, apply at once and are shown in tooltips, menus, the shortcuts window and the settings page; the manual documents the default keys and says they can be changed in the settings
+- [x] <a id="ac-23-5"></a>**AC-23.5** Keys that the input method would swallow (plain letters while typing in a field) and Escape/Enter stay fixed and are not offered
 
 ### FR-24 Named groups in the browser
 The browser lists sketches and bodies in its fixed sections. The owner can collect them in groups with free names, nested to any depth, to keep a bigger model tidy. Groups are a way to organise and to act on several bodies at once; the timeline (the build order) stays flat and is not changed by groups.
@@ -303,15 +303,15 @@ Scaling a body today also moves it: the step always scales about the coordinate 
 ### FR-26 On-canvas handles for operations
 While a dialog is open, the owner can drag a handle in the viewport instead of typing a number. Every handle moves along exactly one line (or turns about one axis), so one drag changes one value.
 
-- [ ] <a id="ac-26-1"></a>**AC-26.1** While the dialog of an operation of this list is open, its handles are drawn in the viewport; dragging a handle changes the dialog field live, the preview follows, and typing in the field moves the handle. OK, Cancel and Escape work as before
-- [ ] <a id="ac-26-2"></a>**AC-26.2** Extrude and Cut: one arrow along the profile normal at the centre of the profile; the distance is the drag, and dragging through zero reverses the direction (a negative distance). Symmetric and two-sided stay options of the dialog
-- [ ] <a id="ac-26-3"></a>**AC-26.3** Move: three arrows (X, Y, Z) that are dragged independently, each changing only its own field. Rotate: one ring handle about the chosen axis that changes the angle
+- [x] <a id="ac-26-1"></a>**AC-26.1** While the dialog of an operation of this list is open, its handles are drawn in the viewport; dragging a handle changes the dialog field live, the preview follows, and typing in the field moves the handle. OK, Cancel and Escape work as before
+- [x] <a id="ac-26-2"></a>**AC-26.2** Extrude and Cut: one arrow along the profile normal at the centre of the profile; the distance is the drag, and dragging through zero reverses the direction (a negative distance). Symmetric and two-sided stay options of the dialog
+- [x] <a id="ac-26-3"></a>**AC-26.3** Move: three arrows (X, Y, Z) that are dragged independently, each changing only its own field. Rotate: one ring handle about the chosen axis that changes the angle
 - [ ] <a id="ac-26-4"></a>**AC-26.4** Revolve: a handle for the angle. Offset plane: an arrow along the plane's normal. Scale: a handle on a line from the fixed point that sets the factor (three arrows, one per axis, when Scale is not uniform). Fillet, Chamfer and Shell: a handle at the picked edge or face for radius, distance or thickness. Hole: an arrow for the depth. Linear pattern: an arrow for the spacing. Mirror and Combine have no handle
-- [ ] <a id="ac-26-5"></a>**AC-26.5** Dragging snaps to the grid precision of the settings (FR-12); Ctrl while dragging gives fine steps
-- [ ] <a id="ac-26-6"></a>**AC-26.6** A field that holds a parameter or a formula (for example `width/2`) is never overwritten by a drag: its handle is shown, cannot be dragged, and says why in a tooltip. Plain numbers are dragged freely
+- [x] <a id="ac-26-5"></a>**AC-26.5** Dragging snaps to the grid precision of the settings (FR-12); Ctrl while dragging gives fine steps
+- [x] <a id="ac-26-6"></a>**AC-26.6** A field that holds a parameter or a formula (for example `width/2`) is never overwritten by a drag: its handle is shown, cannot be dragged, and says why in a tooltip. Plain numbers are dragged freely
 - [ ] <a id="ac-26-7"></a>**AC-26.7** With several bodies or a group selected, the handles of Move, Rotate and Scale sit at their common centre
-- [ ] <a id="ac-26-8"></a>**AC-26.8** A handle is a thick, solid arrow (or ring), easy to hit, with a constant size on the screen, highlights and shows a cursor on hover, and takes the click first within a few pixels; a click elsewhere picks as before (FR-17). Showing or dragging handles never changes the camera (FR-19)
-- [ ] <a id="ac-26-9"></a>**AC-26.9** The smoke run drags the handle of Extrude, Move (each axis), Rotate and Scale with real pointer events and checks the field, the preview and the committed step
+- [x] <a id="ac-26-8"></a>**AC-26.8** A handle is a thick, solid arrow (or ring), easy to hit, with a constant size on the screen, highlights and shows a cursor on hover, and takes the click first within a few pixels; a click elsewhere picks as before (FR-17). Showing or dragging handles never changes the camera (FR-19)
+- [x] <a id="ac-26-9"></a>**AC-26.9** The smoke run drags the handle of Extrude, Move (each axis), Rotate and Scale with real pointer events and checks the field, the preview and the committed step
 
 ### FR-27 Pick origin axes and planes in the viewport
 Axes and planes of the origin can only be chosen in the dialog's list today (a decision of FR-17). The owner wants to click them in the viewport too, for every field that asks for an axis or a plane. The list stays.
