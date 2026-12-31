@@ -201,6 +201,8 @@ Progress: 16 / 16
 - [ ] [T-124](tasks.md#t-124) Review, tester pass and acceptance
 - [ ] [T-125](tasks.md#t-125) The manual describes the handles
 - [x] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step
+- [ ] [T-134](tasks.md#t-134) Fix the Menu key on the viewport, keep origin items pickable when bodies are shown or hidden, nearest item wins
+- [ ] [T-135](tasks.md#t-135) Test Scale per axis hard
 
 ## Pick origin axes and planes in the viewport  (3 / 4)
 - [x] [T-128](tasks.md#t-128) Find every axis and plane field; hit tests and highlight for the origin axes and plane squares

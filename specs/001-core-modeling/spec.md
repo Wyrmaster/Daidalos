@@ -253,6 +253,7 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 - [x] <a id="ac-20-3"></a>**AC-20.3** A click on a button opens that tool's usual dialog on the right side with the selection taken over (FR-17); with Join, Cut or Intersect the Combine dialog opens with that operation set
 - [x] <a id="ac-20-4"></a>**AC-20.4** Buttons whose tool cannot run (nothing to work on, or no built solid body for tools that need one) are disabled with the reason in the tooltip; the bar is hidden while a sketch is open (the sketch palette takes its place)
 - [x] <a id="ac-20-5"></a>**AC-20.5** The menu and all dialogs are unchanged otherwise
+- [ ] <a id="ac-20-6"></a>**AC-20.6** With two or more bodies selected the Menu key and Shift+F10 on the viewport open the same context menu as a right click (Join, Cut, Intersect)
 
 ### FR-21 Combine in the context menu
 - [x] <a id="ac-21-1"></a>**AC-21.1** A right click on one of the selected bodies, with two or more bodies selected, shows Join, Cut and Intersect in the context menu (a right click elsewhere shows nothing; the browser menu shows them for two or more selected body rows)
@@ -279,7 +280,7 @@ The browser lists sketches and bodies in its fixed sections. The owner can colle
 - [x] <a id="ac-24-2"></a>**AC-24.2** The owner makes a group in three ways: a "New group" button in the browser, "Group" in the context menu with the current selection, and by drag and drop of items and groups into and out of a group. Dropping an item of the wrong kind into a group is refused with a note
 - [x] <a id="ac-24-3"></a>**AC-24.3** Every group has a free name (any text, duplicates allowed), renamed in the browser like other items
 - [x] <a id="ac-24-4"></a>**AC-24.4** Show/hide, select all and collapse/expand on a group apply to everything inside it, including nested groups
-- [x] <a id="ac-24-5"></a>**AC-24.5** When a group of bodies is selected, every operation with a body field (Transform with move, rotate and scale, Mirror, Pattern, Combine, Fillet, Shell and so on) takes all bodies in the group, nested ones included, as if they were selected one by one. Sketches in a group are not affected by this
+- [x] <a id="ac-24-5"></a>**AC-24.5** When a group of bodies is selected, every operation with a body field (Transform with move, rotate and scale, Mirror, Pattern, Combine, Fillet, Shell and so on) takes all bodies in the group, nested ones included, as if they were selected one by one; hidden bodies of the group are included and stay hidden. Sketches in a group are not affected by this
 - [x] <a id="ac-24-6"></a>**AC-24.6** Dissolving a group, or deleting it, moves its contents to the group above (or to the section); the contents are never deleted with it. Deleting an item deletes only that item
 - [x] <a id="ac-24-7"></a>**AC-24.7** Groups are saved in the project file and load back as saved; a file written by an older version loads without groups, and the timeline and the geometry are the same with and without groups
 - [x] <a id="ac-24-8"></a>**AC-24.8** A body made from bodies of different groups (Combine) lands in the group of the first (target) body; a body made by a feature lands in the group of the body it came from, or in the section when it has none
@@ -322,6 +323,8 @@ Axes and planes of the origin can only be chosen in the dialog's list today (a d
 - [ ] <a id="ac-27-4"></a>**AC-27.4** It works for every axis and plane field of every dialog (Move and Rotate, Pattern, Revolve, Mirror, Draft, construction planes, Extrude and other extents to a plane, Sketch plane); the list of fields is found in the code and named in the plan
 - [x] <a id="ac-27-5"></a>**AC-27.5** The viewport says what is wanted ("Pick an axis", "Pick a plane") and only matching items highlight (AC-17.4); a click on a body picks nothing for these fields unless the body offers a matching edge or face
 - [x] <a id="ac-27-6"></a>**AC-27.6** The smoke run clicks an origin axis and an origin plane with real pointer events for at least Rotate, Mirror and a construction plane and checks the field and the result
+- [ ] <a id="ac-27-7"></a>**AC-27.7** The item nearest to the camera under the pointer wins: a planar face of a body in front of an origin plane quad (or an axis line) is picked instead of the quad, and a quad in front of a body is picked instead of the body
+- [ ] <a id="ac-27-8"></a>**AC-27.8** Axes and planes stay pickable while a field asks for them when bodies are hidden or shown again in the browser, or the model is rebuilt
 
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials
