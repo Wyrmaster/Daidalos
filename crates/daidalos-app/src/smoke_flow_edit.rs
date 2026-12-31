@@ -28,7 +28,7 @@ fn check(report: &Report, text: &str, passed: bool) {
 }
 
 /// The mapped button of the bar of the tool `id` (found by the widget name the bar gives it).
-fn bar_widget(shell: &Shell, id: &str) -> Option<gtk::Widget> {
+pub(crate) fn bar_widget(shell: &Shell, id: &str) -> Option<gtk::Widget> {
   let name = format!("edit-bar-{id}");
   find(shell.window.upcast_ref(), &|widget| {
     widget.is::<gtk::Button>() && widget.widget_name() == name
@@ -41,7 +41,7 @@ fn bar_centre(shell: &Shell, button: &EditButton) -> Option<(f64, f64)> {
 }
 
 /// The mapped entry of a menu popover with this text.
-fn menu_entry(shell: &Shell, text: &str) -> Option<gtk::Widget> {
+pub(crate) fn menu_entry(shell: &Shell, text: &str) -> Option<gtk::Widget> {
   find(shell.window.upcast_ref(), &|widget| {
     widget.type_().name() == "GtkModelButton"
       && widget
@@ -57,7 +57,7 @@ async fn bar_buttons(shell: &Shell) -> Vec<EditButton> {
 }
 
 /// The plate and the block selected as whole bodies with real clicks: a double click on the plate, Ctrl+Shift+click on the block.
-async fn select_both(ctx: Ctx<'_>) -> bool {
+pub(crate) async fn select_both(ctx: Ctx<'_>) -> bool {
   let (shell, input, _) = ctx;
   shell.viewport.selection().clear();
   shell.viewport.settle_camera();
@@ -260,7 +260,7 @@ async fn combine_buttons(ctx: Ctx<'_>, buttons: &[EditButton]) {
 }
 
 /// Waits for Join to start or the "Discard changes?" question to appear, and answers Discard.
-async fn answer_discard_question(shell: &Shell, input: &RealInput) -> bool {
+pub(crate) async fn answer_discard_question(shell: &Shell, input: &RealInput) -> bool {
   let asked = wait_for(|| {
     shell.tools.active_tool() == Some(COMBINE_JOIN) || crate::smoke_input::button_labelled(shell, "Discard").is_some()
   })

@@ -138,3 +138,44 @@ fn join_is_offered_for_two_built_solids() {
   assert!(super::context_menu::combine_offered(&snapshot, &bodies));
   assert!(!super::context_menu::combine_offered(&snapshot, &bodies[..1]));
 }
+
+#[test]
+fn with_only_a_mesh_body_left_the_bar_offers_move_and_scale_but_no_solid_tool_and_no_join() {
+  let (model, engine) = build_demo_with_engine("heavy").unwrap();
+  let session = Session::new();
+  session.load_built(engine, model);
+  let plate_step = session
+    .document()
+    .bodies()
+    .iter()
+    .find_map(|body| match body.kind {
+      daidalos_model::document::BodyKind::Solid { created_by } => Some(created_by),
+      _ => None,
+    })
+    .expect("the plate");
+  session.set_suppressed(&RowKey::Step(plate_step), true).unwrap();
+  wait_idle(&session);
+  assert!(builtin::built_solids(&session.snapshot()).is_empty());
+  assert!(enabled(&session, builtin::MOVE), "a mesh body can be moved");
+  assert!(enabled(&session, builtin::SCALE), "and scaled");
+  assert!(!enabled(&session, builtin::FILLET), "fillet has no solid to work on");
+  assert!(!builtin::can_combine(&session.snapshot()));
+}
+
+#[test]
+fn with_an_empty_document_every_tool_that_needs_something_says_what_it_needs() {
+  let session = Session::new();
+  let registry = builtin::registry();
+  let shown = buttons(&registry, &session.snapshot(), &|_| Some("Ctrl+K".to_string()));
+  assert!(!shown.is_empty());
+  for button in &shown {
+    if button.enabled {
+      assert!(!button.tip.contains(": "), "{}: {}", button.id, button.tip);
+    } else {
+      assert!(button.tip.contains(": Needs"), "{}: {}", button.id, button.tip);
+    }
+    assert!(button.tip.starts_with(button.label), "{}", button.tip);
+  }
+  let sketch = shown.iter().find(|button| button.id == builtin::SKETCH).unwrap();
+  assert!(sketch.enabled, "a sketch needs nothing");
+}

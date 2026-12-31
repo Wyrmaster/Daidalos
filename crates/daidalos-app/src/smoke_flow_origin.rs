@@ -28,7 +28,7 @@ const KEY_P: u32 = 0x70;
 
 type Context<'a> = (&'a Shell, &'a RealInput, &'a Report);
 
-fn camera(shell: &Shell) -> Pose {
+pub(crate) fn camera(shell: &Shell) -> Pose {
   shell.viewport.settle_camera();
   shell.viewport.camera().pose()
 }
@@ -69,7 +69,7 @@ fn candidates(wanted: OriginPick) -> Vec<Vec3> {
 
 /// A window position where the viewport takes `wanted` (axis line or quad) and nothing of a body is in the way; the one
 /// nearest to the middle of the viewport, away from its overlays.
-fn pixel_of(shell: &Shell, wanted: OriginPick) -> Option<(f64, f64)> {
+pub(crate) fn pixel_of(shell: &Shell, wanted: OriginPick) -> Option<(f64, f64)> {
   let middle = Vec2::new(
     shell.viewport.widget.width() as f32,
     shell.viewport.widget.height() as f32,
@@ -86,7 +86,7 @@ fn pixel_of(shell: &Shell, wanted: OriginPick) -> Option<(f64, f64)> {
 }
 
 /// Whether the dialog asks for what `wanted` is: the axis lines react, or the quads are shown and take clicks.
-fn asked_for(shell: &Shell, wanted: OriginPick) -> bool {
+pub(crate) fn asked_for(shell: &Shell, wanted: OriginPick) -> bool {
   let wants = shell.viewport.origin_wanted();
   match wanted {
     OriginPick::Axis(_) => wants.axes,
@@ -95,14 +95,14 @@ fn asked_for(shell: &Shell, wanted: OriginPick) -> bool {
 }
 
 /// What the pointer on an origin axis or quad showed.
-struct Seen {
-  lit: bool,
-  text: Option<String>,
-  pointer: Option<Vec2>,
+pub(crate) struct Seen {
+  pub(crate) lit: bool,
+  pub(crate) text: Option<String>,
+  pub(crate) pointer: Option<Vec2>,
 }
 
 /// The pointer moves onto `wanted`: it is highlighted and says what to pick.
-async fn hover(shell: &Shell, input: &RealInput, at: (f64, f64), wanted: OriginPick) -> Seen {
+pub(crate) async fn hover(shell: &Shell, input: &RealInput, at: (f64, f64), wanted: OriginPick) -> Seen {
   input.move_to(at).await;
   let pointer = shell.viewport.pointer();
   let lit = wait_for(|| shell.viewport.options().origin_hover == Some(wanted)).await;
@@ -152,7 +152,7 @@ async fn hover_and_click(ctx: Context<'_>, dialog: &Dialog, (tool, id): (&str, &
 }
 
 /// What the list choice would have put into the field.
-fn expected(wanted: OriginPick) -> RefValue {
+pub(crate) fn expected(wanted: OriginPick) -> RefValue {
   match wanted {
     OriginPick::Axis(axis) => RefValue::Axis(AxisRef::Origin { axis }),
     OriginPick::Plane(plane) => RefValue::Plane(PlaneRef::Origin { plane }),

@@ -63,7 +63,7 @@ pub(crate) async fn click_toggle(shell: &Shell, input: &RealInput, dialog: &Dial
 }
 
 /// The profile of the finished sketch, as the field stores it.
-fn sketch_profile(shell: &Shell) -> Option<RefValue> {
+pub(crate) fn sketch_profile(shell: &Shell) -> Option<RefValue> {
   let step = shell
     .session
     .document()

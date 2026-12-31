@@ -39,13 +39,13 @@ pub(crate) fn pose(shell: &Shell) -> Pose {
 }
 
 /// The number in a field text such as `12.5 mm`.
-fn number(text: &str) -> Option<f64> {
+pub(crate) fn number(text: &str) -> Option<f64> {
   text.split_whitespace().next()?.parse().ok()
 }
 
 /// What a drag from `grab` to `target` (viewport pixels) must give: the value when grabbed plus how far along the line the
 /// pointer's point moved.
-fn expected(shell: &Shell, line: Option<(Vec3, Vec3, f64)>, (grab, target): (Vec2, Vec2)) -> f64 {
+pub(crate) fn expected(shell: &Shell, line: Option<(Vec3, Vec3, f64)>, (grab, target): (Vec2, Vec2)) -> f64 {
   let camera = shell.viewport.camera();
   let Some((origin, direction, value)) = line else {
     return f64::NAN;
@@ -146,19 +146,19 @@ async fn drag_arrow(ctx: Context<'_>, id: &'static str) -> Option<f64> {
 }
 
 /// The text of a field of the dialog.
-fn text(dialog: &Dialog, id: &str) -> String {
+pub(crate) fn text(dialog: &Dialog, id: &str) -> String {
   dialog.1.values().text(id).to_string()
 }
 
 /// Whether the field text is a number within `tolerance` of `wanted`.
-fn close(text: &str, wanted: Option<f64>, tolerance: f64) -> bool {
+pub(crate) fn close(text: &str, wanted: Option<f64>, tolerance: f64) -> bool {
   number(text)
     .zip(wanted)
     .is_some_and(|(value, wanted)| (value - wanted).abs() <= tolerance)
 }
 
 /// The last step of the document.
-fn last_step(shell: &Shell) -> Option<StepKind> {
+pub(crate) fn last_step(shell: &Shell) -> Option<StepKind> {
   shell.session.document().timeline().last().map(|step| step.kind.clone())
 }
 
@@ -199,7 +199,7 @@ async fn move_axes(ctx: Context<'_>, dialog: &Dialog) -> [String; 3] {
 }
 
 /// Two points of the ring's line, a sixth of a turn apart, in window coordinates.
-fn ring_ends(shell: &Shell) -> Option<((f64, f64), (f64, f64))> {
+pub(crate) fn ring_ends(shell: &Shell) -> Option<((f64, f64), (f64, f64))> {
   let Some(ScreenHandle::Ring(ring)) = shell.viewport.handle_screen(transform::ANGLE) else {
     return None;
   };
@@ -240,7 +240,7 @@ async fn rotate_ring(ctx: Context<'_>, dialog: &Dialog) -> String {
 }
 
 /// OK: one step more, and its numbers are the ones the drags wrote.
-async fn commit_and_compare(
+pub(crate) async fn commit_and_compare(
   ctx: Context<'_>,
   dialog: &Dialog,
   (tool, label, before): (&'static str, &str, usize),
