@@ -477,17 +477,35 @@ pub fn with_class(shell: &Shell, class: &str) -> Option<gtk::Widget> {
   find(shell.window.upcast_ref(), &|widget| widget.has_css_class(class))
 }
 
-/// Whether the last frame holds something of the widget with this style class: its own paintable renders to a node
-/// (a widget that is mapped and placed but was drawn as nothing gives none). The check for a bar that is "there" but
-/// not painted.
-pub fn painted(shell: &Shell, class: &str) -> bool {
-  let Some(widget) = with_class(shell, class) else {
-    return false;
-  };
-  let (width, height) = (f64::from(widget.width()), f64::from(widget.height()));
+/// The share (0.0 to 1.0) of the pixels of the widget with this style class that are dark, as the window's renderer
+/// draws them. The Create/Edit bar is a dark card on the light viewport, so a bar that is placed but skipped by a frame
+/// (its own paintable still renders) shows as almost no dark pixel. `None` when there is no such widget or no renderer.
+pub fn dark_share(shell: &Shell, class: &str) -> Option<f64> {
+  let widget = with_class(shell, class)?;
+  let bounds = widget.compute_bounds(&shell.window)?;
   let snapshot = gtk::Snapshot::new();
-  gtk::WidgetPaintable::new(Some(&widget)).snapshot(&snapshot, width, height);
-  snapshot.to_node().is_some()
+  gtk::WidgetPaintable::new(Some(&shell.window)).snapshot(
+    &snapshot,
+    f64::from(shell.window.width()),
+    f64::from(shell.window.height()),
+  );
+  let node = snapshot.to_node()?;
+  let renderer = shell.window.native()?.renderer()?;
+  let texture = renderer.render_texture(node, Some(&bounds));
+  let (width, height) = (texture.width() as usize, texture.height() as usize);
+  let mut downloader = gtk::gdk::TextureDownloader::new(&texture);
+  downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+  let (bytes, stride) = downloader.download_bytes();
+  let (mut dark, mut total) = (0usize, 0usize);
+  for row in bytes.chunks(stride).take(height) {
+    for pixel in row.as_chunks::<4>().0.iter().take(width) {
+      total += 1;
+      if pixel[..3].iter().all(|value| *value < 110) {
+        dark += 1;
+      }
+    }
+  }
+  (total > 0).then_some(dark as f64 / total as f64)
 }
 
 #[cfg(test)]

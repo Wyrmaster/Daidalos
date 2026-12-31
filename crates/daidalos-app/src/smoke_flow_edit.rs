@@ -244,15 +244,24 @@ async fn click_bar(ctx: Ctx<'_>, buttons: &[EditButton], id: &str) {
   }
 }
 
-/// Both bodies selected: the buttons of the bar are drawn, not only placed (the bar went missing in exactly this state).
+/// Both bodies selected: the bar is placed with its buttons and dark in the window's rendering (the bar went missing in exactly this state).
 async fn bar_painted_with_both(ctx: Ctx<'_>) {
   let (shell, _, _) = ctx;
   select_both(ctx).await;
   sleep(800).await;
   check(
     ctx.2,
-    "with both bodies selected the buttons of the bar are painted, not only placed",
-    crate::smoke_input::painted(shell, "daidalos-edit-bar") && bar_widget(shell, COMBINE_JOIN).is_some(),
+    "with both bodies selected the bar is placed and its Join button is mapped",
+    crate::smoke_input::class_mapped(shell, "daidalos-edit-bar") && bar_widget(shell, COMBINE_JOIN).is_some(),
+  );
+  // Only the pixels of the window's own renderer tell a drawn bar from one that a frame skipped (T-138 reverted).
+  // The bug shows only at the 1280x800 screenshot window size, so the screenshot run (`scenes::edit_bar` waits on
+  // the dark share) is the guard for it; this check covers the window size of the flow.
+  let share = crate::smoke_input::dark_share(shell, "daidalos-edit-bar");
+  check(
+    ctx.2,
+    &format!("with both bodies selected the bar is dark in the window's own rendering (dark share {share:?})"),
+    share.is_some_and(|share| share > 0.5),
   );
 }
 

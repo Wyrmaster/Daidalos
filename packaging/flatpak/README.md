@@ -37,8 +37,9 @@ flatpak uninstall --user io.github.Wyrmaster.Daidalos       # add --delete-data 
 OpenCascade is not compiled by this build: `build.sh` downloads the prebuilt archive (see the next section), so a bundle
 takes a few minutes. Environment: `DAIDALOS_BUILD` (build number,
 default 0), `FLATPAK_BUILDER_ARGS`, `BRANCH` (default `stable`). Where `rofiles-fuse` cannot be mounted (error
-`Failure spawning rofiles-fuse`) use `FLATPAK_BUILDER_ARGS=--disable-rofiles-fuse`. The bundle records the Flathub
-runtime repository (`--runtime-repo`), so `flatpak install` fetches the GNOME runtime by itself.
+`Failure spawning rofiles-fuse`) use `FLATPAK_BUILDER_ARGS=--disable-rofiles-fuse`; it is also needed in restricted
+sandboxes and after a failure such as "Transport endpoint is not connected" or a `fusermount3` permission denied. The
+bundle records the Flathub runtime repository (`--runtime-repo`), so `flatpak install` fetches the GNOME runtime by itself.
 
 ## The OpenCascade archive
 
