@@ -177,7 +177,7 @@ Progress: 16 / 16
 - [x] [T-107](tasks.md#t-107) Review, tester pass and acceptance
 - [x] [T-133](tasks.md#t-133) The sketch constraint keys (Shift plus a letter) can be changed like the other shortcuts
 
-## Named groups in the browser  (7 / 8)
+## Named groups in the browser  (8 / 8)
 - [x] [T-108](tasks.md#t-108) Groups exist in the document and are saved
 - [x] [T-109](tasks.md#t-109) New bodies land in the right group
 - [x] [T-110](tasks.md#t-110) Groups show as a tree you can rename, fold, hide and select
@@ -185,20 +185,20 @@ Progress: 16 / 16
 - [x] [T-112](tasks.md#t-112) Operations on a group apply to every body in it
 - [x] [T-113](tasks.md#t-113) Groups change nothing in export or measuring
 - [x] [T-114](tasks.md#t-114) A smoke run covers groups end to end
-- [ ] [T-115](tasks.md#t-115) Review, tester pass and acceptance
+- [x] [T-115](tasks.md#t-115) Review, tester pass and acceptance
 
 ## Manual, code map and release check  (0 / 2)
 - [ ] [T-116](tasks.md#t-116) The manual and the code map describe the new features
 - [ ] [T-117](tasks.md#t-117) Final run on the release build
 
-## On-canvas handles  (6 / 8)
+## On-canvas handles  (8 / 11)
 - [x] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
 - [x] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
 - [x] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
 - [x] [T-121](tasks.md#t-121) Move with three arrows and Rotate with a ring
 - [x] [T-122](tasks.md#t-122) Scale, fillet, chamfer, shell, hole and pattern
 - [x] [T-123](tasks.md#t-123) A smoke run drags the handles
-- [ ] [T-124](tasks.md#t-124) Review, tester pass and acceptance
+- [x] [T-124](tasks.md#t-124) Review, tester pass and acceptance
 - [ ] [T-125](tasks.md#t-125) The manual describes the handles
 - [x] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step
 - [ ] [T-134](tasks.md#t-134) Fix the Menu key on the viewport, keep origin items pickable when bodies are shown or hidden, nearest item wins
