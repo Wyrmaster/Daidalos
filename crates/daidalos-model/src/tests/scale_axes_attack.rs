@@ -5,7 +5,7 @@ use daidalos_kernel::Kernel;
 
 use super::rebuild_support::*;
 use crate::document::{
-  AxisRef, BodyId, BodyKind, Document, GroupKind, GroupItem, MoveStep, Operation, OriginAxis, ProfileRef, RevolveStep,
+  AxisRef, BodyId, BodyKind, Document, GroupItem, GroupKind, MoveStep, Operation, OriginAxis, ProfileRef, RevolveStep,
   ScaleCentre, ScaleStep, StepId, StepKind, from_json, to_json,
 };
 use crate::rebuild::{Engine, Model, StepStatus};
@@ -92,7 +92,10 @@ fn the_bounding_box_of_a_plate_scales_by_exactly_the_factors() {
         "{factors:?} axis {axis}: {before:?} -> {after:?}"
       );
       let middle = (nmin[axis] + nmax[axis]) / 2.0;
-      assert!((middle - centre[axis]).abs() < 1e-6 * factor.max(1.0), "{factors:?} centre axis {axis}");
+      assert!(
+        (middle - centre[axis]).abs() < 1e-6 * factor.max(1.0),
+        "{factors:?} centre axis {axis}"
+      );
     }
   }
 }
@@ -108,7 +111,11 @@ fn a_cylinder_scaled_per_axis_has_exact_bounds_and_the_product_volume() {
       .add_step(None, scale_kind(vec![body], ScaleCentre::BodyCentre, Some(factors)))
       .unwrap();
     let model = rebuild(&Engine::new(), &document);
-    assert!(matches!(status(&model, step), StepStatus::Built), "{factors:?}: {:?}", status(&model, step));
+    assert!(
+      matches!(status(&model, step), StepStatus::Built),
+      "{factors:?}: {:?}",
+      status(&model, step)
+    );
     let after = size_of(&model, body);
     let product: f64 = factors.iter().map(|f| f.parse::<f64>().unwrap()).product();
     for axis in 0..3 {
@@ -156,7 +163,11 @@ fn a_scaled_curved_body_can_be_moved_and_scaled_again() {
     .unwrap();
   let model = rebuild(&Engine::new(), &document);
   for step in [scale, moved, again] {
-    assert!(matches!(status(&model, step), StepStatus::Built), "{:?}", status(&model, step));
+    assert!(
+      matches!(status(&model, step), StepStatus::Built),
+      "{:?}",
+      status(&model, step)
+    );
   }
   // factor 1 (no factors, "1") after B-spline scaling is a normal built step too
   assert!(matches!(status(&model, uniform), StepStatus::Built));
@@ -164,7 +175,7 @@ fn a_scaled_curved_body_can_be_moved_and_scaled_again() {
 }
 
 #[test]
-fn a_face_reference_taken_before_a_per_axis_scale_is_a_step_error_and_the_rest_goes_stale() {
+fn a_face_reference_taken_before_a_per_axis_scale_still_resolves_in_later_steps() {
   let mut plate = plate();
   let model = rebuild(&Engine::new(), &plate.document);
   let top = top_face(&model, plate.body, plate.extrude);
@@ -188,8 +199,17 @@ fn a_face_reference_taken_before_a_per_axis_scale_is_a_step_error_and_the_rest_g
     )
     .unwrap();
   let model = rebuild(&Engine::new(), &plate.document);
-  assert!(matches!(status(&model, hole), StepStatus::Failed(_)), "{:?}", model.reports());
-  assert!(matches!(status(&model, about), StepStatus::Stale), "{:?}", model.reports());
+  // the flat faces stay planes (S-1), so the old face identity maps onto the scaled body
+  assert!(
+    matches!(status(&model, hole), StepStatus::Built),
+    "{:?}",
+    model.reports()
+  );
+  assert!(
+    matches!(status(&model, about), StepStatus::Built),
+    "{:?}",
+    model.reports()
+  );
 }
 
 #[test]
@@ -197,19 +217,22 @@ fn the_common_centre_of_a_group_includes_a_hidden_member() {
   let mut plate = plate();
   let extra = plate
     .document
-    .add_step(
-      None,
-      extrude(plate.sketch, plate.profile, "30 mm", Operation::NewBody),
-    )
+    .add_step(None, extrude(plate.sketch, plate.profile, "30 mm", Operation::NewBody))
     .unwrap();
   let second = plate
     .document
     .add_body(None, BodyKind::Solid { created_by: extra })
     .unwrap();
   let first = plate.body;
-  let group = plate.document.create_group("G".into(), GroupKind::Bodies, None).unwrap();
+  let group = plate
+    .document
+    .create_group("G".into(), GroupKind::Bodies, None)
+    .unwrap();
   for body in [first, second] {
-    plate.document.move_item(GroupItem::Body(body), Some(group), None).unwrap();
+    plate
+      .document
+      .move_item(GroupItem::Body(body), Some(group), None)
+      .unwrap();
   }
   plate.document.set_body_visible(second, false).unwrap();
   let bodies = plate.document.expand_bodies(&[], &[group]);
@@ -275,7 +298,11 @@ fn factors_of_three_equal_values_give_the_same_shape_as_the_uniform_step() {
     .document
     .add_step(
       None,
-      scale_kind(vec![per_axis.body], ScaleCentre::BodyCentre, Some(["1.7", "1.7", "1.7"])),
+      scale_kind(
+        vec![per_axis.body],
+        ScaleCentre::BodyCentre,
+        Some(["1.7", "1.7", "1.7"]),
+      ),
     )
     .unwrap();
   let (a, b) = (
@@ -300,25 +327,35 @@ fn a_parameter_factor_follows_the_parameter_and_a_deleted_one_is_a_step_error() 
     .document
     .add_step(
       None,
-      scale_kind(vec![plate.body], ScaleCentre::BodyCentre, Some(["wide", "wide/2", "wide*wide"])),
+      scale_kind(
+        vec![plate.body],
+        ScaleCentre::BodyCentre,
+        Some(["wide", "wide/2", "wide*wide"]),
+      ),
     )
     .unwrap();
   let model = rebuild(&Engine::new(), &plate.document);
-  assert!(matches!(status(&model, step), StepStatus::Built), "{:?}", model.reports());
+  assert!(
+    matches!(status(&model, step), StepStatus::Built),
+    "{:?}",
+    model.reports()
+  );
   let size = size_of(&model, plate.body);
   for (axis, expected) in [80.0, 20.0, 40.0].into_iter().enumerate() {
     assert!((size[axis] - expected).abs() < 1e-6, "{size:?}");
   }
   plate.document.set_parameter(unitless("wide", "5000")).unwrap();
   let model = rebuild(&Engine::new(), &plate.document);
-  assert!(matches!(status(&model, step), StepStatus::Failed(_)), "out of range through a parameter");
+  assert!(
+    matches!(status(&model, step), StepStatus::Failed(_)),
+    "out of range through a parameter"
+  );
 }
 
 /// FINDING S-1 (medium): a per-axis scale turns the flat faces of a box into generic B-spline surfaces (no plane, no
 /// normal), although AC-25.8 promises this only for curved surfaces. Flat faces can then no longer be picked as planes
 /// (sketch on face, hole, flat-face mates) and the hint of an old face reference no longer matches.
 #[test]
-#[ignore = "S-1: per-axis scale makes the planar faces of a box B-spline surfaces"]
 fn the_flat_faces_of_a_box_stay_planar_after_a_per_axis_scale() {
   let mut plate = plate();
   plate

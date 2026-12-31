@@ -412,6 +412,131 @@ async fn scale_arrow(ctx: Context<'_>) {
   undo_to(shell, before).await;
 }
 
+const FACTORS: [&str; 3] = [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z];
+
+/// The bounds the block must have after scaling about its centre with `factors`.
+fn scaled_bounds(block: &Solid, factors: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+  let mut bounds = (block.min, block.max);
+  for axis in 0..3 {
+    let centre = (block.min[axis] + block.max[axis]) / 2.0;
+    bounds.0[axis] = centre + (block.min[axis] - centre) * factors[axis];
+    bounds.1[axis] = centre + (block.max[axis] - centre) * factors[axis];
+  }
+  bounds
+}
+
+/// Whether a body of the dialog's preview has the bounds `wanted`.
+fn preview_has(dialog: &Dialog, wanted: ([f64; 3], [f64; 3])) -> bool {
+  let Some(model) = dialog.1.preview_model() else {
+    return false;
+  };
+  let kernel = daidalos_kernel::Kernel::lock();
+  model
+    .bodies()
+    .keys()
+    .filter_map(|id| model.measure(&kernel, *id).ok())
+    .any(|measure| {
+      (0..3).all(|axis| {
+        (measure.bounds.min[axis] - wanted.0[axis]).abs() < 0.01
+          && (measure.bounds.max[axis] - wanted.1[axis]).abs() < 0.01
+      })
+    })
+}
+
+/// The three factor fields as numbers.
+fn factor_values(dialog: &Dialog) -> Option<[f64; 3]> {
+  let [x, y, z] = FACTORS.map(|id| number(&text(dialog, id)));
+  Some([x?, y?, z?])
+}
+
+/// One real drag of each arrow of the per-axis scale: it writes only its own field, to the pointer's value over the
+/// reference length (the handle's world value over its factor at the grab).
+async fn scale_axis_arrows(ctx: Context<'_>, dialog: &Dialog) {
+  let (shell, _, report) = ctx;
+  for (index, id) in FACTORS.into_iter().enumerate() {
+    let before = FACTORS.map(|field| text(dialog, field));
+    let at_grab = shell.viewport.handle_line(id);
+    let world = drag_arrow(ctx, id).await;
+    sleep(200).await;
+    let after = FACTORS.map(|field| text(dialog, field));
+    let reference = at_grab
+      .zip(number(&before[index]))
+      .map(|((_, _, value), factor)| value / factor);
+    let wanted = world.zip(reference).map(|(world, reference)| world / reference);
+    let only_own = (0..3)
+      .filter(|other| *other != index)
+      .all(|other| after[other] == before[other]);
+    report.borrow_mut().check(
+      &format!(
+        "flow: Scale per axis, a real drag of the {id} arrow sets only its own factor ({before:?} -> {after:?}, wanted \
+        about {wanted:?})"
+      ),
+      only_own && close(&after[index], wanted, 0.06),
+    );
+  }
+}
+
+/// Whether the step is a per-axis scale whose three factors are the `texts`.
+fn has_factors(kind: &StepKind, texts: &[String; 3]) -> bool {
+  let StepKind::Scale(step) = kind else {
+    return false;
+  };
+  step.factors.as_ref().is_some_and(|factors| {
+    factors
+      .iter()
+      .map(|factor| factor.as_str())
+      .eq(texts.iter().map(String::as_str))
+  })
+}
+
+/// OK on the per-axis scale: the step holds the dragged numbers and the block has the bounds that they give.
+async fn commit_per_axis(ctx: Context<'_>, dialog: &Dialog, before: usize, wanted: Option<([f64; 3], [f64; 3])>) {
+  let (shell, _, report) = ctx;
+  let texts = FACTORS.map(|id| text(dialog, id));
+  let right = |kind: &StepKind| has_factors(kind, &texts);
+  commit_and_compare(ctx, dialog, ("scale", "scale per axis", before), &right).await;
+  let after = block_solid(shell).map(|solid| (solid.min, solid.max));
+  let there = after.zip(wanted).is_some_and(|((min, max), (low, high))| {
+    (0..3).all(|axis| (min[axis] - low[axis]).abs() < 0.01 && (max[axis] - high[axis]).abs() < 0.01)
+  });
+  report.borrow_mut().check(
+    &format!("flow: Scale per axis, the committed block has the bounds the factors {texts:?} give ({after:?})"),
+    there,
+  );
+}
+
+/// Scale with Uniform off: three factors typed, the preview has the scaled bounds, the three arrows are dragged, and the
+/// committed step holds the three numbers and the block has the bounds that they give.
+async fn scale_per_axis(ctx: Context<'_>) {
+  let (shell, _, report) = ctx;
+  let Some((dialog, before)) = open_on_block(ctx, ("scale", "Scale", KEY_C)).await else {
+    return;
+  };
+  let Some(block) = block_solid(shell) else {
+    return;
+  };
+  dialog.1.set_bool(transform::UNIFORM, false);
+  for (id, value) in FACTORS.into_iter().zip(["2", "3", "0.5"]) {
+    dialog.1.set_text(id, value);
+  }
+  let shown = ready(&dialog.1).await;
+  let typed = FACTORS.map(|id| text(&dialog, id));
+  report.borrow_mut().check(
+    &format!("flow: Scale per axis, Uniform off shows three factors {typed:?} and the preview has the scaled bounds"),
+    shown && typed == ["2", "3", "0.5"] && preview_has(&dialog, scaled_bounds(&block, [2.0, 3.0, 0.5])),
+  );
+  scale_axis_arrows(ctx, &dialog).await;
+  let factors = factor_values(&dialog);
+  let ready_again = ready(&dialog.1).await;
+  let wanted_bounds = factors.map(|factors| scaled_bounds(&block, factors));
+  report.borrow_mut().check(
+    &format!("flow: Scale per axis, the preview follows the dragged factors {factors:?} (ready {ready_again})"),
+    ready_again && wanted_bounds.is_some_and(|bounds| preview_has(&dialog, bounds)),
+  );
+  commit_per_axis(ctx, &dialog, before, wanted_bounds).await;
+  undo_to(shell, before).await;
+}
+
 /// Move (each axis), Rotate and Scale with real drags (T-123); the plate and the block are in the model.
 pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   // An axis seen end-on cannot be dragged (a top view would show the z arrow as a point): look from the corner.
@@ -424,6 +549,7 @@ pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   edit_existing_move((shell, input, report)).await;
   rotate_ring_step((shell, input, report)).await;
   scale_arrow((shell, input, report)).await;
+  scale_per_axis((shell, input, report)).await;
   // The next parts of the flow expect the view they had.
   shell.viewport.jump_to_pose(before);
 }

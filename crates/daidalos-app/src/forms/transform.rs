@@ -13,7 +13,7 @@ use glam::Vec3;
 use super::candidates;
 use super::construct::load_point;
 use super::editor::StepEditor;
-use super::expr::ExprKind;
+use super::expr::{ExprKind, ExprStatus, check_expression};
 use super::field::{FieldDesc, FieldValue, FormProblem, FormValues, RefKind, RefValue};
 use super::handle_geometry::{Bounds, HandleContext, axis_line, centre_of, nearest_on, to_vec};
 use super::handles::HandleSpec;
@@ -235,6 +235,23 @@ const ABOUT_FACE: usize = 2;
 const ABOUT_POINT: usize = 3;
 
 impl ScaleEditor {
+  /// Whether the three factors differ: by value when they all evaluate, else by their text (`2`, `1+1` and `2.0` are
+  /// the same factor).
+  fn factors_differ(values: &FormValues, document: &Document) -> bool {
+    let fields = [FACTOR_X, FACTOR_Y, FACTOR_Z];
+    let numbers = fields.map(
+      |id| match check_expression(values.text(id), ExprKind::Number, document) {
+        ExprStatus::Value(value) => Some(value.base),
+        _ => None,
+      },
+    );
+    if numbers.iter().all(Option::is_some) {
+      return numbers.iter().any(|number| number != &numbers[0]);
+    }
+    let texts = fields.map(|id| values.text(id).trim().to_string());
+    texts.iter().any(|text| *text != texts[0])
+  }
+
   /// The factors of the step: `None` for a uniform scale.
   fn per_axis(values: &FormValues) -> Result<Option<[Expression; 3]>, FormProblem> {
     if values.flag(UNIFORM) {
@@ -424,9 +441,8 @@ impl StepEditor for ScaleEditor {
     }
   }
 
-  fn hint(&self, field: &str, values: &FormValues, _: &Document) -> Option<String> {
-    let texts = [FACTOR_X, FACTOR_Y, FACTOR_Z].map(|id| values.text(id).trim().to_string());
-    let differ = texts.iter().any(|text| *text != texts[0]);
+  fn hint(&self, field: &str, values: &FormValues, document: &Document) -> Option<String> {
+    let differ = Self::factors_differ(values, document);
     (field == UNIFORM && !values.flag(UNIFORM) && differ).then(|| {
       "Different factors turn curved faces into approximated surfaces (a circle becomes an ellipse)".to_string()
     })
