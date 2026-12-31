@@ -244,9 +244,22 @@ async fn click_bar(ctx: Ctx<'_>, buttons: &[EditButton], id: &str) {
   }
 }
 
+/// Both bodies selected: the buttons of the bar are drawn, not only placed (the bar went missing in exactly this state).
+async fn bar_painted_with_both(ctx: Ctx<'_>) {
+  let (shell, _, _) = ctx;
+  select_both(ctx).await;
+  sleep(800).await;
+  check(
+    ctx.2,
+    "with both bodies selected the buttons of the bar are painted, not only placed",
+    crate::smoke_input::painted(shell, "daidalos-edit-bar") && bar_widget(shell, COMBINE_JOIN).is_some(),
+  );
+}
+
 /// Join, Cut and Intersect from the bar with the two bodies selected: the dialog with the operation set; Join is confirmed.
 async fn combine_buttons(ctx: Ctx<'_>, buttons: &[EditButton]) {
   let (shell, input, _) = ctx;
+  bar_painted_with_both(ctx).await;
   for (id, operation) in [(COMBINE_CUT, 1), (COMBINE_INTERSECT, 2)] {
     select_both(ctx).await;
     click_bar(ctx, buttons, id).await;

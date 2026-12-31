@@ -79,7 +79,7 @@ fn edit_bar() -> (gtk::ScrolledWindow, gtk::Box) {
   scroll.set_propagate_natural_height(true);
   scroll.set_halign(gtk::Align::Start);
   scroll.set_valign(gtk::Align::Start);
-  scroll.set_margin_top(10);
+  scroll.set_margin_top(super::edit_bar::BAR_TOP);
   scroll.set_margin_start(EDIT_BAR_MARGIN);
   scroll.set_overlay_scrolling(true);
   scroll.set_child(Some(&bar));
@@ -100,12 +100,21 @@ pub fn edit_bar_max_width(width: i32) -> i32 {
 }
 
 /// Keeps the bar's width limit in step with the viewport's width (when it is resized and once for the width it has now).
+/// The 3D area reports its size while it is being painted; changing the limit there would queue a layout in the middle
+/// of a frame and the bar would be skipped (placed but not drawn) until something else lays it out again, so the limit is
+/// set from an idle callback, and only when it changes.
 fn follow_width(scroll: &gtk::ScrolledWindow, viewport: &Rc<Viewport>) {
   let weak = scroll.downgrade();
   let limit = move |width: i32| {
-    if let Some(scroll) = weak.upgrade() {
-      scroll.set_max_content_width(edit_bar_max_width(width));
-    }
+    let weak = weak.clone();
+    glib::idle_add_local_once(move || {
+      if let Some(scroll) = weak.upgrade() {
+        let wanted = edit_bar_max_width(width);
+        if scroll.max_content_width() != wanted {
+          scroll.set_max_content_width(wanted);
+        }
+      }
+    });
   };
   limit(viewport.widget.width());
   viewport.connect_resized(limit);

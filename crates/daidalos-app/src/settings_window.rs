@@ -112,7 +112,7 @@ impl SettingsDialog {
 
   fn build(self: &Rc<Self>) {
     self.dialog.set_title("Settings");
-    self.dialog.set_content_width(460);
+    self.dialog.set_content_width(560);
     self.field.set_title(PRECISION_TITLE);
     self
       .field
@@ -168,7 +168,7 @@ impl SettingsDialog {
   fn keyboard_group(self: &Rc<Self>) -> adw::PreferencesGroup {
     let row = adw::ActionRow::new();
     row.set_title(PAGE_TITLE);
-    row.set_subtitle("Change the keys of the tools, the views and the sketch letters");
+    row.set_subtitle("Change the keys of the tools, the views, the sketch constraints and the browser");
     row.set_activatable(true);
     row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     let weak = self.me.clone();

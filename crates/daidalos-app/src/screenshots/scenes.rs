@@ -7,6 +7,8 @@ use crate::forms::extrude;
 use crate::forms::field::RefValue;
 use crate::forms::profiles::profiles_of;
 use crate::parameters::dialog::ParametersDialog;
+use crate::session::{Group, RowKey};
+use crate::settings_window::SettingsDialog;
 use crate::smoke::{Report, SmokeReport, fresh_demo, sleep};
 use crate::smoke_features::{open, ready};
 use crate::smoke_panels::{bodies, measure_faces, show_measure, wait_for};
@@ -147,6 +149,74 @@ async fn settings_window(shell: &Shell) -> Result<(), String> {
   shown(shell, "the Settings window").await
 }
 
+/// The page of the keyboard shortcuts inside the settings window.
+async fn shortcuts_page(shell: &Shell) -> Result<(), String> {
+  settings_window(shell).await?;
+  let dialog = SettingsDialog::open().ok_or("the Settings window is not open")?;
+  dialog.open_shortcuts();
+  reached(
+    wait_for(|| dialog.shortcuts_shown()).await,
+    "the page of the keyboard shortcuts",
+  )?;
+  sleep(1200).await;
+  Ok(())
+}
+
+/// The bracket with both bodies selected: the Create/Edit bar with Join, Cut and Intersect enabled (two solid bodies).
+async fn edit_bar(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let (plate, block) = bodies(shell).ok_or("the demo has no two bodies")?;
+  shell
+    .viewport
+    .selection()
+    .set([SelectionItem::Body(plate), SelectionItem::Body(block)]);
+  let shown = wait_for(|| {
+    shell.tools.edit_bar_buttons().is_some_and(|buttons| {
+      buttons
+        .iter()
+        .any(|button| button.id.starts_with("combine-") && button.enabled)
+    })
+  })
+  .await;
+  reached(shown, "the Create/Edit bar with Join, Cut and Intersect enabled")?;
+  let drawn = wait_for(|| crate::smoke_input::painted(shell, "daidalos-edit-bar")).await;
+  reached(drawn, "the Create/Edit bar drawn")?;
+  sleep(300).await;
+  Ok(())
+}
+
+/// The browser with a group that holds another group (named as the owner would) and both bodies in the inner one.
+async fn groups(shell: &Shell) -> Result<(), String> {
+  reached(load_bracket(shell).await, "the bracket demo")?;
+  let browser = &shell.browser_panel;
+  let keys: Vec<RowKey> = shell
+    .session
+    .document()
+    .bodies()
+    .iter()
+    .map(|body| RowKey::Body(body.id))
+    .collect();
+  browser.pick_rows(&keys);
+  browser.new_group();
+  let inner = shell.session.document().groups().first().ok_or("no group was made")?.id;
+  browser.edit_changed(&RowKey::UserGroup(inner), "Mounting parts");
+  browser.commit_rename();
+  browser.new_group_in(Group::Bodies);
+  let outer = shell.session.document().groups().get(1).ok_or("no second group")?.id;
+  browser.edit_changed(&RowKey::UserGroup(outer), "Housing");
+  browser.commit_rename();
+  let tree = browser.dropped(
+    &RowKey::UserGroup(outer),
+    &browser
+      .drag_payload(&RowKey::UserGroup(inner))
+      .ok_or("no drag payload")?,
+  );
+  reached(tree, "the inner group dropped on the outer group")?;
+  browser.pick_rows(&[RowKey::UserGroup(outer)]);
+  sleep(600).await;
+  Ok(())
+}
+
 /// Waits until no dialog is on the window any more (one that is still closing would swallow the next one).
 async fn no_dialog(shell: &Shell) -> Result<(), String> {
   reached(
@@ -263,7 +333,17 @@ async fn enter_document_tool(shell: &Shell, scene: Scene) -> Result<(), String> 
     Scene::Export => export_dialog(shell).await,
     Scene::Import => import_dialog(shell).await,
     Scene::Measure => measure_card(shell).await,
+    other => enter_panel(shell, other).await,
+  }
+}
+
+/// The scenes of the settings window, the Create/Edit bar and the browser.
+async fn enter_panel(shell: &Shell, scene: Scene) -> Result<(), String> {
+  match scene {
     Scene::Settings => settings_window(shell).await,
+    Scene::Shortcuts => shortcuts_page(shell).await,
+    Scene::EditBar => edit_bar(shell).await,
+    Scene::Groups => groups(shell).await,
     _ => browser(shell).await,
   }
 }
@@ -322,7 +402,7 @@ async fn leave_other(shell: &Shell, scene: Scene) {
       shell.measure.set_active(false);
       shell.viewport.selection().clear();
     }
-    Scene::Browser | Scene::Properties => {
+    Scene::Browser | Scene::Properties | Scene::EditBar | Scene::Groups => {
       shell.viewport.selection().clear();
     }
     other if super::tools::handles(other) => super::tools::leave(shell).await,
@@ -334,6 +414,7 @@ async fn leave_other(shell: &Shell, scene: Scene) {
 fn close_dialog(scene: Scene) {
   match scene {
     Scene::Parameters => ParametersDialog::open().iter().for_each(|dialog| dialog.dismiss()),
+    Scene::Settings | Scene::Shortcuts => SettingsDialog::open().iter().for_each(|dialog| dialog.dismiss()),
     Scene::Export => ExportDialog::open().iter().for_each(|dialog| dialog.dismiss()),
     Scene::Import => ImportDialog::open().iter().for_each(|dialog| dialog.dismiss()),
     _ => {}
