@@ -11,7 +11,7 @@ use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, add, angle_of, distance, scale, sub};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::{Snapped, Target, realize};
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "line";
 
@@ -253,14 +253,14 @@ impl Drawing for Line {
     vec![ctx.band(&[start.point, segment.end.point]), ctx.mark(start.point)]
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     let (start, segment) = (self.start.as_ref()?, self.segment(ctx)?);
     let d = sub(segment.end.point, start.point);
     let live = [
       mm(distance(start.point, segment.end.point)),
       degrees(angle_of((0.0, 0.0), d)),
     ];
-    Some(self.numeric.display(&live, ctx.document))
+    Some(self.numeric.boxes(&live, ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {

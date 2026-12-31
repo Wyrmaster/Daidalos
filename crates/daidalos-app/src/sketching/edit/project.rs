@@ -17,7 +17,7 @@ use crate::sketching::reference::{body_key, body_lines, nearest};
 use crate::sketching::snap::Snapped;
 use crate::sketching::work::Work;
 use crate::tools::command::Command;
-use crate::tools::overlay::{Anchor, OverlayItem, Stroke};
+use crate::tools::overlay::{Anchor, FieldBox, OverlayItem, Stroke};
 use crate::tools::tool::ToolHost;
 use crate::viewport::geometry::BodyGeometry;
 use crate::viewport::selection::{PickFilter, SelectionItem};
@@ -49,7 +49,7 @@ impl Drawing for Project {
     Vec::new()
   }
 
-  fn readout(&self, _: &Ctx) -> Option<String> {
+  fn readout(&self, _: &Ctx) -> Option<Vec<FieldBox>> {
     None
   }
 

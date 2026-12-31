@@ -66,6 +66,7 @@ pub enum Area {
 pub enum Scene {
   EmptyDocument,
   SketchConstraints,
+  SizeBoxes,
   Extrude,
   Fillet,
   Timeline,
@@ -112,7 +113,7 @@ pub struct Shot {
 }
 
 /// All images of the manual, in the order they are made. The names are the file names under `docs/manual/images/`.
-pub const SHOTS: [Shot; 36] = [
+pub const SHOTS: [Shot; 37] = [
   Shot {
     scene: Scene::EmptyDocument,
     area: Area::Window,
@@ -124,6 +125,12 @@ pub const SHOTS: [Shot; 36] = [
     area: Area::Window,
     scale: NORMAL,
     name: "sketch-constraints",
+  },
+  Shot {
+    scene: Scene::SizeBoxes,
+    area: Area::Window,
+    scale: NORMAL,
+    name: "sketch-size-boxes",
   },
   Shot {
     scene: Scene::Extrude,
@@ -482,6 +489,7 @@ mod tests {
     for scene in [
       EmptyDocument,
       SketchConstraints,
+      SizeBoxes,
       Extrude,
       Fillet,
       Timeline,

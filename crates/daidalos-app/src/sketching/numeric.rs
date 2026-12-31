@@ -6,6 +6,7 @@ use daidalos_model::document::Document;
 
 use crate::forms::expr::{ExprKind, ExprStatus, check_expression};
 use crate::tools::event::ToolKey;
+use crate::tools::overlay::{FieldBox, FieldState};
 
 /// One field of the entry: its name and what its text has to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub struct NumericInput {
   active: usize,
   /// Any accepted character may start the text (a parameter name); drawing tools keep letters for their keys.
   free_start: bool,
+  /// Box 1 follows box 0 times this (a circle: the diameter is twice the radius); typing in one clears the other.
+  ratio: Option<f64>,
 }
 
 /// Whether `c` may be typed into a field that already holds text (`first`: it is empty).
@@ -39,6 +42,16 @@ impl NumericInput {
       texts: vec![String::new(); fields.len()],
       active: 0,
       free_start: false,
+      ratio: None,
+    }
+  }
+
+  /// Two boxes that follow each other: box 1 is box 0 times `ratio`. What is typed in one is the value; the other shows
+  /// what follows from it.
+  pub fn linked(fields: &[Field; 2], ratio: f64) -> Self {
+    Self {
+      ratio: Some(ratio),
+      ..Self::new(fields)
     }
   }
 
@@ -76,6 +89,13 @@ impl NumericInput {
     self.texts.iter().any(|text| !text.is_empty())
   }
 
+  /// The box that holds typed text (the last one with text), if any.
+  pub fn source(&self) -> Option<usize> {
+    (0..self.fields.len())
+      .rev()
+      .find(|index| !self.texts[*index].is_empty())
+  }
+
   /// Makes field `index` the one that receives the typing.
   pub fn focus(&mut self, index: usize) {
     self.active = index.min(self.fields.len() - 1);
@@ -95,12 +115,16 @@ impl NumericInput {
         self.texts[self.active].pop();
         true
       }
-      ToolKey::Tab if self.is_typing() && self.fields.len() > 1 => {
-        self.active = (self.active + 1) % self.fields.len();
-        true
-      }
+      ToolKey::Tab if self.fields.len() > 1 => self.step(1),
+      ToolKey::BackTab if self.fields.len() > 1 => self.step(self.fields.len() - 1),
       _ => false,
     }
+  }
+
+  /// Moves the cursor `by` boxes on, wrapping around.
+  fn step(&mut self, by: usize) -> bool {
+    self.active = (self.active + by) % self.fields.len();
+    true
   }
 
   fn push(&mut self, c: char) -> bool {
@@ -109,6 +133,9 @@ impl NumericInput {
       return false;
     }
     text.push(c);
+    if self.ratio.is_some() {
+      self.texts[1 - self.active].clear();
+    }
     true
   }
 
@@ -117,12 +144,21 @@ impl NumericInput {
     check_expression(&text, self.fields[index].kind, document)
   }
 
-  /// The value typed into field `index`, in mm or radians: `None` when nothing was typed or the text is wrong.
+  /// The value typed into field `index`, in mm or radians: `None` when nothing was typed or the text is wrong. In linked
+  /// boxes the one that was not typed has the value that follows from the other.
   pub fn value(&self, index: usize, document: &Document) -> Option<f64> {
-    match self.status(index, document) {
-      ExprStatus::Value(value) => Some(value.base),
-      _ => None,
+    if let ExprStatus::Value(value) = self.status(index, document) {
+      return Some(value.base);
     }
+    let ratio = self.ratio.filter(|_| self.texts[index].is_empty())?;
+    let ExprStatus::Value(other) = self.status(1 - index, document) else {
+      return None;
+    };
+    Some(if index == 1 {
+      other.base * ratio
+    } else {
+      other.base / ratio
+    })
   }
 
   /// Whether a field holds text that is not a valid value (Enter must not accept it).
@@ -130,31 +166,68 @@ impl NumericInput {
     (0..self.fields.len()).any(|index| matches!(self.status(index, document), ExprStatus::Error(_)))
   }
 
-  /// The line shown next to the pointer: every field with what was typed or, for the others, the live value from the
-  /// pointer (`live`, one text per field); the active field has a caret.
-  pub fn display(&self, live: &[String], document: &Document) -> String {
-    let parts: Vec<String> = self
+  /// The boxes shown next to the pointer: every field with what was typed or, for the others, the live value from the
+  /// pointer (`live`, one text per field; a linked box shows what follows from the typed one); the active box gets the
+  /// cursor.
+  pub fn boxes(&self, live: &[String], document: &Document) -> Vec<FieldBox> {
+    self
       .fields
       .iter()
       .enumerate()
-      .map(|(index, field)| self.part(index, field, live.get(index).map_or("", String::as_str), document))
-      .collect();
-    parts.join("   ")
+      .map(|(index, field)| FieldBox {
+        label: field.label.to_string(),
+        text: self.shown(index, live.get(index).map_or("", String::as_str), document),
+        state: self.state(index, document),
+        active: index == self.active,
+      })
+      .collect()
   }
 
-  fn part(&self, index: usize, field: &Field, live: &str, document: &Document) -> String {
-    let text = &self.texts[index];
-    if text.is_empty() {
-      return format!("{}: {live}", field.label);
+  fn state(&self, index: usize, document: &Document) -> FieldState {
+    if self.texts[index].is_empty() {
+      return FieldState::Live;
     }
-    let caret = if index == self.active { "|" } else { "" };
-    let mark = if matches!(self.status(index, document), ExprStatus::Error(_)) {
-      " ?"
-    } else {
-      ""
-    };
-    format!("{}: {text}{caret}{mark}", field.label)
+    match self.status(index, document) {
+      ExprStatus::Error(problem) => FieldState::Error(problem.message),
+      _ => FieldState::Typed,
+    }
   }
+
+  fn shown(&self, index: usize, live: &str, document: &Document) -> String {
+    if !self.texts[index].is_empty() {
+      return self.texts[index].clone();
+    }
+    let follows = self.ratio.is_some() && !self.texts[1 - index].is_empty();
+    match (follows, self.value(index, document)) {
+      (true, Some(value)) => crate::sketching::draw::number_text(self.fields[index].kind, value),
+      (true, None) => String::new(),
+      _ => live.to_string(),
+    }
+  }
+
+  /// The boxes as one line of text, `Length: 12|   Angle: 45 deg` (the cursor is the bar, a wrong text has a question mark),
+  /// for the tests and the hint of a screen reader.
+  pub fn display(&self, live: &[String], document: &Document) -> String {
+    text_of(&self.boxes(live, document))
+  }
+}
+
+/// The text form of boxes: the typed ones with the cursor bar when active, the live ones as they are.
+pub fn text_of(boxes: &[FieldBox]) -> String {
+  let parts: Vec<String> = boxes
+    .iter()
+    .map(|field| match &field.state {
+      FieldState::Live => format!("{}: {}", field.label, field.text),
+      FieldState::Typed => format!("{}: {}{}", field.label, field.text, if field.active { "|" } else { "" }),
+      FieldState::Error(_) => format!(
+        "{}: {}{} ?",
+        field.label,
+        field.text,
+        if field.active { "|" } else { "" }
+      ),
+    })
+    .collect();
+  parts.join("   ")
 }
 
 #[cfg(test)]
@@ -287,5 +360,72 @@ mod tests {
     input.set_text(0, "width");
     assert_eq!(input.text(0), "width");
     assert_eq!(input.expression(0, &doc).as_deref(), Some("width"));
+  }
+
+  const RADIUS: Field = Field {
+    label: "Radius",
+    kind: ExprKind::Length,
+  };
+  const DIAMETER: Field = Field {
+    label: "Diameter",
+    kind: ExprKind::Length,
+  };
+
+  fn active_box(input: &NumericInput, doc: &Document) -> usize {
+    input.boxes(&[], doc).iter().position(|field| field.active).unwrap()
+  }
+
+  #[test]
+  fn tab_and_shift_tab_wrap_around_with_nothing_typed() {
+    let doc = document();
+    let mut input = NumericInput::new(&[LENGTH, ANGLE]);
+    assert_eq!(active_box(&input, &doc), 0);
+    assert!(input.key(ToolKey::Tab));
+    assert_eq!(active_box(&input, &doc), 1);
+    assert!(input.key(ToolKey::Tab));
+    assert_eq!(active_box(&input, &doc), 0);
+    assert!(input.key(ToolKey::BackTab));
+    assert_eq!(active_box(&input, &doc), 1);
+    let mut single = NumericInput::new(&[LENGTH]);
+    assert!(
+      !single.key(ToolKey::Tab) && !single.key(ToolKey::BackTab),
+      "one box has nowhere to go"
+    );
+  }
+
+  #[test]
+  fn linked_boxes_follow_the_one_that_was_typed() {
+    let doc = document();
+    let mut input = NumericInput::linked(&[RADIUS, DIAMETER], 2.0);
+    type_text(&mut input, "5");
+    assert_eq!(input.value(0, &doc), Some(5.0));
+    assert_eq!(input.value(1, &doc), Some(10.0));
+    assert_eq!(input.source(), Some(0));
+    input.key(ToolKey::Tab);
+    type_text(&mut input, "7");
+    assert_eq!(input.text(0), "", "typing in the other box clears the first");
+    assert_eq!(input.value(0, &doc), Some(3.5));
+    assert_eq!(input.source(), Some(1));
+    let shown = input.boxes(&["0 mm".into(), "0 mm".into()], &doc);
+    assert_eq!(
+      (shown[0].text.as_str(), shown[0].state.clone()),
+      ("3.5 mm", FieldState::Live)
+    );
+    assert_eq!(
+      (shown[1].text.as_str(), shown[1].state.clone()),
+      ("7", FieldState::Typed)
+    );
+    input.clear();
+    assert_eq!(input.value(0, &doc), None);
+  }
+
+  #[test]
+  fn a_wrong_text_gives_the_reason_in_its_box() {
+    let doc = document();
+    let mut input = NumericInput::new(&[LENGTH]);
+    type_text(&mut input, "1 +");
+    let shown = input.boxes(&[String::new()], &doc);
+    assert!(matches!(&shown[0].state, FieldState::Error(reason) if !reason.is_empty()));
+    assert_eq!(text_of(&shown), "Length: 1 +| ?");
   }
 }

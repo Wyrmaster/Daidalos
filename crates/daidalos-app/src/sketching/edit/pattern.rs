@@ -20,7 +20,7 @@ use crate::sketching::pick::nearest;
 use crate::sketching::snap::Snapped;
 use crate::sketching::work::{Work, solve_checked};
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::{OverlayItem, SketchFrame, Stroke};
+use crate::tools::overlay::{FieldBox, OverlayItem, SketchFrame, Stroke};
 use crate::tools::tool::ToolHost;
 
 pub const RECT_ID: &str = "pattern-rect";
@@ -144,7 +144,7 @@ impl Drawing for PatternPick {
     self.pointer.iter().map(|snapped| ctx.mark(snapped.point)).collect()
   }
 
-  fn readout(&self, _: &Ctx) -> Option<String> {
+  fn readout(&self, _: &Ctx) -> Option<Vec<FieldBox>> {
     None
   }
 

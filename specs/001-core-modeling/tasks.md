@@ -282,7 +282,7 @@ Runs before T-117; the owner's check of the release waits for it.
 
 Runs after Step 21 (same files in `sketching/`).
 
-- [ ] <a id="t-144"></a>**T-144** Draw the typed values as framed text boxes with a blinking cursor next to the pointer; circle gets radius and diameter boxes that follow each other ([FR-30](spec.md#fr-30-text-boxes-for-typed-sizes-in-the-sketch), [AC-30.1](spec.md#ac-30-1), [AC-30.2](spec.md#ac-30-2), [AC-30.3](spec.md#ac-30-3))
-- [ ] <a id="t-145"></a>**T-145** Selected circle, rectangle or line shows the same boxes; Tab cycles and typing edits the element in one undo step ([AC-30.4](spec.md#ac-30-4))
-- [ ] <a id="t-146"></a>**T-146** Unit tests, smoke checks with real keys, manual text and screenshots ([AC-30.5](spec.md#ac-30-5))
+- [x] <a id="t-144"></a>**T-144** Draw the typed values as framed text boxes with a blinking cursor next to the pointer; circle gets radius and diameter boxes that follow each other ([FR-30](spec.md#fr-30-text-boxes-for-typed-sizes-in-the-sketch), [AC-30.1](spec.md#ac-30-1), [AC-30.2](spec.md#ac-30-2), [AC-30.3](spec.md#ac-30-3))
+- [x] <a id="t-145"></a>**T-145** Selected circle, rectangle or line shows the same boxes; Tab cycles and typing edits the element in one undo step ([AC-30.4](spec.md#ac-30-4))
+- [x] <a id="t-146"></a>**T-146** Unit tests, smoke checks with real keys, manual text and screenshots ([AC-30.5](spec.md#ac-30-5))
 - [ ] <a id="t-147"></a>**T-147** Review, tester pass (wrong text, parameters as text, Tab with one box, Escape, constraints in conflict, undo) and acceptance of FR-30 ([AC-30.1](spec.md#ac-30-1), [AC-30.2](spec.md#ac-30-2), [AC-30.3](spec.md#ac-30-3), [AC-30.4](spec.md#ac-30-4), [AC-30.5](spec.md#ac-30-5))

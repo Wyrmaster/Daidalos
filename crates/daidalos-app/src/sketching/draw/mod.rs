@@ -12,7 +12,7 @@ use super::geom::Pt;
 use super::numeric::NumericInput;
 use super::snap::{SnapEnv, SnapSettings, Snapped, resolve};
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::{Anchor, OverlayItem, SketchFrame, Stroke};
+use crate::tools::overlay::{Anchor, FieldBox, OverlayItem, SketchFrame, Stroke};
 
 pub mod arc;
 pub mod circle;
@@ -184,8 +184,8 @@ pub trait Drawing {
   fn input(&mut self, input: Input, ctx: &mut Ctx) -> DrawResult;
   /// The rubber band and what has been placed so far.
   fn overlay(&self, ctx: &Ctx) -> Vec<OverlayItem>;
-  /// The numbers next to the pointer while a shape is in progress.
-  fn readout(&self, ctx: &Ctx) -> Option<String>;
+  /// The text boxes next to the pointer while a shape is in progress.
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>>;
   /// Where the pointer snapped to last (the marker).
   fn pointer(&self) -> Option<&Snapped>;
   /// Forgets what is in progress (the document changed under it).
@@ -275,6 +275,15 @@ fn number(value: f64) -> String {
     "0".to_string()
   } else {
     text.to_string()
+  }
+}
+
+/// A value of a text box as the live readout shows it (millimetres, degrees or a plain number).
+pub fn number_text(kind: crate::forms::expr::ExprKind, value: f64) -> String {
+  match kind {
+    crate::forms::expr::ExprKind::Length => mm(value),
+    crate::forms::expr::ExprKind::Angle => degrees(value),
+    _ => number(value),
   }
 }
 

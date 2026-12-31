@@ -13,7 +13,7 @@ use crate::sketching::geom::{Pt, angle_of, arc_points, distance, on_circle};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::{Snapped, realize};
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "polygon";
 pub const MIN_SIDES: usize = 3;
@@ -228,9 +228,9 @@ impl Drawing for Polygon {
     vec![ctx.band(&ring), ctx.band(&circle), ctx.mark(center.point)]
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     let (shape, _) = self.current(ctx)?;
-    Some(self.numeric.display(&[mm(shape.circle_radius)], ctx.document))
+    Some(self.numeric.boxes(&[mm(shape.circle_radius)], ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {

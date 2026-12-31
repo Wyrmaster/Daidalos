@@ -24,11 +24,31 @@ pub(super) struct PlaneChoice {
   planar: RefCell<PlanarCache>,
 }
 
-/// Planarity answers for one model (the address of its `Arc`).
-#[derive(Default)]
-struct PlanarCache {
-  model: usize,
+/// Planarity answers for one model. The model is kept as a `Weak`, so its allocation stays reserved while the cache holds it
+/// and a new model can never have the address of the old one (no ABA); `Weak::ptr_eq` tells whether it is the same.
+struct PlanarCache<M = daidalos_model::rebuild::Model> {
+  model: std::sync::Weak<M>,
   faces: HashMap<(BodyId, u32), bool>,
+}
+
+impl<M> Default for PlanarCache<M> {
+  fn default() -> Self {
+    Self {
+      model: std::sync::Weak::new(),
+      faces: HashMap::new(),
+    }
+  }
+}
+
+impl<M> PlanarCache<M> {
+  /// Forgets the answers when `model` is not the one they were asked for.
+  fn follow(&mut self, model: &std::sync::Arc<M>) {
+    let current = std::sync::Arc::downgrade(model);
+    if !self.model.ptr_eq(&current) {
+      self.model = current;
+      self.faces.clear();
+    }
+  }
 }
 
 /// What lights up.
@@ -99,13 +119,7 @@ impl Viewport {
       return false;
     };
     let mut cache = self.plane_choice.planar.borrow_mut();
-    let id = std::sync::Arc::as_ptr(&model) as usize;
-    if cache.model != id {
-      *cache = PlanarCache {
-        model: id,
-        faces: HashMap::new(),
-      };
-    }
+    cache.follow(&model);
     *cache
       .faces
       .entry((body, index))
@@ -159,6 +173,27 @@ mod tests {
       body: BodyId(1),
       index: 2,
     }
+  }
+
+  #[test]
+  fn the_planar_cache_is_dropped_for_a_new_model_even_when_it_has_the_address_of_a_freed_one() {
+    let mut cache = PlanarCache::<u32>::default();
+    let first = std::sync::Arc::new(1);
+    cache.follow(&first);
+    cache.faces.insert((BodyId(1), 0), true);
+    cache.follow(&first);
+    assert_eq!(cache.faces.len(), 1, "the same model keeps its answers");
+    let second = std::sync::Arc::new(1);
+    cache.follow(&second);
+    assert!(cache.faces.is_empty(), "another model starts empty");
+    let old = std::sync::Arc::as_ptr(&second);
+    cache.faces.insert((BodyId(1), 0), true);
+    drop(second);
+    // The cache's weak reference keeps the allocation reserved, so no new model can be placed at the old address.
+    let third = std::sync::Arc::new(1);
+    assert_ne!(std::sync::Arc::as_ptr(&third), old);
+    cache.follow(&third);
+    assert!(cache.faces.is_empty());
   }
 
   #[test]

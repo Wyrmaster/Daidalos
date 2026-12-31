@@ -103,7 +103,9 @@ impl Rig {
       notes: &mut Vec::new(),
       rev: self.rev,
     };
-    drawing.readout(&ctx)
+    drawing
+      .readout(&ctx)
+      .map(|boxes| crate::sketching::numeric::text_of(&boxes))
   }
 
   /// What the drawing draws for the rig's sketch.

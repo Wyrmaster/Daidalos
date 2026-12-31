@@ -14,7 +14,7 @@ use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::pick::nearest_of;
 use crate::sketching::snap::Snapped;
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::{OverlayItem, Stroke};
+use crate::tools::overlay::{FieldBox, OverlayItem, Stroke};
 
 pub const FILLET_ID: &str = "fillet";
 pub const CHAMFER_ID: &str = "chamfer";
@@ -225,8 +225,8 @@ impl Drawing for Corner {
     self.cache.get(preview_key(ctx, self.raw, state), || self.preview(ctx))
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
-    (self.lines.len() == 2).then(|| self.numeric.display(&[mm(self.size(ctx))], ctx.document))
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
+    (self.lines.len() == 2).then(|| self.numeric.boxes(&[mm(self.size(ctx))], ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {

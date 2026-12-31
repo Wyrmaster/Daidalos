@@ -9,7 +9,7 @@ use crate::sketching::draw::{Ctx, DrawResult, Drawing, Failure, Input, Outcome};
 use crate::sketching::geom::Pt;
 use crate::sketching::snap::Snapped;
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::{OverlayItem, Stroke};
+use crate::tools::overlay::{FieldBox, OverlayItem, Stroke};
 
 pub const ID: &str = "mirror";
 
@@ -169,7 +169,7 @@ impl Drawing for Mirror {
     self.cache.get(preview_key(ctx, self.raw, state), || self.preview(ctx))
   }
 
-  fn readout(&self, _: &Ctx) -> Option<String> {
+  fn readout(&self, _: &Ctx) -> Option<Vec<FieldBox>> {
     None
   }
 

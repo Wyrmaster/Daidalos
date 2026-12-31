@@ -9,7 +9,7 @@ use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, distance};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::{Snapped, realize};
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "rectangle";
 pub const CENTER_ID: &str = "rectangle-center";
@@ -258,10 +258,10 @@ impl Drawing for Rectangle {
     vec![ctx.band(&ring)]
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     let rect = self.bounds(ctx)?;
     let live = [mm(rect.max.0 - rect.min.0), mm(rect.max.1 - rect.min.1)];
-    Some(self.numeric.display(&live, ctx.document))
+    Some(self.numeric.boxes(&live, ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {

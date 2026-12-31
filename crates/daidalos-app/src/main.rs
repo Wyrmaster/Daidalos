@@ -34,6 +34,7 @@ mod smoke_flow_attack_drag;
 mod smoke_flow_attack_handles;
 mod smoke_flow_attack_keys;
 mod smoke_flow_attack_origin;
+mod smoke_flow_boxes;
 mod smoke_flow_constraint_keys;
 mod smoke_flow_edit;
 mod smoke_flow_groups;

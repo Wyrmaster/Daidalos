@@ -7,7 +7,7 @@ use super::{Ctx, DrawResult, Drawing, Failure, Input, Outcome};
 use crate::sketching::geom::Pt;
 use crate::sketching::snap::{Snapped, realize};
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "spline";
 
@@ -117,7 +117,7 @@ impl Drawing for Spline {
     items
   }
 
-  fn readout(&self, _: &Ctx) -> Option<String> {
+  fn readout(&self, _: &Ctx) -> Option<Vec<FieldBox>> {
     None
   }
 

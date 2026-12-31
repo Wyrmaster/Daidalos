@@ -27,6 +27,8 @@ pub enum ToolKey {
   Delete,
   Backspace,
   Tab,
+  /// Shift+Tab.
+  BackTab,
   Char(char),
 }
 

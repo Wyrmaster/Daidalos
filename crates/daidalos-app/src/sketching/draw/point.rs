@@ -2,7 +2,7 @@
 
 use super::{Ctx, DrawResult, Drawing, Input, Outcome};
 use crate::sketching::snap::{Snapped, Target, realize};
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "point";
 
@@ -47,7 +47,7 @@ impl Drawing for PointTool {
     Vec::new()
   }
 
-  fn readout(&self, _: &Ctx) -> Option<String> {
+  fn readout(&self, _: &Ctx) -> Option<Vec<FieldBox>> {
     None
   }
 

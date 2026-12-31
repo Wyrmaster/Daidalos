@@ -6,7 +6,7 @@ use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, add, angle_of, distance, ellipse_ring, perp, scale, sub, unit};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::{Snapped, realize};
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "ellipse";
 
@@ -178,14 +178,14 @@ impl Drawing for Ellipse {
     }
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     let center = self.center.as_ref()?.point;
     if self.major.is_some() {
-      return Some(self.numeric.display(&[mm(self.minor(ctx)?)], ctx.document));
+      return Some(self.numeric.boxes(&[mm(self.minor(ctx)?)], ctx.document));
     }
     let end = self.major_end(ctx)?;
     let live = [mm(distance(center, end)), degrees(angle_of(center, end))];
-    Some(self.numeric.display(&live, ctx.document))
+    Some(self.numeric.boxes(&live, ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {
