@@ -105,6 +105,7 @@ These keys work while the 3D view has the focus.
 | Mouse wheel | Zoom towards the pointer |
 | Touchpad two-finger scroll | Orbit; with `Shift` pan; with `Ctrl` zoom |
 | Pinch | Zoom towards the fingers |
+| Left drag on an arrow or ring of an open dialog | Change its field (see [Handles](on-canvas-handles.md)); `Ctrl` while dragging gives fine steps; the camera does not move |
 | Click on the view cube (face, edge or corner) | Turn to that view |
 | Click | Select the item under the pointer; on empty space: clear the selection |
 | `Ctrl` + click | Toggle the item in the selection |
@@ -181,7 +182,9 @@ click ends a line chain or a spline.
 | Measure | `Ctrl+C` | Copy the card |
 | Browser | `F2` or `Enter` | Rename the selected row |
 | Browser | `Delete` | Delete the selected row (asks first) |
+| Browser | `Ctrl+G` | Group the selected rows |
 | Browser | `Enter` on a group header | Open or close the group |
+| 3D view | Menu key or `Shift+F10` | Open the context menu (Join, Cut, Intersect with two or more bodies selected) |
 | Timeline | `Enter` | Edit the selected step |
 | Timeline | `F2` | Rename the step |
 | Timeline | `Delete` | Delete the step (asks first) |

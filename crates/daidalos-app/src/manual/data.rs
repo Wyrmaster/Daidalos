@@ -5,10 +5,11 @@ include!(concat!(env!("OUT_DIR"), "/manual_data.rs"));
 
 /// The pages in reading order (the order of the contents list); every embedded page has to be listed here (a test
 /// checks it).
-pub const ORDER: [&str; 6] = [
+pub const ORDER: [&str; 7] = [
   "index.md",
   "getting-started.md",
   "tool-reference.md",
+  "on-canvas-handles.md",
   "files-and-export.md",
   "shortcuts.md",
   "troubleshooting.md",

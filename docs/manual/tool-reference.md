@@ -47,9 +47,13 @@ Intersect, which open the Combine dialog with that operation set. A button of a 
 its tooltip says what it needs (for example "Needs a solid body"). The bar is hidden while a sketch is open; the sketch
 tools take its place. A click opens the same dialog as the menu, with what you had selected already taken over.
 
+![The Create/Edit bar along the top of the 3D view, with Join, Cut and Intersect enabled because the document has two solid bodies](images/create-edit-bar.png)
+
 **Combine in the context menu.** With two or more bodies selected, a right click on one of them in the 3D view, or on one
-of them in the browser, shows Join, Cut and Intersect. Each opens the Combine dialog with the selected bodies taken over
-(the first becomes the target, the others the tools) and the operation set. Nothing happens before you press OK.
+of them in the browser, shows Join, Cut and Intersect. The Menu key (or `Shift+F10`) with the 3D view focused opens the same
+menu without the mouse. Each entry opens the Combine dialog with the selected bodies taken over (the first becomes the
+target, the others the tools) and the operation set. Nothing happens before you press OK. With fewer than two solid bodies
+selected the entries are not shown, and a right click on empty space shows no menu.
 
 **Dialogs.** Every tool except New Sketch opens its dialog in the panel on the right. The dialog shows a live preview in
 the 3D view, validates every field as you type (a problem is shown under the field, for example "Select a profile." or
@@ -63,8 +67,11 @@ face to a face or plane field, a click on a body's face to a body field); the pi
 with a remove button, and the item is highlighted. The Select button forces one field: switch it on and every click goes
 to that field. While a field waits for a pick, the line under the dialog says what is wanted ("Pick edges in the viewport.")
 and only matching items light up under the pointer. The X, Y and Z axes and the three origin planes can be clicked too while
-a field asks for an axis or a plane (the planes appear only then); a field that already holds a value is replaced by a click
-in the 3D view only while its Select button is on.
+a field asks for an axis or a plane (the planes appear only then), see [Picking the origin axes and planes](on-canvas-handles.md#picking-the-origin-axes-and-planes);
+a field that already holds a value is replaced by a click in the 3D view only while its Select button is on.
+
+**Handles.** Many dialogs draw arrows or a ring in the 3D view that you can drag instead of typing a number, see
+[Handles in the 3D view](on-canvas-handles.md).
 
 - A selection made before the tool is started is taken over by the dialog when it fits a field. An item that fits no field
   is not dropped silently: the dialog says so in a note.
@@ -105,7 +112,10 @@ resized later by changing numbers.
 
 **Start it.** Create/Edit menu, Sketch, New Sketch (`Ctrl+Alt+S`). With a flat face selected in the 3D view the sketch is made
 on that face. Without one, a column of buttons at the left edge of the 3D view asks for the plane: XY, XZ, YZ and one
-button for every construction plane of the document. To edit an existing sketch, double-click its row in the Browser or
+button for every construction plane of the document. The three origin planes also appear as squares in the 3D view while
+the question is open: click a square, or a button, and the sketch starts on that plane. They are drawn only then; in every
+other state the view shows just the three axis lines, and the squares never change the camera. With a flat face selected no
+question is asked and no square is drawn. To edit an existing sketch, double-click its row in the Browser or
 its chip in the timeline, or choose Edit Sketch in their menus.
 
 **In sketch mode.** The camera turns to look at the plane, the model is dimmed, a grid is drawn and the left mouse button
@@ -159,6 +169,18 @@ The Settings window also has the switch Auto-fit view, off by default. With it o
 when a sketch starts or ends, not after a feature, an edit or a rebuild. Only you move it (orbit, pan, zoom, the view
 buttons and Zoom to Fit), except that opening a file fits the view once. With it on, the view also fits the model when
 its extent changes, and a new sketch turns the view to look straight at its plane.
+
+**Work area.** The row Work area chooses the colours of the 3D view only (background, grid, edges, sketch and overlay
+colours): Follow the app (the default), Light or Dark. Menus, header bar, timeline, browser and properties panel always keep
+the scheme of the application, so a dark application can have a light work area and the other way round. A change applies at
+once and is remembered.
+
+**Keyboard shortcuts.** The row Keyboard shortcuts opens a page that lists every shortcut by group (application, view, tools,
+the keys of the 3D view, sketch tools, sketch constraint keys, browser) with its action and keys. Click a row and press the
+new keys; a key that another action uses is refused with that action's name. This manual always lists the default keys; see
+[Changing a shortcut](shortcuts.md#changing-a-shortcut) for the details.
+
+![The keyboard shortcuts page of the Settings window](images/settings-shortcuts.png)
 
 ### Drawing tools
 
@@ -472,13 +494,37 @@ Copy (leave the original and make a new body for every copied body).
 
 ![The Scale dialog with a factor of 1.5](images/scale-dialog.png)
 
-**Purpose.** Scales bodies about the origin by one factor in every direction. Works on solid and imported mesh bodies.
+**Purpose.** Makes bodies larger or smaller about a point that stays where it is. Works on solid and imported mesh bodies.
 
 **Start it.** Create/Edit menu, Transform, Scale (`Ctrl+Alt+C`). It needs a body.
 
-**Fields.** Bodies; Factor (default 2, from 0.001 to 1000; 2 doubles every size).
+**Fields.**
 
-**Printing.** Scale a part by 1.02 to make up for shrinkage of the material. Messages: "Select the bodies to scale."
+- Bodies: the bodies to scale. A selected [group](#browser) of bodies brings all its bodies, hidden ones included.
+- Scale about: the point that stays fixed. Body centre (the default: the centre of the body's bounding box stays where it
+  was, so the body grows or shrinks in place), Coordinate origin, Selected face (the centre of a face you pick) or Selected
+  point or vertex (the Face or Point field then asks for it). The preview shows the point. With several bodies or a group,
+  Body centre is the common centre of all of them, so their distances change by the same factor and none moves away on its
+  own.
+- Uniform (on by default): one Factor for every direction, from 0.001 to 1000 (default 2; 2 doubles every size).
+- With Uniform off there are three factors, Factor X, Factor Y and Factor Z (each 0.001 to 1000, default 1), applied along
+  the X, Y and Z directions of the model. The fixed point works the same for each factor.
+
+![The Scale dialog with Uniform off: the factors 1.5, 1 and 2 and the three arrows at the block](images/scale-axes-dialog.png)
+
+**Curved surfaces.** With different factors a circle becomes an ellipse. Flat faces stay flat, but a curved surface
+(a cylinder, a sphere, a fillet) is turned into an approximated surface. The dialog shows a note under Uniform when the factors differ. With the same factor in every direction the shapes
+stay exact. If the kernel cannot do the scaling the step gets a red frame in the [Timeline](#timeline) with the reason, like
+any other failed step.
+
+**Handles.** In the 3D view an arrow (a line from the fixed point) sets the factor; with Uniform off there is one arrow per
+axis. See [Handles in the 3D view](on-canvas-handles.md).
+
+**Printing.** Scale a part by 1.02 to make up for shrinkage of the material. Scale one direction only (X 1.05, Y 1, Z 1) to
+make a part longer without touching its holes. Messages: "Select the bodies to scale."
+
+**Limits.** A step saved by an older version has one factor and scales about the coordinate origin, and still gives the same
+shape.
 
 ## Construct
 
@@ -574,10 +620,32 @@ points in the 3D view describes them (area, length, radius, position). The eye s
 construction plane or axis (hiding a body hides it from "All visible bodies" in the export too). Rename with a double
 click (on a sketch row a double click opens the sketch instead), `F2` or `Enter`; the entry checks the name as you
 type (empty, padded, too long or duplicate names are refused with the reason). Right click for Edit Sketch (or Edit
-Feature), Rename, Show Only, Show All, Suppress, Unsuppress and Delete. Delete (or the key `Delete`) asks first and
+Feature), Rename, Show Only, Show All, Suppress, Unsuppress, Group, Move to Group, Ungroup and Delete. Delete (or the key `Delete`) asks first and
 names the steps that depend on the item and will be flagged. Suppress turns a step off without deleting it. A row can
 carry a badge: an error (with the message), stale, suppressed, or "not built". Double-click a sketch row, or choose
 Edit Sketch, to edit the sketch.
+
+**Groups.** Bodies and sketches can be collected in named groups to keep a bigger model tidy. A group holds either bodies
+or sketches, and groups nest to any depth inside the Bodies and Sketches sections.
+
+![The browser with the group Housing, which holds the group Mounting parts with both bodies](images/browser-groups.png)
+
+- Make a group: pick rows and press the New group button at the top of the browser, choose Group in the right-click menu
+  (`Ctrl+G`), or drag items and groups onto a group (or out of one). Move to Group in the menu does the same without the
+  mouse. Dropping a body into a group of sketches, or the other way round, is refused with a note.
+- A group has a free name (duplicates are allowed). Rename it like any row: double click, `F2` or `Enter`.
+- The eye, selecting and the arrow that collapses or expands a group apply to everything inside it, nested groups included.
+- **A group in an operation.** When you select a group of bodies, every dialog with a Bodies field takes all its bodies,
+  nested ones included, as if you had picked them one by one: Move / Copy, Scale (about the common centre), Mirror,
+  Pattern, Combine, Fillet, Shell and the others. Bodies of the group that are hidden are included too, and stay hidden.
+  Sketches in a group are not affected by this.
+- Ungroup (right-click menu) and deleting a group move its contents to the group above, or to the section; they are never
+  deleted with it. Delete on an item deletes only that item.
+- A body made by a feature joins the group of the body it came from. A Combine result lands in the group of the target
+  body.
+- Groups are saved in the project file and come back as saved. They only organise the list: the timeline, the geometry and
+  every export are the same with and without groups, and the groups themselves are not exported.
+
 
 ### Timeline
 

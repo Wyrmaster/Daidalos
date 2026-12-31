@@ -1002,7 +1002,7 @@ procedure to measure by hand with the GTK inspector and what was optimised: `doc
 
 ## Manual (FR-11, `src/manual/`, `docs/manual/`)
 
-The manual is the Markdown pages of `docs/manual/` (`index.md`, `getting-started.md`, `tool-reference.md`,
+The manual is the Markdown pages of `docs/manual/` (`index.md`, `getting-started.md`, `tool-reference.md`, `on-canvas-handles.md`,
 `files-and-export.md`, `shortcuts.md`, `troubleshooting.md`) and the images of `docs/manual/images/`. They are the only
 copy of the text: `build.rs` writes `OUT_DIR/manual_data.rs` with an `include_str!`/`include_bytes!` entry per page and
 image and re-runs when the folder changes, so the manual is part of the binary and nothing is read at run time (it opens
@@ -1040,7 +1040,7 @@ xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- \
 drives the application into each state of the table `SHOTS` (empty document, sketch with constraints, Extrude dialog,
 Fillet dialog, timeline, Parameters dialog, Export dialog, Import dialog, measure card, browser, the plane buttons of
 New Sketch, the Create/Edit menu, the properties panel and the 14 dialogs of Revolve, Sweep, Loft, Combine, Chamfer, Shell,
-Hole, Draft, Mirror, Pattern, Move / Copy, Scale, Construction Plane and Construction Axis: 27 images, `tools.rs` has
+Hole, Draft, Mirror, Pattern, Move / Copy, Scale, Construction Plane and Construction Axis, plus (T-116, T-125) the Settings window and its shortcuts page, the Create/Edit bar, the browser with groups, Scale per axis, the handles of Move and Rotate (and a locked one) and the origin planes of a plane field: 36 images, `tools.rs` has
 the tool dialogs, which are opened and filled but never committed) with the drivers of
 the smoke run (`smoke_constraints`, `smoke_features`, `smoke_modify`, `smoke_panels`, `smoke_transfer`), renders the
 window's widget tree to a PNG file with a deterministic name (`<name>.png`) and exits non-zero when a state cannot be

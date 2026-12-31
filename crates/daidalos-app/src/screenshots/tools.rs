@@ -175,6 +175,84 @@ async fn scale(shell: &Shell) -> Result<(), String> {
   previewed(&form, "the scale preview").await
 }
 
+/// A dialog on the small block of the bracket demo (a plate and a block next to it): the handles of a body that is not
+/// bigger than the picture stand where they can be seen.
+async fn on_bracket_block(shell: &Shell, id: &str) -> Result<(Rc<FormSession>, RefValue), String> {
+  load(shell, "bracket", 8).await?;
+  let form = dialog(shell, id).await?;
+  let body = shell
+    .session
+    .document()
+    .bodies()
+    .last()
+    .map(|body| body.id)
+    .ok_or("the demo has no body")?;
+  Ok((form, RefValue::Body(body)))
+}
+
+/// Fits the isometric view to the model so that the handles (which stand away from the body) are in the picture.
+fn fitted(shell: &Shell) {
+  shell
+    .viewport
+    .show_view_fitted(crate::viewport::pose::StandardView::Isometric, false);
+}
+
+async fn scale_axes(shell: &Shell) -> Result<(), String> {
+  let (form, body) = on_bracket_block(shell, "scale").await?;
+  form.set_refs(transform::BODIES, vec![body]);
+  form.set_bool(transform::UNIFORM, false);
+  form.set_text(transform::FACTOR_X, "1.5");
+  form.set_text(transform::FACTOR_Y, "1");
+  form.set_text(transform::FACTOR_Z, "2");
+  fitted(shell);
+  previewed(&form, "the per-axis scale preview").await
+}
+
+/// Move with plain numbers: the three arrows stand at the block and can be dragged.
+async fn handles_move(shell: &Shell) -> Result<(), String> {
+  let (form, body) = on_bracket_block(shell, "move").await?;
+  form.set_refs(transform::BODIES, vec![body]);
+  fitted(shell);
+  previewed(&form, "the move preview with its arrows").await
+}
+
+/// Rotate: the ring about the chosen axis.
+async fn handles_rotate(shell: &Shell) -> Result<(), String> {
+  let (form, body) = on_bracket_block(shell, "move").await?;
+  form.set_refs(transform::BODIES, vec![body]);
+  form.set_bool(transform::ROTATE, true);
+  form.set_refs(
+    transform::AXIS,
+    vec![RefValue::Axis(daidalos_model::document::AxisRef::Origin {
+      axis: daidalos_model::document::OriginAxis::Z,
+    })],
+  );
+  form.set_text(transform::ANGLE, "30 deg");
+  fitted(shell);
+  previewed(&form, "the rotate preview with its ring").await
+}
+
+/// Move with a formula in X: that arrow is locked (grey), the other two are free.
+async fn handles_locked(shell: &Shell) -> Result<(), String> {
+  let (form, body) = on_bracket_block(shell, "move").await?;
+  form.set_refs(transform::BODIES, vec![body]);
+  form.set_text(transform::X, "5 mm + 5 mm");
+  fitted(shell);
+  previewed(&form, "the move preview with a locked arrow").await
+}
+
+/// Mirror with its plane field asking: the three origin planes are drawn and can be clicked.
+async fn pick_plane(shell: &Shell) -> Result<(), String> {
+  load(shell, "parts", 2).await?;
+  let (panel, form) = open(shell, "mirror").await.ok_or("the mirror dialog did not open")?;
+  let body = block_body(shell).ok_or("the demo has no body")?;
+  form.set_refs(mirror::BODIES, vec![RefValue::Body(body)]);
+  panel.set_select(mirror::PLANE, true);
+  // There is no plane yet, so there is no preview to wait for: the planes are drawn while the field asks.
+  sleep(1200).await;
+  Ok(())
+}
+
 async fn plane(shell: &Shell) -> Result<(), String> {
   load(shell, "parts", 2).await?;
   let form = dialog(shell, "plane").await?;
@@ -197,7 +275,15 @@ pub async fn enter(shell: &Shell, scene: Scene) -> Result<(), String> {
   match scene {
     Scene::Revolve | Scene::Sweep | Scene::Loft | Scene::Combine => features(shell, scene).await,
     Scene::Chamfer | Scene::Shell | Scene::Hole | Scene::Draft => modify(shell, scene).await,
-    Scene::Mirror | Scene::Pattern | Scene::Move | Scene::Scale => transform(shell, scene).await,
+    Scene::Mirror
+    | Scene::Pattern
+    | Scene::Move
+    | Scene::Scale
+    | Scene::ScaleAxes
+    | Scene::HandlesMove
+    | Scene::HandlesRotate
+    | Scene::HandlesLocked
+    | Scene::PickPlane => transform(shell, scene).await,
     _ => construct(shell, scene).await,
   }
 }
@@ -225,7 +311,19 @@ async fn transform(shell: &Shell, scene: Scene) -> Result<(), String> {
     Scene::Mirror => mirror(shell).await,
     Scene::Pattern => pattern(shell).await,
     Scene::Move => move_dialog(shell).await,
-    _ => scale(shell).await,
+    Scene::Scale => scale(shell).await,
+    other => handle_scene(shell, other).await,
+  }
+}
+
+/// The scenes of Scale per axis, the handles and the origin plane pick.
+async fn handle_scene(shell: &Shell, scene: Scene) -> Result<(), String> {
+  match scene {
+    Scene::ScaleAxes => scale_axes(shell).await,
+    Scene::HandlesMove => handles_move(shell).await,
+    Scene::HandlesRotate => handles_rotate(shell).await,
+    Scene::HandlesLocked => handles_locked(shell).await,
+    _ => pick_plane(shell).await,
   }
 }
 
@@ -257,6 +355,11 @@ pub const fn handles(scene: Scene) -> bool {
       | Scene::Pattern
       | Scene::Move
       | Scene::Scale
+      | Scene::ScaleAxes
+      | Scene::HandlesMove
+      | Scene::HandlesRotate
+      | Scene::HandlesLocked
+      | Scene::PickPlane
       | Scene::Plane
       | Scene::Axis
   )

@@ -226,6 +226,7 @@ The manual is part of the application: press F1, or choose Help in the main menu
 
 - [Getting started](docs/manual/getting-started.md): a first printable part in about 15 minutes.
 - [Tool reference](docs/manual/tool-reference.md): every tool and dialog, with short recipes.
+- [Handles in the 3D view](docs/manual/on-canvas-handles.md): drag arrows and rings, pick origin axes and planes.
 - [Files and export](docs/manual/files-and-export.md): save, open, recovery, import, export, units and printing tips.
 - [Keyboard shortcuts](docs/manual/shortcuts.md)
 - [Troubleshooting](docs/manual/troubleshooting.md)
