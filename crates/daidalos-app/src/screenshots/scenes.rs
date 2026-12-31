@@ -162,10 +162,14 @@ async fn shortcuts_page(shell: &Shell) -> Result<(), String> {
   Ok(())
 }
 
-/// The bracket with nothing selected: the Create/Edit bar with Join, Cut and Intersect enabled (two solid bodies).
+/// The bracket with both bodies selected: the Create/Edit bar with Join, Cut and Intersect enabled (two solid bodies).
 async fn edit_bar(shell: &Shell) -> Result<(), String> {
   reached(load_bracket(shell).await, "the bracket demo")?;
-  shell.viewport.selection().clear();
+  let (plate, block) = bodies(shell).ok_or("the demo has no two bodies")?;
+  shell
+    .viewport
+    .selection()
+    .set([SelectionItem::Body(plate), SelectionItem::Body(block)]);
   let shown = wait_for(|| {
     shell.tools.edit_bar_buttons().is_some_and(|buttons| {
       buttons
@@ -175,7 +179,9 @@ async fn edit_bar(shell: &Shell) -> Result<(), String> {
   })
   .await;
   reached(shown, "the Create/Edit bar with Join, Cut and Intersect enabled")?;
-  sleep(600).await;
+  let drawn = wait_for(|| crate::smoke_input::painted(shell, "daidalos-edit-bar")).await;
+  reached(drawn, "the Create/Edit bar drawn")?;
+  sleep(300).await;
   Ok(())
 }
 

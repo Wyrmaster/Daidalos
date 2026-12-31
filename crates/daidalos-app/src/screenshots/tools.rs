@@ -169,9 +169,10 @@ async fn move_dialog(shell: &Shell) -> Result<(), String> {
 }
 
 async fn scale(shell: &Shell) -> Result<(), String> {
-  let (form, body) = on_block(shell, "scale").await?;
+  let (form, body) = on_bracket_block(shell, "scale").await?;
   form.set_refs(transform::BODIES, vec![body]);
   form.set_text(transform::FACTOR, "1.5");
+  fitted(shell);
   previewed(&form, "the scale preview").await
 }
 

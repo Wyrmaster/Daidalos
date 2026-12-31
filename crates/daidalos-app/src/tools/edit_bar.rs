@@ -10,6 +10,19 @@ use daidalos_model::rebuild::Model;
 use super::registry::ToolRegistry;
 use crate::session::Snapshot;
 
+/// The top margin of the bar in the work area, and the height it takes (flat icon buttons in an OSD box, as drawn).
+pub const BAR_TOP: i32 = 10;
+pub const BAR_HEIGHT: i32 = 42;
+
+/// The top margin of what else stands at the top left of the work area (the Measure card): below the bar with a gap, so
+/// the bar never covers it.
+pub const BELOW_BAR: i32 = BAR_TOP + BAR_HEIGHT + 10;
+
+const _: () = assert!(
+  BELOW_BAR >= BAR_TOP + BAR_HEIGHT + 8,
+  "what stands below the bar clears it with a gap"
+);
+
 /// One button of the bar.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditButton {

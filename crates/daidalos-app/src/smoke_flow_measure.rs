@@ -4,6 +4,7 @@
 //! apart). The properties panel is read for the same selection.
 
 use glam::Vec3;
+use gtk::prelude::*;
 
 use crate::smoke::{Report, sleep};
 use crate::smoke_flow::{CTRL, selected, world_pixel};
@@ -148,6 +149,40 @@ async fn toggle_measure(shell: &Shell, input: &RealInput, report: &Report, on: b
   );
 }
 
+/// The Measure card is not covered by the Create/Edit bar and does not reach the view cube (the bar and the card are
+/// overlays of the same corner of the viewport).
+fn card_free(shell: &Shell, report: &Report) {
+  let Some(card) = crate::smoke_input::with_class(shell, "daidalos-measure") else {
+    report.borrow_mut().check("flow: the Measure card is shown", false);
+    return;
+  };
+  let area = |widget: &gtk::Widget| widget.compute_bounds(&shell.window);
+  let bar = crate::smoke_input::with_class(shell, "daidalos-edit-bar")
+    .and_then(|bar| bar.ancestor(gtk::ScrolledWindow::static_type()))
+    .and_then(|scroll| area(&scroll));
+  let cube = {
+    let view = area(&shell.viewport.widget);
+    view.map(|view| {
+      let side = crate::viewport::cube::CUBE_SIZE.min(view.width().min(view.height()) * 0.4);
+      let margin = crate::viewport::cube::CUBE_MARGIN;
+      gtk::graphene::Rect::new(view.x() + view.width() - side - margin, view.y() + margin, side, side)
+    })
+  };
+  let card = area(&card);
+  let apart = |other: &Option<gtk::graphene::Rect>| match (&card, other) {
+    (Some(card), Some(other)) => card.intersection(other).is_none(),
+    _ => false,
+  };
+  report.borrow_mut().check(
+    &format!("flow: the Measure card ({card:?}) is not covered by the Create/Edit bar ({bar:?})"),
+    bar.is_some() && apart(&bar),
+  );
+  report.borrow_mut().check(
+    &format!("flow: the Measure card does not reach the view cube ({cube:?})"),
+    apart(&cube),
+  );
+}
+
 /// Turns the measure tool on with Ctrl+M, measures an edge, a profile and two vertices of the finished sketch, and turns
 /// it off again.
 pub(crate) async fn run(shell: &Shell, input: &RealInput, report: &Report) {
@@ -156,6 +191,7 @@ pub(crate) async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   check_hover(shell, input, report).await;
   toggle_measure(shell, input, report, true).await;
   check_edge(shell, input, report).await;
+  card_free(shell, report);
   check_profile(shell, input, report).await;
   check_vertices(shell, input, report).await;
   toggle_measure(shell, input, report, false).await;

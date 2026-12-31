@@ -151,7 +151,7 @@ edit it."
 
 ### Grid snap and the settings window
 
-![The Settings window with the grid snap precision](images/settings-window.png)
+![The Settings window with the grid snap precision, Auto-fit, the Work area colours and the Keyboard shortcuts row](images/settings-window.png)
 
 Grid snapping is on whenever a sketch starts. The Grid button in the sketch tool column switches it off and on; its tooltip
 shows the state and the precision ("Snap to the grid, 0.25 mm: on"). With snapping on, a point you place with the mouse
@@ -513,8 +513,8 @@ Copy (leave the original and make a new body for every copied body).
 ![The Scale dialog with Uniform off: the factors 1.5, 1 and 2 and the three arrows at the block](images/scale-axes-dialog.png)
 
 **Curved surfaces.** With different factors a circle becomes an ellipse. Flat faces stay flat, but a curved surface
-(a cylinder, a sphere, a fillet) is turned into an approximated surface. The dialog shows a note under Uniform when the factors differ. With the same factor in every direction the shapes
-stay exact. If the kernel cannot do the scaling the step gets a red frame in the [Timeline](#timeline) with the reason, like
+(a cylinder, a sphere, a fillet) is turned into an approximated surface. The dialog shows a note under Uniform when the
+factors differ. With the same factor in every direction the shapes stay exact. If the kernel cannot do the scaling the step gets a red frame in the [Timeline](#timeline) with the reason, like
 any other failed step.
 
 **Handles.** In the 3D view an arrow (a line from the fixed point) sets the factor; with Uniform off there is one arrow per
@@ -620,8 +620,8 @@ points in the 3D view describes them (area, length, radius, position). The eye s
 construction plane or axis (hiding a body hides it from "All visible bodies" in the export too). Rename with a double
 click (on a sketch row a double click opens the sketch instead), `F2` or `Enter`; the entry checks the name as you
 type (empty, padded, too long or duplicate names are refused with the reason). Right click for Edit Sketch (or Edit
-Feature), Rename, Show Only, Show All, Suppress, Unsuppress, Group, Move to Group, Ungroup and Delete. Delete (or the key `Delete`) asks first and
-names the steps that depend on the item and will be flagged. Suppress turns a step off without deleting it. A row can
+Feature), Rename, Show Only, Show All, Suppress, Unsuppress, Group, Move to Group, Ungroup and Delete. Delete (or the key
+`Delete`) asks first and names the steps that depend on the item and will be flagged. Suppress turns a step off without deleting it. A row can
 carry a badge: an error (with the message), stale, suppressed, or "not built". Double-click a sketch row, or choose
 Edit Sketch, to edit the sketch.
 
@@ -645,7 +645,6 @@ or sketches, and groups nest to any depth inside the Bodies and Sketches section
   body.
 - Groups are saved in the project file and come back as saved. They only organise the list: the timeline, the geometry and
   every export are the same with and without groups, and the groups themselves are not exported.
-
 
 ### Timeline
 

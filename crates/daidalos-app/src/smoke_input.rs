@@ -477,6 +477,19 @@ pub fn with_class(shell: &Shell, class: &str) -> Option<gtk::Widget> {
   find(shell.window.upcast_ref(), &|widget| widget.has_css_class(class))
 }
 
+/// Whether the last frame holds something of the widget with this style class: its own paintable renders to a node
+/// (a widget that is mapped and placed but was drawn as nothing gives none). The check for a bar that is "there" but
+/// not painted.
+pub fn painted(shell: &Shell, class: &str) -> bool {
+  let Some(widget) = with_class(shell, class) else {
+    return false;
+  };
+  let (width, height) = (f64::from(widget.width()), f64::from(widget.height()));
+  let snapshot = gtk::Snapshot::new();
+  gtk::WidgetPaintable::new(Some(&widget)).snapshot(&snapshot, width, height);
+  snapshot.to_node().is_some()
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

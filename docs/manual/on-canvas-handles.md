@@ -17,8 +17,9 @@ and planes of the model for the dialog fields that ask for them.
 - **Units.** A drag writes the unit of the field (`mm`, `deg`); a value typed as `1 in` reads `25.4 mm` after a drag.
 - **The camera stays.** Showing or dragging a handle never moves the view. The handle has a constant size on the screen, is
   drawn over the model (a body never hides it), and lights up with a changed cursor when the pointer is within a few pixels
-  of it. A click anywhere else picks as before, see [Picking](tool-reference.md#how-the-tools-work). A handle that points
-  almost straight at you, or lies behind the camera, is not offered; turn the view or type the value.
+  of it. A click anywhere else picks as before, see [Picking](tool-reference.md#how-the-tools-work). A handle that lies
+  behind the camera is not shown. One that points almost straight at you is drawn but cannot be dragged; turn the view or
+  type the value.
 
 ## Which dialog has which handle
 
@@ -27,11 +28,11 @@ and planes of the model for the dialog fields that ask for them.
 | [Extrude](tool-reference.md#extrude) (also Cut) | One arrow along the normal of the profile, at its centre. Dragging through zero reverses the direction (a negative distance). Symmetric and two-sided stay options of the dialog. |
 | [Revolve](tool-reference.md#revolve) | A ring for the angle. |
 | [Construction Plane](tool-reference.md#construction-plane) | An arrow along the normal of the plane for the offset. |
-| [Move / Copy](tool-reference.md#move--copy) | Three arrows, X, Y and Z, each dragged on its own and changing only its own field. With Rotate on, one ring about the chosen axis for the angle. |
+| [Move / Copy](tool-reference.md#move--copy) | Three arrows, X, Y and Z, each dragged on its own and changing only its own field. With Rotate on, a ring about the chosen axis for the angle comes in addition to the three arrows. |
 | [Scale](tool-reference.md#scale) | An arrow on a line from the fixed point for the factor; with Uniform off, three arrows, one per axis. |
 | [Fillet](tool-reference.md#fillet), [Chamfer](tool-reference.md#chamfer), [Shell](tool-reference.md#shell) | An arrow at the picked edge or face for the radius, the distance or the thickness. |
 | [Hole](tool-reference.md#hole) | An arrow for the depth. |
-| [Pattern](tool-reference.md#pattern) | With a rectangular pattern, an arrow for the spacing. |
+| [Pattern](tool-reference.md#pattern) | With a rectangular pattern, one arrow per direction, each for the spacing of its own direction (the second arrow appears when "second direction" is on). |
 
 Mirror and Combine have no handle. For several bodies or a group of bodies, the arrows and rings of Move, Rotate and Scale
 sit at their common centre.

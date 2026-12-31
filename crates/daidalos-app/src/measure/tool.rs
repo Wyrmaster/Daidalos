@@ -93,7 +93,7 @@ impl MeasureTool {
     }
     card.add_css_class("card");
     card.add_css_class("daidalos-measure");
-    card.set_margin_top(12);
+    card.set_margin_top(crate::tools::edit_bar::BELOW_BAR);
     card.set_margin_start(12);
     card.set_halign(gtk::Align::Start);
     card.set_valign(gtk::Align::Start);
