@@ -4,8 +4,9 @@
 //! pick, a quad is the pick where no face is.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
-use daidalos_model::document::{Document, OriginPlane};
+use daidalos_model::document::{BodyId, Document, OriginPlane};
 use glam::Vec2;
 
 use super::origin::OriginPick;
@@ -19,6 +20,15 @@ pub(super) struct PlaneChoice {
   /// The lit face and its edges, drawn as its outline.
   face: Cell<Option<SelectionItem>>,
   outline: RefCell<Vec<SelectionItem>>,
+  /// Which faces can carry a sketch, asked of the kernel once per model (`is_planar`).
+  planar: RefCell<PlanarCache>,
+}
+
+/// Planarity answers for one model (the address of its `Arc`).
+#[derive(Default)]
+struct PlanarCache {
+  model: usize,
+  faces: HashMap<(BodyId, u32), bool>,
 }
 
 /// What lights up.
@@ -85,8 +95,21 @@ impl Viewport {
     let SelectionItem::Face { body, index } = *face else {
       return false;
     };
-    let model = self.state.borrow().model.clone();
-    model.is_some_and(|model| model.face_plane(body, index as usize).is_some())
+    let Some(model) = self.state.borrow().model.clone() else {
+      return false;
+    };
+    let mut cache = self.plane_choice.planar.borrow_mut();
+    let id = std::sync::Arc::as_ptr(&model) as usize;
+    if cache.model != id {
+      *cache = PlanarCache {
+        model: id,
+        faces: HashMap::new(),
+      };
+    }
+    *cache
+      .faces
+      .entry((body, index))
+      .or_insert_with(|| model.face_plane(body, index as usize).is_some())
   }
 
   /// Lights `what` and nothing else: the quad, or the face with its outline.

@@ -514,6 +514,10 @@ impl Viewport {
   fn arm_fit(state: &mut State) {
     let first = state.scene.body_count() == 0;
     let open = std::mem::take(&mut state.fit_on_open);
+    if open {
+      // Another file: a sketch of the old document ends later and must not turn the camera back to its old view.
+      state.sketch_view = None;
+    }
     if open || state.auto_fit {
       state.fit_pending = true;
       state.fitted_first = !(open || first);
@@ -1156,6 +1160,12 @@ impl Viewport {
   /// Turns the camera to look straight at a sketch plane, from its normal side with the plane's x to the right and y
   /// up, moving the target onto the plane and keeping the distance (a sketch tool does this when it starts).
   pub fn look_at_frame(&self, frame: &SketchFrame, animate: bool) {
+    // The owner chose this view (the Look At button): finishing the sketch does not undo it.
+    self.user_moved();
+    self.turn_to_plane(frame, animate);
+  }
+
+  fn turn_to_plane(&self, frame: &SketchFrame, animate: bool) {
     self.state.borrow_mut().fit_pending = false;
     {
       let mut state = self.state.borrow_mut();
@@ -1171,7 +1181,7 @@ impl Viewport {
   /// fit that the setting asks for. Another sketch that starts while one is open keeps the first held camera.
   pub fn enter_sketch_view(&self, frame: &SketchFrame, animate: bool) {
     self.state.borrow_mut().hold_sketch_view();
-    self.look_at_frame(frame, animate);
+    self.turn_to_plane(frame, animate);
   }
 
   /// The sketch ended (finished, cancelled, undone): the camera turns back to the one held when it started, unless the
@@ -1564,6 +1574,27 @@ mod tests {
       state.sketch_view.map(|view| view.held),
       Some(before),
       "held where the turn ends"
+    );
+  }
+
+  #[test]
+  fn opening_another_file_drops_the_held_camera_so_nothing_is_restored() {
+    let mut state = state();
+    turn_to_plane(&mut state);
+    state.fit_on_open = true;
+    Viewport::arm_fit(&mut state);
+    assert!(state.sketch_view.is_none());
+    assert!(!state.release_sketch_view(true));
+  }
+
+  #[test]
+  fn the_look_at_button_counts_as_the_owner_choosing_a_view() {
+    let mut state = state();
+    turn_to_plane(&mut state);
+    state.owner_moved();
+    assert!(
+      !state.release_sketch_view(true),
+      "finishing does not undo the owner's view"
     );
   }
 

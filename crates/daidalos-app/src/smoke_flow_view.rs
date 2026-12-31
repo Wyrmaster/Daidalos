@@ -363,8 +363,9 @@ async fn hover_a_face(shell: &Shell, input: &RealInput, report: &Report, at: (f6
     Some(SelectionItem::Face { body, .. }) => shell.session.document().body(body).map(|body| body.name.clone()),
     _ => None,
   };
-  let name = format!("Face of {}", body.unwrap_or_default());
-  let named = wait_for(|| hint(shell).starts_with(&name)).await;
+  let body = body.unwrap_or_default();
+  let name = format!("Face of {body}");
+  let named = !body.is_empty() && wait_for(|| hint(shell).starts_with(&name)).await;
   let outline = shell.viewport.plane_choice_outline().len();
   report.borrow_mut().check(
     &format!(
