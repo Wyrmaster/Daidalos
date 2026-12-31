@@ -10,6 +10,7 @@
 //!   their pickers offer, `overlays.rs` what they draw in the viewport.
 //! - `widgets.rs`: the GTK rendering of a form (libadwaita rows).
 
+pub mod before;
 pub mod candidates;
 pub mod capture;
 pub mod chain;
@@ -46,6 +47,8 @@ pub mod widgets;
 mod testkit;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_before;
 #[cfg(test)]
 mod tests_features;
 #[cfg(test)]

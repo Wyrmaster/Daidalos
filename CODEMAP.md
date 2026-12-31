@@ -83,7 +83,7 @@ Dependencies point down only: `app -> io -> model -> {sketch, kernel}`; `daidalo
 ## Gotchas
 
 - GTK list views do not bind an item again when `items_changed` reports the same `GObject` at that position: replace the object (`splice`) to refresh a row (`browser/mod.rs::apply`).
-- Feature dialogs preview on a scratch copy of the document with a forked `Engine` of their own (`Session::fork_engine`, `forms/preview.rs`), never on the session's engine or history. A tool changes the document only with a `Command` through `Session::edit` (`tools/command.rs`). Everything the app does not use outside tests must be `#[cfg(test)]` or reached by the smoke run (dead code is denied).
+- Feature dialogs preview on a scratch copy of the document with a forked `Engine` of their own (`Session::fork_engine`, `forms/preview.rs`), never on the session's engine or history. The dialog of an edited step gets the model before that step as its handle base model (`forms/before.rs`). A tool changes the document only with a `Command` through `Session::edit` (`tools/command.rs`). Everything the app does not use outside tests must be `#[cfg(test)]` or reached by the smoke run (dead code is denied).
 - A body's eye is the document's `Body::visible` (`Session::set_visible`, undoable, no rebuild); sketch and construction visibility is `session::ViewState`.
 
 - The viewport asks for an OpenGL ES 3.0 context: NVIDIA's EGL on Wayland refuses a desktop GL 3.3 one (GTK itself runs on GLES). GL function pointers come from libepoxy by `dlopen` (`viewport/gl/loader.rs`); libepoxy's variables hold lazy stubs until the function was called once, so the loader swaps stubs for the real pointers (libGLESv2, else `eglGetProcAddress`; OpenGL ES only).

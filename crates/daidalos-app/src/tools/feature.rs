@@ -12,10 +12,11 @@ use glam::Vec2;
 use super::event::ToolEvent;
 use super::overlay::{Anchor, OverlayItem, Stroke};
 use super::tool::{Tool, ToolHost, ToolState};
+use crate::forms::before;
 use crate::forms::editor::StepEditor;
 use crate::forms::field::RefKind;
 use crate::forms::picker::waiting_hint;
-use crate::forms::preview::PreviewStatus;
+use crate::forms::preview::{PreviewJob, PreviewStatus};
 use crate::forms::session::{FormMode, FormSession, Request};
 use crate::viewport::controls::ViewportMode;
 
@@ -27,6 +28,8 @@ pub struct FeatureTool {
   state: ToolState,
   /// The preview model the viewport shows now.
   shown: Option<Arc<Model>>,
+  /// The rebuild of the model before the edited step, until it gives the dialog its base model.
+  base_job: Option<Box<dyn PreviewJob>>,
 }
 
 impl FeatureTool {
@@ -48,6 +51,7 @@ impl FeatureTool {
       form: None,
       state: ToolState::Idle,
       shown: None,
+      base_job: None,
     }
   }
 
@@ -65,6 +69,25 @@ impl FeatureTool {
     }
     host.show_preview(model.clone());
     self.shown = model;
+  }
+
+  /// An edited step has no base model until the rebuild before it is done (the arrows wait instead of standing at the
+  /// bodies after the step); a new step takes the model on screen.
+  fn open_base(&mut self, form: &FormSession, host: &mut dyn ToolHost) {
+    match self.mode {
+      FormMode::Create => form.set_base_model(host.model()),
+      FormMode::Edit(step) => {
+        self.base_job = before::start(&host.document(), step, &host.preview_backend());
+      }
+    }
+  }
+
+  fn take_base(&mut self, form: &FormSession) {
+    let Some(result) = self.base_job.as_mut().and_then(|job| job.poll()) else {
+      return;
+    };
+    self.base_job = None;
+    form.set_base_model(result.model);
   }
 
   fn run_request(&mut self, request: Request, host: &mut dyn ToolHost) {
@@ -137,7 +160,7 @@ impl Tool for FeatureTool {
     );
     match created {
       Ok(form) => {
-        form.set_base_model(host.model());
+        self.open_base(&form, host);
         form.take_profiles(&host.selection());
         host.present_form(Rc::clone(&form));
         self.form = Some(form);
@@ -158,6 +181,7 @@ impl Tool for FeatureTool {
     let Some(form) = self.form.clone() else {
       return;
     };
+    self.take_base(&form);
     if let Some(request) = form.take_request() {
       self.run_request(request, host);
       return;
@@ -173,6 +197,7 @@ impl Tool for FeatureTool {
     let result = form.confirm().and_then(|command| host.execute(command));
     match result {
       Ok(_) => {
+        self.base_job = None;
         form.close();
         host.close_form();
         self.state = ToolState::Committed;
@@ -182,6 +207,7 @@ impl Tool for FeatureTool {
   }
 
   fn cancel(&mut self, host: &mut dyn ToolHost) {
+    self.base_job = None;
     if let Some(form) = self.form.take() {
       form.close();
       host.close_form();

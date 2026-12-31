@@ -852,7 +852,7 @@ view cube, camera and every pick in `controls.rs`, drag, writes through `HandleH
 the cairo drawing on a drawing area over the viewport. A drag writes a plain number into the field text through
 `FormSession::set_text`; a field that is not one plain number locks its handle (`forms/handles.rs` `is_plain_number`).
 Real-drag checks (Extrude, Move per axis, Rotate, Scale, with the committed step and the model): `smoke_flow_handles.rs`. Design: `docs/dev/handles-design.md`.
-Only the dialogs that have a base model (the tool dialogs that open on the model) have handles: the sketching, edit and pattern-path forms do not. In Edit mode the base model already holds the edited step, so the arrows of Move, Scale and the pattern stand where the bodies are after the step (the dragged value is still right). A drag past the field's range stays at the range (a factor never below 0.001, a radius, depth or thickness never below its minimum).
+Only the dialogs that have a base model (the tool dialogs that open on the model) have handles: the sketching, edit and pattern-path forms do not. In Edit mode the base model is the model as built just before the edited step (`forms/before.rs`: the form's document with the rollback marker on the nearest earlier step that is not suppressed, rebuilt once when the dialog opens), so the arrows of Move, Scale and the pattern stand at the bodies as they were before the step; they appear when that rebuild is done, and there are none when no step comes before it or an earlier step fails. A drag past the field's range stays at the range (a factor never below 0.001, a radius, depth or thickness never below its minimum).
 
 ### Controls
 

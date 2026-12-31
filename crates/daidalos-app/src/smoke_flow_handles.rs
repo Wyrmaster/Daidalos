@@ -209,6 +209,47 @@ fn ring_ends(shell: &Shell) -> Option<((f64, f64), (f64, f64))> {
   window(*around.get(2)?).zip(window(*around.get(14)?))
 }
 
+/// Opens the dialog of the last step and gives the x arrow's origin and the field text once the arrow is there.
+async fn reopen_last(shell: &Shell) -> (bool, Option<Vec3>, Option<String>) {
+  let step = shell.session.document().timeline().last().map(|step| step.id);
+  if let Some(step) = step {
+    shell.tools.edit_step(step);
+  }
+  crate::smoke_panels::wait_for(|| shell.tools.active_tool() == Some("move")).await;
+  let arrow = crate::smoke_panels::wait_for(|| shell.viewport.handle_line("x").is_some()).await;
+  let origin = shell.viewport.handle_line("x").map(|(origin, _, _)| origin);
+  let value = shell.tools.form().map(|form| form.values().text("x").to_string());
+  (arrow, origin, value)
+}
+
+/// Editing a Move step that exists: the arrows stand at the block as it was before the step (the dialog's base model has
+/// no edited step), not where the step left it (T-132).
+async fn edit_existing_move(ctx: Context<'_>) {
+  let (shell, input, report) = ctx;
+  let Some((dialog, before)) = open_on_block(ctx, ("move", "Move", KEY_M)).await else {
+    return;
+  };
+  let Some(block) = block_solid(shell) else {
+    return;
+  };
+  dialog.1.set_text("x", "15");
+  let wanted = |kind: &StepKind| matches!(kind, StepKind::Move(step) if step.translation[0].as_str() == "15");
+  commit_and_compare(ctx, &dialog, ("move", "move", before), &wanted).await;
+  let (arrow, origin, value) = reopen_last(shell).await;
+  let centre = (block.min[0] + block.max[0]) / 2.0;
+  report.borrow_mut().check(
+    &format!(
+      "flow: Move, editing the existing step puts the x arrow at the block before the step (x {centre:.1}, not {:.1}): \
+      arrow {arrow}, origin {origin:?}, field {value:?}",
+      centre + 15.0
+    ),
+    arrow && value.as_deref() == Some("15") && origin.is_some_and(|at| (f64::from(at.x) - centre).abs() < 0.05),
+  );
+  input.key(crate::smoke_flow::ESCAPE).await;
+  sleep(250).await;
+  undo_to(shell, before).await;
+}
+
 /// Rotate: the ring about the chosen axis; the drag runs the way the ring's line is drawn (the positive way), so the angle
 /// must grow, and by less than a half turn.
 async fn rotate_ring(ctx: Context<'_>, dialog: &Dialog) -> String {
@@ -380,6 +421,7 @@ pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
     .show_view_fitted(crate::viewport::pose::StandardView::Isometric, false);
   shell.viewport.settle_camera();
   move_arrows((shell, input, report)).await;
+  edit_existing_move((shell, input, report)).await;
   rotate_ring_step((shell, input, report)).await;
   scale_arrow((shell, input, report)).await;
   // The next parts of the flow expect the view they had.
