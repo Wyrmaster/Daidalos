@@ -95,3 +95,7 @@ Waits for your approval. The first step is a design look at how overlays, picks 
 ## Part 12: Picking origin axes and planes, and Scale per axis (FR-27, FR-25)
 
 Waits for your approval. Clicking an origin axis line or plane square will fill a dialog field exactly like the list does; the squares appear only while a field asks for a plane. Scale gets separate X, Y and Z factors: solids get approximated curved surfaces in that case (a circle becomes an ellipse), meshes do not. Risks: planes seen edge-on are hard to click (the list stays), and unusual shapes may fail when stretched (shown as a normal error).
+
+## Part 13: Face-on view for sketches and plane hover feedback (FR-28, FR-29)
+
+Approved. Starting a sketch holds the camera you had and turns it smoothly to look straight at the plane, keeping your zoom and centre; finishing, cancelling or undoing the sketch turns it back, unless you orbited, panned or zoomed while sketching. This is the only automatic camera change. While the plane is chosen, the plane square or flat face under the pointer lights up as a filled surface with a bold outline and the line at the bottom names it ("XY plane", "Face of Body"); only things that can carry a sketch light up, and moving away removes the light and the name at once. Risks: a smoke run that clicks by world point after a sketch now finds the camera back in the 3D view (the flow part was adjusted).

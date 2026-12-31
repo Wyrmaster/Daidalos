@@ -183,10 +183,15 @@ pub trait ToolHost {
   fn set_origin_planes(&mut self, shown: bool);
   /// Turns the camera to look straight at a sketch plane (animated).
   fn look_at_plane(&mut self, frame: &SketchFrame);
-  /// Whether the setting "Auto-fit view" is on: only then does a sketch turn the view to its plane by itself (FR-19).
-  fn auto_fit(&self) -> bool {
-    false
-  }
+  /// A sketch is entered (FR-28): holds the camera and turns it to look straight at the sketch plane. The only change of
+  /// the camera that a tool makes by itself.
+  fn enter_sketch_view(&mut self, frame: &SketchFrame);
+  /// The sketch ended: the camera turns back to the one held when it started, unless the owner moved it meanwhile.
+  fn leave_sketch_view(&mut self);
+  /// Whether the pointer is chosing a sketch plane (FR-29): the origin planes and the planar faces under it light up.
+  fn set_plane_choice(&mut self, on: bool);
+  /// The name of the plane or planar face that is lit while a sketch plane is chosen ('XY plane', 'Face of Body 1').
+  fn hover_name(&self) -> Option<String>;
   /// The pixel (logical, origin top left) a point in space is at in the current view; `None` behind the camera.
   fn project(&self, point: glam::Vec3) -> Option<glam::Vec2>;
   /// The part of a sketch plane the viewport shows, as (u min, v min, u max, v max); `None` when the camera does not see
@@ -225,6 +230,11 @@ pub trait Tool {
   /// Whether the three origin plane quads are shown for a click that chooses a plane (a new sketch waiting for its
   /// plane, FR-18).
   fn origin_planes(&self) -> bool {
+    false
+  }
+  /// Whether the tool waits for the owner to choose the plane of a new sketch: the viewport then lights up the origin
+  /// plane or planar face under the pointer (FR-29).
+  fn plane_choice(&self) -> bool {
     false
   }
   /// The pointer shape, a CSS cursor name.
@@ -274,6 +284,9 @@ pub trait Tool {
   fn confirm(&mut self, host: &mut dyn ToolHost);
   /// Ends the tool without a change and cleans up (also when another tool is chosen).
   fn cancel(&mut self, host: &mut dyn ToolHost);
+  /// The tool is over, whichever way it ended (Finish, Escape, another tool, an undo that removed its step): the last
+  /// call, to give back what the tool took from the host.
+  fn finished(&mut self, _host: &mut dyn ToolHost) {}
 }
 
 /// What the controller has set on the host for the tool.
@@ -282,6 +295,7 @@ struct Applied {
   mode: ViewportMode,
   filter: Option<PickFilter>,
   planes: bool,
+  choice: bool,
 }
 
 /// Keeps one tool active.
@@ -416,10 +430,12 @@ impl ToolController {
       mode: tool.mode(),
       filter: tool.pick_filter(),
       planes: tool.origin_planes(),
+      choice: tool.plane_choice(),
     };
     if self.applied != Some(wanted) {
       host.set_viewport_mode(wanted.mode);
       host.set_origin_planes(wanted.planes);
+      host.set_plane_choice(wanted.choice);
       if self.applied.map(|applied| applied.filter) != Some(wanted.filter) {
         host.set_pick_filter(wanted.filter);
       }
@@ -433,9 +449,11 @@ impl ToolController {
   }
 
   fn finish(&mut self, host: &mut dyn ToolHost) {
-    if let Some(tool) = self.tool.take() {
+    if let Some(mut tool) = self.tool.take() {
       self.last_end = Some((tool.id(), tool.state()));
+      tool.finished(host);
     }
+    host.set_plane_choice(false);
     host.set_viewport_mode(ViewportMode::Select);
     host.set_pick_filter(None);
     host.set_origin_planes(false);
@@ -508,8 +526,12 @@ pub mod fake {
     pub looked_at: Vec<SketchFrame>,
     /// Every `set_origin_planes` call.
     pub origin_planes: Vec<bool>,
-    /// The setting "Auto-fit view".
-    pub auto_fit: bool,
+    /// Every `enter_sketch_view` and `leave_sketch_view` call: the frame turned to, or `None` for the way back.
+    pub sketch_views: Vec<Option<SketchFrame>>,
+    /// Every `set_plane_choice` call.
+    pub plane_choices: Vec<bool>,
+    /// What `hover_name` says.
+    pub hovered: Option<String>,
     /// Millimetres per pixel.
     pub pixel_size: f32,
     /// How points of space become pixels; by default x times 10 and y times -10 (the view of the XY plane, y up).
@@ -539,7 +561,9 @@ pub mod fake {
         selected: Vec::new(),
         looked_at: Vec::new(),
         origin_planes: Vec::new(),
-        auto_fit: false,
+        sketch_views: Vec::new(),
+        plane_choices: Vec::new(),
+        hovered: None,
         pixel_size: 0.1,
         projection: None,
         bodies: Vec::new(),
@@ -641,8 +665,20 @@ pub mod fake {
       self.looked_at.push(*frame);
     }
 
-    fn auto_fit(&self) -> bool {
-      self.auto_fit
+    fn enter_sketch_view(&mut self, frame: &SketchFrame) {
+      self.sketch_views.push(Some(*frame));
+    }
+
+    fn leave_sketch_view(&mut self) {
+      self.sketch_views.push(None);
+    }
+
+    fn set_plane_choice(&mut self, on: bool) {
+      self.plane_choices.push(on);
+    }
+
+    fn hover_name(&self) -> Option<String> {
+      self.hovered.clone()
     }
 
     fn visible_bounds(&self, _: &SketchFrame) -> Option<(f64, f64, f64, f64)> {

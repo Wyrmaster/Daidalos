@@ -48,6 +48,8 @@ pub struct SketchTool {
   planes: Vec<(u64, String)>,
   /// The step this tool made when it started a new sketch: an empty one is not kept when the tool ends.
   created: Option<StepId>,
+  /// While the plane is chosen: the name of the plane or face under the pointer (FR-29).
+  hovered: Option<String>,
 }
 
 /// The palette action of the button that chooses an origin plane; a click on the plane's quad sends the same one.
@@ -107,6 +109,7 @@ impl SketchTool {
       backdrop: Rc::default(),
       planes: Vec::new(),
       created: None,
+      hovered: None,
     })
   }
 
@@ -230,9 +233,8 @@ impl SketchTool {
     work.scale(f64::from(host.pixel_size()));
     work.adopt_bindings(&document);
     host.set_selection(Vec::new());
-    if host.auto_fit() {
-      host.look_at_plane(&frame);
-    }
+    // The one automatic change of the camera (FR-28): face-on to the plane, held camera given back when the sketch ends.
+    host.enter_sketch_view(&frame);
     self.work = Some(work);
     self.state = ToolState::Active;
     self.refresh_overlay(host);
@@ -526,7 +528,10 @@ impl Tool for SketchTool {
 
   fn hint(&self) -> String {
     match &self.work {
-      None => "Click a planar face, or choose a plane with the buttons.".into(),
+      None => match &self.hovered {
+        Some(name) => format!("{name}: click to sketch on it."),
+        None => "Click a planar face, or choose a plane with the buttons.".into(),
+      },
       Some(work) => Self::work_hint(work),
     }
   }
@@ -544,6 +549,10 @@ impl Tool for SketchTool {
   }
 
   fn origin_planes(&self) -> bool {
+    self.plane_choice()
+  }
+
+  fn plane_choice(&self) -> bool {
     self.work.is_none() && matches!(self.start, Start::Pick)
   }
 
@@ -656,12 +665,19 @@ impl Tool for SketchTool {
   }
 
   fn tick(&mut self, now: u64, host: &mut dyn ToolHost) {
+    self.hovered = self.plane_choice().then(|| host.hover_name()).flatten();
     self.sync(host, Some(now));
     self.refresh_overlay(host);
   }
 
   fn confirm(&mut self, host: &mut dyn ToolHost) {
     self.leave(host);
+  }
+
+  fn finished(&mut self, host: &mut dyn ToolHost) {
+    if self.work.is_some() {
+      host.leave_sketch_view();
+    }
   }
 
   fn cancel(&mut self, host: &mut dyn ToolHost) {

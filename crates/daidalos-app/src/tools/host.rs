@@ -195,8 +195,20 @@ impl ToolHost for AppHost {
     self.viewport.look_at_frame(frame, true);
   }
 
-  fn auto_fit(&self) -> bool {
-    self.viewport.auto_fit_on()
+  fn enter_sketch_view(&mut self, frame: &SketchFrame) {
+    self.viewport.enter_sketch_view(frame, true);
+  }
+
+  fn leave_sketch_view(&mut self) {
+    self.viewport.leave_sketch_view(true);
+  }
+
+  fn set_plane_choice(&mut self, on: bool) {
+    self.viewport.set_plane_choice(on);
+  }
+
+  fn hover_name(&self) -> Option<String> {
+    self.viewport.plane_choice_name(&self.session.document())
   }
 
   fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)> {

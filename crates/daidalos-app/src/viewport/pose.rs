@@ -125,6 +125,11 @@ impl Transition {
     }
   }
 
+  /// The pose the transition ends at.
+  pub fn goal(&self) -> Pose {
+    self.to
+  }
+
   /// Advances by `dt` seconds. Returns the pose to show and whether the transition is over.
   pub fn advance(&mut self, dt: f32) -> (Pose, bool) {
     self.elapsed += dt.max(0.0);

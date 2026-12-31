@@ -120,7 +120,7 @@ async fn start(shell: &Shell, report: &Report) -> bool {
     .tools
     .start_boxed(SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }));
   let active = wait_for(|| shell.tools.active_tool() == Some("sketch")).await;
-  // A new sketch does not turn the view by itself (FR-19, Auto-fit view is off): the owner presses Look At.
+  // A new sketch turns the view by itself (FR-28); pressing Look At as well keeps the button covered.
   action(shell, "look-at");
   shell.viewport.settle_camera();
   sleep(50).await;

@@ -36,6 +36,7 @@ fn marks(frame: &Frame) -> Vec<Mark> {
     .iter()
     .map(|&item| Mark { item, hover: false })
     .chain(hover.map(|item| Mark { item, hover: true }))
+    .chain(frame.outline.iter().map(|&item| Mark { item, hover: true }))
     .collect()
 }
 

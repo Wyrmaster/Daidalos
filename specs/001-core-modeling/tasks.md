@@ -273,7 +273,7 @@ Runs before T-116 and T-117, after Step 19. Needs the click test of the plane qu
 
 Runs before T-117; the owner's check of the release waits for it.
 
-- [ ] <a id="t-140"></a>**T-140** Smooth camera turn to the sketch plane when a sketch starts, return to the held camera when it ends, no other automatic camera change ([FR-28](spec.md#fr-28-face-on-view-when-a-sketch-starts), [AC-28.1](spec.md#ac-28-1), [AC-28.2](spec.md#ac-28-2))
-- [ ] <a id="t-141"></a>**T-141** Highlight and name the plane or planar face under the pointer while the sketch plane is chosen ([FR-29](spec.md#fr-29-hover-feedback-while-choosing-the-sketch-plane), [AC-29.1](spec.md#ac-29-1), [AC-29.2](spec.md#ac-29-2))
-- [ ] <a id="t-142"></a>**T-142** Smoke checks for both, unit tests, manual text and screenshots updated ([AC-28.3](spec.md#ac-28-3), [AC-29.3](spec.md#ac-29-3))
+- [x] <a id="t-140"></a>**T-140** Smooth camera turn to the sketch plane when a sketch starts, return to the held camera when it ends, no other automatic camera change ([FR-28](spec.md#fr-28-face-on-view-when-a-sketch-starts), [AC-28.1](spec.md#ac-28-1), [AC-28.2](spec.md#ac-28-2))
+- [x] <a id="t-141"></a>**T-141** Highlight and name the plane or planar face under the pointer while the sketch plane is chosen ([FR-29](spec.md#fr-29-hover-feedback-while-choosing-the-sketch-plane), [AC-29.1](spec.md#ac-29-1), [AC-29.2](spec.md#ac-29-2))
+- [x] <a id="t-142"></a>**T-142** Smoke checks for both, unit tests, manual text and screenshots updated ([AC-28.3](spec.md#ac-28-3), [AC-29.3](spec.md#ac-29-3))
 - [ ] <a id="t-143"></a>**T-143** Review, tester pass (undo, edit of an old sketch, orbit while sketching, hidden bodies, a plane seen edge-on) and acceptance of FR-28 and FR-29 ([AC-28.1](spec.md#ac-28-1), [AC-28.2](spec.md#ac-28-2), [AC-28.3](spec.md#ac-28-3), [AC-29.1](spec.md#ac-29-1), [AC-29.2](spec.md#ac-29-2), [AC-29.3](spec.md#ac-29-3))

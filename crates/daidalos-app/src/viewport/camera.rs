@@ -259,6 +259,13 @@ impl Camera {
     }
   }
 
+  /// Where the camera is going: the end of a running transition, else the pose it has.
+  pub fn goal_pose(&self) -> Pose {
+    self
+      .transition
+      .map_or_else(|| self.pose(), |transition| transition.goal())
+  }
+
   pub fn set_pose(&mut self, pose: Pose) {
     self.target = pose.target;
     self.distance = pose.distance.clamp(MIN_DISTANCE, MAX_DISTANCE);

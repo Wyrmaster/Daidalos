@@ -59,8 +59,19 @@ pub struct Capture {
 /// Called when a click chooses an origin plane quad.
 type PlaneObserver = Rc<dyn Fn(OriginPlane)>;
 
+/// The camera of a 3D view that a sketch turned away from (FR-28): given back when the sketch ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SketchView {
+  /// Where the camera was, or was going, when the sketch started.
+  pub held: Pose,
+  /// The owner orbited, panned, zoomed or chose a view while sketching: the camera stays as they left it.
+  pub moved: bool,
+}
+
 pub(super) struct State {
   pub camera: Camera,
+  /// Set while a sketch is open.
+  pub sketch_view: Option<SketchView>,
   pub scene: Scene,
   pub colors: ViewportColors,
   pub(super) renderer: Option<Renderer>,
@@ -69,7 +80,7 @@ pub(super) struct State {
   pub show_cube: bool,
   pub pointer: Option<Vec2>,
   pub(super) quality: MeshQuality,
-  model: Option<Arc<Model>>,
+  pub(super) model: Option<Arc<Model>>,
   generation: u64,
   pending: usize,
   fit_pending: bool,
@@ -87,6 +98,46 @@ pub(super) struct State {
   want_capture: bool,
   ticking: bool,
   last_tick: Option<i64>,
+}
+
+/// The pose that looks straight at a sketch plane from its normal side, x to the right and y up. The target moves onto
+/// the plane (along its normal), so the plane is at the depth that the pixel size is for; the distance is kept.
+fn face_on_pose(current: Pose, frame: &SketchFrame) -> Pose {
+  let (normal, origin) = (frame.normal().as_vec3(), frame.origin.as_vec3());
+  Pose {
+    orientation: frame.view_orientation(),
+    target: current.target - normal * (current.target - origin).dot(normal),
+    ..current
+  }
+}
+
+impl State {
+  /// The owner changed the camera: the model is not framed automatically any more, and a sketch's held camera stays
+  /// where the owner left it.
+  fn owner_moved(&mut self) {
+    self.fit_pending = false;
+    if let Some(view) = self.sketch_view.as_mut() {
+      view.moved = true;
+    }
+  }
+
+  /// Holds the camera that is shown now, or that a running turn ends at, unless a sketch holds one already.
+  fn hold_sketch_view(&mut self) {
+    if self.sketch_view.is_none() {
+      let held = self.camera.goal_pose();
+      self.sketch_view = Some(SketchView { held, moved: false });
+    }
+  }
+
+  /// Ends the sketch's hold. Turns the camera back to the held pose unless the owner moved the camera; returns whether
+  /// it did.
+  fn release_sketch_view(&mut self, animate: bool) -> bool {
+    let Some(view) = self.sketch_view.take().filter(|view| !view.moved) else {
+      return false;
+    };
+    Viewport::go_to(self, view.held, animate);
+    true
+  }
 }
 
 pub struct Viewport {
@@ -119,6 +170,8 @@ pub struct Viewport {
   last_click: Cell<Option<(Vec2, ClickMode, bool)>>,
   /// What a dialog field that asks for an origin axis or plane gave (FR-27, `origin_pick.rs`).
   pub(super) origin: super::origin_pick::OriginState,
+  /// The plane of a new sketch is being chosen (FR-29, `plane_choice.rs`).
+  pub(super) plane_choice: super::plane_choice::PlaneChoice,
   /// The handles of the open dialog (FR-26, `handle_view.rs`).
   pub(super) handles: super::handle_view::HandleState,
 }
@@ -191,6 +244,7 @@ impl Viewport {
       additive: Cell::new(false),
       last_click: Cell::new(None),
       origin: Default::default(),
+      plane_choice: Default::default(),
       handles,
     });
     *viewport.weak_self.borrow_mut() = Rc::downgrade(&viewport);
@@ -314,6 +368,7 @@ impl Viewport {
     };
     let size = (width * scale, height * scale);
     let (selected, hover) = (self.selection.items(), self.selection.hover());
+    let outline = self.plane_choice_outline();
     let started = self.probe.borrow().is_some().then(std::time::Instant::now);
     let redraw = renderer.render(&Frame {
       scene: &state.scene,
@@ -325,6 +380,7 @@ impl Viewport {
       show_cube: state.show_cube,
       selection: &selected,
       hover,
+      outline: &outline,
     });
     self.record_cost(renderer, started);
     if redraw {
@@ -685,7 +741,7 @@ impl Viewport {
 
   /// The user changed the camera: the model is not framed automatically any more.
   pub fn user_moved(&self) {
-    self.state.borrow_mut().fit_pending = false;
+    self.state.borrow_mut().owner_moved();
   }
 
   /// Another tessellation quality (from the settings); the model is tessellated again.
@@ -926,6 +982,10 @@ impl Viewport {
       // A handle takes the pointer: no item is highlighted under it.
       return;
     }
+    if self.choosing_plane() {
+      self.hover_plane_choice(at.filter(|_| self.mode().picks()));
+      return;
+    }
     let item = at
       .filter(|_| self.mode().picks())
       .and_then(|at| self.item_at(at, false));
@@ -1096,21 +1156,37 @@ impl Viewport {
   /// Turns the camera to look straight at a sketch plane, from its normal side with the plane's x to the right and y
   /// up, moving the target onto the plane and keeping the distance (a sketch tool does this when it starts).
   pub fn look_at_frame(&self, frame: &SketchFrame, animate: bool) {
-    self.user_moved();
+    self.state.borrow_mut().fit_pending = false;
     {
       let mut state = self.state.borrow_mut();
-      let current = state.camera.pose();
-      // The target moves onto the plane (along its normal), so the plane is at the depth that the pixel size is for.
-      let (normal, origin) = (frame.normal().as_vec3(), frame.origin.as_vec3());
-      let pose = Pose {
-        orientation: frame.view_orientation(),
-        target: current.target - normal * (current.target - origin).dot(normal),
-        ..current
-      };
+      let pose = face_on_pose(state.camera.pose(), frame);
       Self::go_to(&mut state, pose, animate);
     }
     self.ensure_tick();
     self.queue_render();
+  }
+
+  /// A sketch starts (FR-28): the camera that is shown now (or that a running turn ends at) is held, and the camera turns
+  /// to look straight at the sketch plane, keeping the zoom and the centre. The only automatic camera change besides the
+  /// fit that the setting asks for. Another sketch that starts while one is open keeps the first held camera.
+  pub fn enter_sketch_view(&self, frame: &SketchFrame, animate: bool) {
+    self.state.borrow_mut().hold_sketch_view();
+    self.look_at_frame(frame, animate);
+  }
+
+  /// The sketch ended (finished, cancelled, undone): the camera turns back to the one held when it started, unless the
+  /// owner moved the camera meanwhile.
+  pub fn leave_sketch_view(&self, animate: bool) {
+    if !self.state.borrow_mut().release_sketch_view(animate) {
+      return;
+    }
+    self.ensure_tick();
+    self.queue_render();
+  }
+
+  /// Whether a sketch holds a camera now (for the smoke run).
+  pub fn sketch_view_held(&self) -> Option<Pose> {
+    self.state.borrow().sketch_view.map(|view| view.held)
   }
 
   /// Puts the camera at `pose` at once (the smoke run gives a view back).
@@ -1277,6 +1353,7 @@ impl State {
   fn new(palette: &Palette, quality: MeshQuality) -> Self {
     Self {
       camera: Camera::default(),
+      sketch_view: None,
       scene: Scene::new(),
       colors: ViewportColors::from_palette(palette),
       renderer: None,
@@ -1403,5 +1480,99 @@ mod tests {
     let before = state.camera.pose();
     show(&mut state, 50.0);
     assert_eq!(state.camera.pose(), before);
+  }
+
+  fn plane_xz() -> SketchFrame {
+    SketchFrame::from_plane(&daidalos_kernel::Plane::XZ)
+  }
+
+  #[test]
+  fn the_face_on_pose_looks_along_the_plane_normal_and_keeps_the_distance_and_the_centre_on_the_plane() {
+    let current = Pose {
+      target: glam::Vec3::new(5.0, 7.0, 3.0),
+      distance: 120.0,
+      orientation: orientation_for_direction(StandardView::Isometric.eye_direction()),
+    };
+    let frame = plane_xz();
+    let pose = face_on_pose(current, &frame);
+    let normal = frame.normal().as_vec3();
+    assert!(
+      (pose.orientation * glam::Vec3::Z - normal).length() < 1e-5,
+      "the eye is on the normal side"
+    );
+    assert!(
+      (pose.orientation * glam::Vec3::X - frame.x.as_vec3()).length() < 1e-5,
+      "plane x to the right"
+    );
+    assert!(
+      (pose.orientation * glam::Vec3::Y - frame.y.as_vec3()).length() < 1e-5,
+      "plane y up"
+    );
+    assert_eq!(pose.distance, 120.0);
+    assert!((pose.target.x - 5.0).abs() < 1e-5 && (pose.target.z - 3.0).abs() < 1e-5);
+    assert!(pose.target.y.abs() < 1e-5, "the centre lies on the plane");
+  }
+
+  fn turn_to_plane(state: &mut State) -> Pose {
+    state.hold_sketch_view();
+    let pose = face_on_pose(state.camera.pose(), &plane_xz());
+    Viewport::go_to(state, pose, true);
+    pose
+  }
+
+  #[test]
+  fn the_camera_held_at_sketch_start_comes_back_when_the_sketch_ends() {
+    let mut state = state();
+    let before = state.camera.pose();
+    let face_on = turn_to_plane(&mut state);
+    state.camera.tick(10.0);
+    assert!(state.camera.pose().orientation.dot(face_on.orientation) > 1.0 - 1e-6);
+    assert!(state.release_sketch_view(true));
+    state.camera.tick(10.0);
+    let back = state.camera.pose();
+    assert_eq!((back.target, back.distance), (before.target, before.distance));
+    assert!(back.orientation.dot(before.orientation) > 1.0 - 1e-6);
+    assert!(state.sketch_view.is_none());
+  }
+
+  #[test]
+  fn the_owner_moving_the_camera_while_sketching_keeps_it_where_they_left_it() {
+    let mut state = state();
+    turn_to_plane(&mut state);
+    state.camera.tick(10.0);
+    state.camera.zoom(0.5, None);
+    state.owner_moved();
+    let left = state.camera.pose();
+    assert!(!state.release_sketch_view(true));
+    state.camera.tick(10.0);
+    assert_eq!(state.camera.pose(), left);
+    assert!(state.sketch_view.is_none());
+  }
+
+  #[test]
+  fn a_second_sketch_keeps_the_first_held_camera_and_a_turn_under_way_is_held_at_its_end() {
+    let mut state = state();
+    let before = state.camera.pose();
+    turn_to_plane(&mut state);
+    state.hold_sketch_view();
+    assert_eq!(state.sketch_view.map(|view| view.held), Some(before));
+    assert!(state.release_sketch_view(true));
+    let goal = state.camera.goal_pose();
+    assert_eq!(goal, before, "the way back is under way");
+    state.hold_sketch_view();
+    assert_eq!(
+      state.sketch_view.map(|view| view.held),
+      Some(before),
+      "held where the turn ends"
+    );
+  }
+
+  #[test]
+  fn ending_without_a_held_camera_changes_nothing() {
+    let mut state = state();
+    let before = state.camera.pose();
+    assert!(!state.release_sketch_view(true));
+    assert_eq!(state.camera.pose(), before);
+    assert!(!state.camera.is_animating());
   }
 }
