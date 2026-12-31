@@ -354,6 +354,69 @@ async fn menu_keys(ctx: Ctx<'_>) {
   }
 }
 
+/// Menu key and Shift+F10 open nothing (and do not crash) with fewer than two bodies selected, and with a text field
+/// of a dialog focused.
+async fn menu_keys_stay_quiet(ctx: Ctx<'_>) {
+  for (name, shift) in [("Menu", false), ("Shift+F10", true)] {
+    quiet_with_few_selected(ctx, (name, shift)).await;
+    quiet_in_a_text_field(ctx, (name, shift)).await;
+  }
+}
+
+async fn quiet_with_few_selected(ctx: Ctx<'_>, (name, shift): (&str, bool)) {
+  let (shell, input, report) = ctx;
+  shell.viewport.selection().clear();
+  if let Some(plate) = world_pixel(shell, plate_top()) {
+    input.double_click(plate).await;
+  }
+  if let Some(area) = viewport_area(shell) {
+    area.grab_focus();
+  }
+  sleep(300).await;
+  let count = selected(shell).len();
+  press_menu_key(input, shift).await;
+  let shown = entries(shell);
+  check(
+    report,
+    &format!("the {name} key with {count} selected opens no menu and the window lives (menu {shown:?})"),
+    count < 2 && shown.is_empty(),
+  );
+  dismiss(shell, input).await;
+}
+
+async fn quiet_in_a_text_field(ctx: Ctx<'_>, (name, shift): (&str, bool)) {
+  let (shell, input, report) = ctx;
+  open_extrude_from_the_bar(ctx).await;
+  let field = crate::smoke_input::find(shell.window.upcast_ref(), &|widget| widget.is::<gtk::Text>());
+  if let Some(field) = &field {
+    field.grab_focus();
+  }
+  sleep(200).await;
+  press_menu_key(input, shift).await;
+  // The text field has its own menu (Cut, Copy, Paste); the Combine menu is the one that must not appear, so Join and
+  // Intersect are the tell.
+  let shown: Vec<&str> = entries(shell).into_iter().filter(|label| *label != "Cut").collect();
+  check(
+    report,
+    &format!(
+      "the {name} key with a text field focused opens no Combine menu (field {}, menu {shown:?})",
+      field.is_some()
+    ),
+    field.is_some() && shown.is_empty(),
+  );
+  dismiss(shell, input).await;
+  close(shell, input).await;
+}
+
+async fn press_menu_key(input: &RealInput, shift: bool) {
+  if shift {
+    input.chord(&[SHIFT], F10).await;
+  } else {
+    input.key(MENU).await;
+  }
+  sleep(500).await;
+}
+
 /// Extrude is started with a real click on its bar button.
 async fn open_extrude_from_the_bar(ctx: Ctx<'_>) {
   let (shell, input, _) = ctx;
@@ -510,6 +573,7 @@ async fn menu_part(ctx: Ctx<'_>) {
   no_menu_without_selection(ctx).await;
   no_menu_beside_the_bodies(ctx).await;
   menu_keys(ctx).await;
+  menu_keys_stay_quiet(ctx).await;
   menu_with_dialog_open(ctx).await;
   undo_redo(ctx).await;
 }

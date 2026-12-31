@@ -788,3 +788,40 @@ fn documents_that_differ_only_in_visibility_are_the_same_for_a_dialog() {
   renamed.rename_body(body, "Other".to_string()).unwrap();
   assert!(!document.same_except_visibility(&renamed), "a rename is a real change");
 }
+
+#[test]
+fn same_except_visibility_still_sees_real_edits_next_to_a_visibility_change() {
+  let document = sample_document();
+  let body = document.bodies()[0].id;
+  let mut hidden = document.clone();
+  hidden.set_body_visible(body, false).unwrap();
+  hidden.rename_body(body, "Other".to_string()).unwrap();
+  assert!(
+    !document.same_except_visibility(&hidden),
+    "visibility plus an edit is a change"
+  );
+  let mut removed = document.clone();
+  let creator = match &document.bodies()[0].kind {
+    crate::document::BodyKind::Solid { created_by } => *created_by,
+    other => panic!("{other:?}"),
+  };
+  removed.delete_step(creator).unwrap();
+  assert!(removed.bodies().iter().all(|b| b.id != body), "the body is gone");
+  assert!(!document.same_except_visibility(&removed), "a removed body is a change");
+}
+
+#[test]
+fn a_hidden_body_toggle_with_groups_is_only_a_visibility_change() {
+  let mut document = sample_document();
+  let body = document.bodies()[0].id;
+  let group = document
+    .create_group("Parts".to_string(), crate::document::GroupKind::Bodies, None)
+    .unwrap();
+  document
+    .move_item(crate::document::GroupItem::Body(body), Some(group), None)
+    .unwrap();
+  let mut hidden = document.clone();
+  hidden.set_body_visible(body, false).unwrap();
+  assert!(document.same_except_visibility(&hidden));
+  assert!(hidden.same_except_visibility(&document));
+}
