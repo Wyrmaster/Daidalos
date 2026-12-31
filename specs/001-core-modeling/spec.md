@@ -253,7 +253,7 @@ Opening a menu for every tool is tedious. The Create menu is renamed Create/Edit
 - [x] <a id="ac-20-3"></a>**AC-20.3** A click on a button opens that tool's usual dialog on the right side with the selection taken over (FR-17); with Join, Cut or Intersect the Combine dialog opens with that operation set
 - [x] <a id="ac-20-4"></a>**AC-20.4** Buttons whose tool cannot run (nothing to work on, or no built solid body for tools that need one) are disabled with the reason in the tooltip; the bar is hidden while a sketch is open (the sketch palette takes its place)
 - [x] <a id="ac-20-5"></a>**AC-20.5** The menu and all dialogs are unchanged otherwise
-- [ ] <a id="ac-20-6"></a>**AC-20.6** With two or more bodies selected the Menu key and Shift+F10 on the viewport open the same context menu as a right click (Join, Cut, Intersect)
+- [x] <a id="ac-20-6"></a>**AC-20.6** With two or more bodies selected the Menu key and Shift+F10 on the viewport open the same context menu as a right click (Join, Cut, Intersect)
 
 ### FR-21 Combine in the context menu
 - [x] <a id="ac-21-1"></a>**AC-21.1** A right click on one of the selected bodies, with two or more bodies selected, shows Join, Cut and Intersect in the context menu (a right click elsewhere shows nothing; the browser menu shows them for two or more selected body rows)
@@ -323,8 +323,8 @@ Axes and planes of the origin can only be chosen in the dialog's list today (a d
 - [x] <a id="ac-27-4"></a>**AC-27.4** It works for every axis and plane field of every dialog (Move and Rotate, Pattern, Revolve, Mirror, Draft, construction planes, Extrude and other extents to a plane, Sketch plane); the list of fields is found in the code and named in the plan
 - [x] <a id="ac-27-5"></a>**AC-27.5** The viewport says what is wanted ("Pick an axis", "Pick a plane") and only matching items highlight (AC-17.4); a click on a body picks nothing for these fields unless the body offers a matching edge or face
 - [x] <a id="ac-27-6"></a>**AC-27.6** The smoke run clicks an origin axis and an origin plane with real pointer events for at least Rotate, Mirror and a construction plane and checks the field and the result
-- [ ] <a id="ac-27-7"></a>**AC-27.7** The item nearest to the camera under the pointer wins: a planar face of a body in front of an origin plane quad (or an axis line) is picked instead of the quad, and a quad in front of a body is picked instead of the body
-- [ ] <a id="ac-27-8"></a>**AC-27.8** Axes and planes stay pickable while a field asks for them when bodies are hidden or shown again in the browser, or the model is rebuilt
+- [x] <a id="ac-27-7"></a>**AC-27.7** The item nearest to the camera under the pointer wins: a planar face of a body in front of an origin plane quad (or an axis line) is picked instead of the quad, and a quad in front of a body is picked instead of the body
+- [x] <a id="ac-27-8"></a>**AC-27.8** Axes and planes stay pickable while a field asks for them when bodies are hidden or shown again in the browser, or the model is rebuilt
 
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials

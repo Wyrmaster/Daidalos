@@ -161,7 +161,7 @@ Progress: 16 / 16
 - [x] [T-95](tasks.md#t-95) A bar with every Create/Edit tool at one click, opening the usual dialog
 - [x] [T-96](tasks.md#t-96) Right click with two or more bodies selected offers Join, Cut and Intersect
 - [x] [T-97](tasks.md#t-97) A smoke run clicks the bar and the context menu
-- [ ] [T-98](tasks.md#t-98) Review, tester pass and acceptance
+- [x] [T-98](tasks.md#t-98) Review, tester pass and acceptance
 
 ## Colour scheme of the work area  (4 / 4)
 - [x] [T-99](tasks.md#t-99) Choose a light or dark work area independent of the menus
