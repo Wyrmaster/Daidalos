@@ -200,7 +200,7 @@ Progress: 16 / 16
 - [x] [T-123](tasks.md#t-123) A smoke run drags the handles
 - [ ] [T-124](tasks.md#t-124) Review, tester pass and acceptance
 - [ ] [T-125](tasks.md#t-125) The manual describes the handles
-- [ ] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step
+- [x] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step
 
 ## Pick origin axes and planes in the viewport  (3 / 4)
 - [x] [T-128](tasks.md#t-128) Find every axis and plane field; hit tests and highlight for the origin axes and plane squares

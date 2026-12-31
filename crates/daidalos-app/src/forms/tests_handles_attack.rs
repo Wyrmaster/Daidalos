@@ -238,7 +238,7 @@ fn an_existing_move_step_edited_keeps_its_values_when_a_handle_is_dragged() {
   let HandleShape::Arrow { origin, .. } = x.shape else {
     panic!("an arrow expected");
   };
-  // Known limit (T-132): the arrows sit at the body after the step (45), not before it (30).
+  // The test hands over the model with the step; the tool hands over the one before it (T-132, tests_before.rs).
   assert!(
     (origin.x - 45.0).abs() < 1e-3 || (origin.x - 30.0).abs() < 1e-3,
     "{origin:?}"
