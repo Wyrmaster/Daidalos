@@ -20,6 +20,7 @@ mod rebuild_support;
 mod repeated_bodies;
 mod scale;
 mod scale_attack;
+mod scale_axes_attack;
 mod step_bodies;
 mod support;
 mod timeline;

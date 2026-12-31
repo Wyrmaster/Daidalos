@@ -790,3 +790,197 @@ fn a_construction_axis_can_be_the_axis_of_a_pattern_and_is_listed() {
     "the construction axis is drawn while the pattern is edited"
   );
 }
+
+// ----- Tester pass on FR-25 / FR-26 (T-135): the Scale dialog per axis -----
+
+mod scale_axes_attack {
+  use super::*;
+  use crate::forms::handles::FormHandles;
+
+  /// Two blocks, the second one hidden: 10 x 10 x 5 at the origin and 10 x 10 x 5 at x = 40.
+  fn two_blocks() -> (Kit, BodyId, BodyId) {
+    let mut kit = Kit::new();
+    let (_, _, first) = kit.block(XY, (0.0, 0.0), (10.0, 10.0), "5 mm", "A");
+    let (_, _, second) = kit.block(XY, (40.0, 0.0), (10.0, 10.0), "5 mm", "B");
+    (kit, first, second)
+  }
+
+  fn per_axis_form(kit: &Kit, bodies: &[BodyId], factors: [&str; 3]) -> Rc<FormSession> {
+    let form = real_form(ScaleEditor, kit.shared(), FormMode::Create);
+    form.set_refs(
+      transform::BODIES,
+      bodies.iter().copied().map(RefValue::Body).collect(),
+    );
+    form.set_bool(transform::UNIFORM, false);
+    for (id, text) in [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z]
+      .into_iter()
+      .zip(factors)
+    {
+      form.set_text(id, text);
+    }
+    form
+  }
+
+  #[test]
+  fn hostile_per_axis_texts_block_the_dialog_and_never_reach_the_kernel() {
+    let (kit, _, body) = small_block();
+    for text in [
+      "0", "-1", "-0.001", "0.0009", "1000.1", "1e999", "1e-999", "nan", "inf", "-inf", "infinity", "1/0", "0/0",
+      "sqrt(-1)", "", " ", "2 mm", "2 deg", "((", "1..2", "99999999999999999999999",
+    ] {
+      for field in [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z] {
+        let form = per_axis_form(&kit, &[body], ["1", "1", "1"]);
+        form.set_text(field, text);
+        assert!(status(&form, field).is_problem(), "{field} = {text:?}");
+        assert!(!form.view().can_confirm, "{field} = {text:?} must block OK");
+      }
+    }
+    // the inclusive ends are fine
+    for text in ["0.001", "1000", "1e3", "1e-3", "500*2", "2/2000"] {
+      let form = per_axis_form(&kit, &[body], ["1", "1", "1"]);
+      form.set_text(transform::FACTOR_Y, text);
+      assert!(!status(&form, transform::FACTOR_Y).is_problem(), "{text:?}");
+      assert!(form.view().can_confirm, "{text:?}");
+    }
+  }
+
+  #[test]
+  fn the_uniform_switch_keeps_what_was_typed_in_both_modes() {
+    let (kit, _, body) = small_block();
+    let form = scale_about(&kit, body, 0);
+    form.set_text(transform::FACTOR, "3");
+    form.set_bool(transform::UNIFORM, false);
+    // the three factors start at 1 (the uniform factor is not copied over)
+    for id in [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z] {
+      assert_eq!(form.values().text(id), "1");
+    }
+    form.set_text(transform::FACTOR_X, "2");
+    form.set_text(transform::FACTOR_Z, "0.5");
+    form.set_bool(transform::UNIFORM, true);
+    assert_eq!(form.values().text(transform::FACTOR), "3", "the uniform factor is kept");
+    let StepKind::Scale(step) = made(&form, &kit.document) else {
+      panic!("a scale")
+    };
+    assert!(step.factors.is_none(), "uniform: one factor, no per-axis ones");
+    assert_eq!(step.factor.as_str(), "3");
+    form.set_bool(transform::UNIFORM, false);
+    assert_eq!(form.values().text(transform::FACTOR_X), "2", "the per-axis values are kept");
+    assert_eq!(form.values().text(transform::FACTOR_Z), "0.5");
+    // a bad hidden factor must not block a uniform scale
+    form.set_text(transform::FACTOR_Y, "0");
+    form.set_bool(transform::UNIFORM, true);
+    assert!(form.view().can_confirm, "a hidden bad per-axis field does not block");
+    form.set_bool(transform::UNIFORM, false);
+    assert!(!form.view().can_confirm);
+  }
+
+  #[test]
+  fn a_per_axis_preview_scales_the_bounds_by_exactly_the_factors_about_the_common_centre() {
+    let (kit, first, second) = two_blocks();
+    let form = per_axis_form(&kit, &[first, second], ["2", "3", "0.5"]);
+    let model = preview_of(&form);
+    // the common box is 0..50 x 0..10 x 0..5, centre (25, 5, 2.5); the blocks keep their distance ratio per axis
+    assert_bounds(&model, first, [-25.0, -10.0, 1.25], [-5.0, 20.0, 3.75]);
+    assert_bounds(&model, second, [55.0, -10.0, 1.25], [75.0, 20.0, 3.75]);
+    assert!(hint(&form, transform::UNIFORM).unwrap().contains("approximated"));
+  }
+
+  #[test]
+  fn the_message_about_approximated_surfaces_follows_the_values() {
+    let (kit, _, body) = small_block();
+    let form = per_axis_form(&kit, &[body], ["2", "2", "2"]);
+    assert!(hint(&form, transform::UNIFORM).is_none(), "three equal factors: nothing to say");
+    form.set_text(transform::FACTOR_Y, "2.5");
+    assert!(hint(&form, transform::UNIFORM).unwrap().contains("approximated"));
+    form.set_text(transform::FACTOR_Y, "2");
+    assert!(hint(&form, transform::UNIFORM).is_none());
+    form.set_bool(transform::UNIFORM, true);
+    assert!(hint(&form, transform::UNIFORM).is_none(), "uniform: never");
+  }
+
+  /// FINDING S-2 (low): the message compares the texts, not the values, so `2` and `1+1` (or `2.0`) show the warning
+  /// although the factors are equal and the kernel scales uniformly (nothing is approximated).
+  #[test]
+  #[ignore = "S-2: the approximated-surfaces message compares text, not values"]
+  fn equal_factors_written_differently_do_not_show_the_message() {
+    let (kit, _, body) = small_block();
+    let form = per_axis_form(&kit, &[body], ["2", "1+1", "2.0"]);
+    assert!(hint(&form, transform::UNIFORM).is_none(), "{:?}", hint(&form, transform::UNIFORM));
+  }
+
+  #[test]
+  fn a_parameter_in_a_factor_is_a_number_and_a_formula_locks_only_its_handle() {
+    let (mut kit, _, body) = small_block();
+    kit.document
+      .set_parameter(daidalos_model::parameters::Parameter {
+        name: "k".into(),
+        expression: "2".into(),
+        unit: daidalos_model::expr::Unit::None,
+        comment: String::new(),
+      })
+      .unwrap();
+    let form = per_axis_form(&kit, &[body], ["k", "k/2", "1"]);
+    form.set_base_model(Some(rebuilt(&kit.document)));
+    assert!(form.view().can_confirm, "{:?}", status(&form, transform::FACTOR_X));
+    assert_bounds(&preview_of(&form), body, [-5.0, 0.0, 0.0], [15.0, 10.0, 5.0]);
+    let host = FormHandles::host(&form);
+    let handles = host.handles();
+    assert_eq!(handles.len(), 3);
+    assert!(handles[0].locked.is_some() && handles[1].locked.is_some(), "formulas are never overwritten");
+    assert!(handles[2].locked.is_none());
+    host.set_value("factor-x", 99.0);
+    assert_eq!(form.values().text(transform::FACTOR_X), "k", "the drag did not touch the parameter");
+    host.set_value("factor-z", 20.0);
+    assert!(form.values().text(transform::FACTOR_Z).parse::<f64>().is_ok());
+  }
+
+  #[test]
+  fn the_handles_of_a_non_uniform_scale_follow_the_fixed_point_on_the_far_side() {
+    let (kit, _, body) = small_block();
+    // a point beyond the block: every axis reaches back towards the origin (negative direction)
+    let form = per_axis_form(&kit, &[body], ["2", "1", "1"]);
+    form.set_base_model(Some(rebuilt(&kit.document)));
+    form.set_choice(transform::ABOUT, 3);
+    form.set_refs(transform::CENTRE_POINT, vec![RefValue::Point([50.0, 50.0, 50.0])]);
+    let host = FormHandles::host(&form);
+    let handles = host.handles();
+    assert_eq!(handles.len(), 3);
+    let x = &handles[0];
+    // factor 2 sits at twice the reach (the far corner is at x = 0, so 50 away); the reference may be signed
+    assert!((x.value.abs() - 100.0).abs() < 1e-3, "{}", x.value);
+    // dragging to the 1.5x position writes 1.5, not -1.5 or 0.001
+    host.set_value("factor-x", x.value.signum() * 75.0);
+    assert_eq!(form.values().text(transform::FACTOR_X), "1.5");
+    // dragging the other way through zero stays inside the range
+    host.set_value("factor-x", -x.value.signum() * 500.0);
+    let text = form.values().text(transform::FACTOR_X).to_string();
+    assert_eq!(text, "0.001", "{text}");
+    host.set_value("factor-x", x.value.signum() * 1e9);
+    assert_eq!(form.values().text(transform::FACTOR_X), "1000");
+    host.set_value("factor-x", f64::NAN);
+    host.set_value("factor-y", f64::INFINITY);
+    host.set_value("factor-z", f64::NEG_INFINITY);
+    for id in [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z] {
+      let text = form.values().text(id).to_string();
+      assert!(text.parse::<f64>().is_ok_and(f64::is_finite), "{id}: {text:?}");
+      assert!(!status(&form, id).is_problem(), "{id}: {text:?}");
+    }
+  }
+
+  #[test]
+  fn a_per_axis_step_edited_later_opens_unchecked_as_non_uniform_and_keeps_its_formulas() {
+    let (kit, _, body) = small_block();
+    let form = per_axis_form(&kit, &[body], ["2", "1", "0.5"]);
+    form.set_choice(transform::ABOUT, 1);
+    let kind = made(&form, &kit.document);
+    let loaded = ScaleEditor.load(&kind, &kit.document).unwrap();
+    assert!(!loaded.flag(transform::UNIFORM));
+    assert_eq!(loaded.choice(transform::ABOUT), 1);
+    assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), kind);
+    // the unused uniform factor of a per-axis step is "1" and is not shown
+    let StepKind::Scale(step) = &kind else {
+      panic!("a scale")
+    };
+    assert_eq!(step.factor.as_str(), "1");
+  }
+}
