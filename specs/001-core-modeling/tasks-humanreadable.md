@@ -214,14 +214,14 @@ Progress: 16 / 16
 - [x] [T-130](tasks.md#t-130) A smoke run clicks an origin axis and plane for Rotate, Mirror and a construction plane
 - [ ] [T-131](tasks.md#t-131) Review, tester pass and acceptance
 
-## Face-on view and plane hover  (3 / 4)
+## Face-on view and plane hover  (4 / 4)
 - [x] [T-140](tasks.md#t-140) The camera turns smoothly to the sketch plane when a sketch starts and returns afterwards
 - [x] [T-141](tasks.md#t-141) The plane or face under the pointer is highlighted and named while choosing the sketch plane
 - [x] [T-142](tasks.md#t-142) Smoke checks, tests, manual and screenshots
-- [ ] [T-143](tasks.md#t-143) Review, tester pass and acceptance
+- [x] [T-143](tasks.md#t-143) Review, tester pass and acceptance
 
-## Text boxes for typed sizes  (3 / 4)
+## Text boxes for typed sizes  (4 / 4)
 - [x] [T-144](tasks.md#t-144) Typed sizes are framed text boxes with a blinking cursor; a circle has radius and diameter
 - [x] [T-145](tasks.md#t-145) A selected circle, rectangle or line shows the boxes, Tab jumps between them, typing changes it
 - [x] [T-146](tasks.md#t-146) Tests, smoke checks with real keys, manual and screenshots
-- [ ] [T-147](tasks.md#t-147) Review, tester pass and acceptance
+- [x] [T-147](tasks.md#t-147) Review, tester pass and acceptance
