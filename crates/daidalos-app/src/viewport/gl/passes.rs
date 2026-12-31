@@ -22,6 +22,10 @@ const AXIS_HOVER_WIDTH: f32 = 6.0;
 const AXIS_HOVER_LIGHTEN: f32 = 0.45;
 /// The quad under the pointer while a dialog field asks for a plane: its opacity is this much higher.
 const PLANE_HOVER_ALPHA: f32 = 0.55;
+/// The outline of the quad under the pointer (a sketch plane is being chosen, or a field asks for a plane): bolder and
+/// lightened towards white.
+const OUTLINE_HOVER_WIDTH: f32 = 3.5;
+const OUTLINE_HOVER_LIGHTEN: f32 = 0.35;
 /// How much of the plane colour an outline shows against the background.
 const OUTLINE_STRENGTH: f32 = 0.6;
 /// Depth bias of axes and outlines (clip space): they win against the grid and the planes they lie in.
@@ -216,13 +220,22 @@ impl Renderer {
     self.set_depth_write(false);
     let mut first = 0;
     if options.planes {
-      for color in frame.colors.planes {
+      for (index, color) in frame.colors.planes.into_iter().enumerate() {
         let opaque = mix(
           frame.colors.background,
           [color[0], color[1], color[2], 1.0],
           OUTLINE_STRENGTH,
         );
-        self.line_uniforms(ctx, OUTLINE_WIDTH, OVERLAY_BIAS, opaque);
+        let hovered = options.origin_hover == Some(OriginPick::Plane(PLANE_ORDER[index]));
+        let (width, opaque) = if hovered {
+          (
+            OUTLINE_HOVER_WIDTH,
+            mix(opaque, [1.0, 1.0, 1.0, 1.0], OUTLINE_HOVER_LIGHTEN),
+          )
+        } else {
+          (OUTLINE_WIDTH, opaque)
+        };
+        self.line_uniforms(ctx, width, OVERLAY_BIAS, opaque);
         self.programs.line.mat4(&self.gl, "u_model", &Mat4::IDENTITY);
         self.overlay.draw(&self.gl, first, 4);
         first += 4;

@@ -379,6 +379,22 @@ Status: Approved by the owner's answers on 2026-12-31 (smooth turn keeping zoom,
 - FR-29: reuse the hover and highlight machinery of FR-17/FR-27 for the plane choice: filled surface, visible outline, hint naming the item.
 - The Developer records the facts it finds (files, functions) here before changing code, and tests: unit tests for the camera maths and the held/restore logic, smoke checks with real input.
 
+### Facts found by the Developer (before the change)
+
+All paths under `crates/daidalos-app/src/`.
+
+- Camera: `viewport/camera.rs` `Camera::{pose, animate_to, jump_to, tick}` with `viewport/pose.rs` `Pose`, `Transition` (0.35 s ease, geometric zoom, shortest-arc turn); the frame clock is `Viewport::ensure_tick`. `Viewport::look_at_frame(&SketchFrame, animate)` (`viewport/widget.rs`) already turns the camera face-on (`SketchFrame::view_orientation`, target moved onto the plane, distance kept); `ToolHost::look_at_plane` calls it. Today `SketchTool::enter` (`sketching/tool.rs`) calls it only `if host.auto_fit()`; the palette button `look-at` calls it too.
+- Every owner camera change (drag, scroll, pinch, view cube, view buttons, Fit, `zoom_by`) goes through `Viewport::user_moved` (`viewport/controls.rs`, `viewport/widget.rs`); that is the one place to learn that the owner moved the camera.
+- A tool ends in `ToolController::finish` (`tools/tool.rs`) for every way out: Finish (`leave`), Escape, another tool (`cancel`), and an undo that removes the sketch step (`SketchTool::sync` returns `ToolState::Cancelled`). There is no end hook on `Tool` yet.
+- Plane choice: `SketchTool` with `work == None` and `Start::Pick` (`Tool::origin_planes` shows the quads, `pick_filter` is `Faces`, mode `Select`). A click on a quad is `Viewport::click_at` -> `plane_observers` -> `ToolEvent::Action("plane-xy")`; a click on a face is the selection -> `take_selected_face`. The quads are drawn in `viewport/gl/passes.rs` `draw_planes` (hover fill via `DisplayOptions::origin_hover`) and `draw_overlay` (outlines). The hover of a face is `SelectionStore::hover`, drawn by `viewport/gl/highlight.rs` (tint only). `Viewport::hover_at` only looks at origin items while a dialog field has an origin handler (`origin_pick.rs`), so the sketch plane choice had no plane hover.
+- The hint line is `Tool::hint`, written by `ToolController::sync` to `ToolHost::set_hint` at every event and clock tick (30 ms).
+- Planar faces: `Model::face_plane(body, face)` (`None` for curved faces); the edges of a face: `Viewport::edges_of_face`.
+
+### Design (as built)
+
+- FR-28: `ToolHost::enter_sketch_view(&SketchFrame)` holds the camera's goal pose (the end of a running turn, else the pose) in `Viewport` state and turns to the plane (the `look-at` button keeps using `look_at_plane` and does not touch the held pose); `Tool::finished` is a new end hook that `ToolController::finish` calls, `SketchTool` answers with `ToolHost::leave_sketch_view`, which animates back to the held pose unless `user_moved` ran since. `ToolHost::auto_fit` is removed (Auto-fit is only the model fit now).
+- FR-29: `Tool::plane_choice` / `ToolHost::set_plane_choice` switch `Viewport::hover_at` to the plane choice rule that the click uses (a planar face under the pointer, else the quad under it); the quad is lit with a bold outline, the face is tinted with an outline of its edges (`Frame::outline`); `ToolHost::hover_name` gives 'XY plane' / 'Face of <body>' to `SketchTool::tick`, which shows it in `hint`.
+
 ## Part 14: Text boxes for typed sizes in the sketch (FR-30; T-144 to T-147)
 
 Status: Draft by the Technical Lead from the owner's request of 2026-12-31; starts after Part 13 is merged (same files).

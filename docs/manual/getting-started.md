@@ -36,8 +36,10 @@ see [Units](files-and-export.md#units).
    `Ctrl+Alt+S`. The menu in the picture writes the modifiers in the application's own order (`Shift+Ctrl+X`); this
    manual writes `Ctrl+Shift+X`, the same keys.
 2. The three origin planes appear in the 3D view, and a column of buttons at the left edge. Click the XY plane in the
-   view, or the XY button. The sketch is made on the XY plane, the rest of the model is dimmed and a grid is drawn. The
-   view does not move by itself; the Look At button in the column turns it to look straight at the plane.
+   view, or the XY button. While you move the pointer over the planes (and over flat faces of bodies) the one under it lights
+   up and the line at the bottom of the view names it, for example "XY plane". The sketch is made on the XY plane, the rest
+   of the model is dimmed and a grid is drawn. The view turns smoothly to look straight at the plane, and returns to your
+   3D view when you finish the sketch.
 3. The column now holds the sketch tools (hover over a button for its name and key). Click the Rectangle button, or
    press `R`.
 4. Click once near the middle of the grid for the first corner. Move the pointer up and to the right of the first

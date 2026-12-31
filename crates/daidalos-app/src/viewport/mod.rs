@@ -18,6 +18,7 @@ pub mod job;
 pub mod origin;
 pub mod origin_pick;
 pub mod picking;
+pub mod plane_choice;
 pub mod pose;
 pub mod probe;
 pub mod profile_pick;

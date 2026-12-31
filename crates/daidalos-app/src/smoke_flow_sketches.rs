@@ -91,10 +91,7 @@ async fn start(shell: &Shell, input: &RealInput, place: &Place) -> bool {
   if let Place::Plane(name) = place {
     action(shell, name);
   }
-  let framed = wait_for(|| shell.tools.sketch_frame().is_some()).await;
-  // A new sketch does not turn the view by itself (FR-19, Auto-fit view is off): the owner presses Look At.
-  action(shell, "look-at");
-  framed
+  wait_for(|| shell.tools.sketch_frame().is_some()).await
 }
 
 /// A real click on Finish Sketch; when the step does not arrive the button is pressed again (the tool may have been waiting
@@ -125,7 +122,8 @@ pub(crate) async fn make(
 ) -> Option<StepId> {
   let before = sketch_steps(shell);
   let framed = start(shell, input, &place).await;
-  let frame_seen = shell.tools.sketch_frame().map(|frame| (frame.origin, frame.x, frame.y));
+  let frame = shell.tools.sketch_frame();
+  let frame_seen = frame.map(|frame| (frame.origin, frame.x, frame.y));
   let settled = framed && settle_view(shell).await;
   let mut drawn = framed;
   for shape in shapes {
@@ -134,6 +132,12 @@ pub(crate) async fn make(
   let said = crate::smoke_flow::status(shell);
   let (finished, ended) = finish(shell, input, (drawn, before)).await;
   wait_idle(shell).await;
+  // The sketch has given the camera back. The steps after it click by world point and were written for a view that looks
+  // straight at the sketch plane, so the owner turns the view there (the Look At of the sketch, without animation).
+  if let Some(frame) = frame {
+    shell.viewport.look_at_frame(&frame, false);
+    shell.viewport.settle_camera();
+  }
   report.borrow_mut().check(
     &format!(
       "flow: {what} is made with real clicks (framed {framed}, settled {settled}, drawn {drawn}, finished \

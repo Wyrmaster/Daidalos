@@ -33,6 +33,8 @@ pub struct Frame<'a> {
   /// The selected items and the hovered one, drawn as highlights.
   pub selection: &'a [SelectionItem],
   pub hover: Option<SelectionItem>,
+  /// Edges drawn in the hover colour: the outline of the face that lights up while a sketch plane is chosen.
+  pub outline: &'a [SelectionItem],
 }
 
 /// Numbers for the smoke test and the log.

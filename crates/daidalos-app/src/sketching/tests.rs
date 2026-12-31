@@ -611,14 +611,98 @@ impl Mode {
 }
 
 #[test]
-fn with_auto_fit_on_a_new_sketch_turns_the_view_to_the_plane() {
-  let mut mode = Mode::new();
-  mode.host.auto_fit = true;
-  mode.controller.start(
-    SketchTool::on_plane(PlaneRef::Origin { plane: OriginPlane::Xy }),
-    &mut mode.host,
+fn a_new_sketch_turns_the_view_to_its_plane_whatever_auto_fit_says_and_finishing_gives_the_view_back() {
+  let mut mode = Mode::on_xy();
+  assert_eq!(mode.host.sketch_views.len(), 1, "face-on when the sketch starts");
+  assert!(mode.host.sketch_views[0].is_some_and(|frame| frame.normal() == glam::DVec3::Z));
+  mode.action("finish");
+  assert_eq!(mode.host.sketch_views.len(), 2);
+  assert!(mode.host.sketch_views[1].is_none(), "back to the held camera");
+}
+
+#[test]
+fn escape_and_undo_give_the_view_back_too_and_a_plane_that_is_not_chosen_yet_holds_nothing() {
+  let mut mode = Mode::on_xy();
+  mode.key(ToolKey::Escape);
+  mode.key(ToolKey::Escape);
+  assert_eq!(mode.controller.active_id(), None);
+  assert_eq!(mode.host.sketch_views.iter().filter(|view| view.is_none()).count(), 1);
+  let mut mode = Mode::on_xy();
+  mode.session.undo();
+  mode.tick();
+  assert_eq!(mode.controller.active_id(), None);
+  assert_eq!(
+    mode.host.sketch_views.iter().filter(|view| view.is_none()).count(),
+    1,
+    "undoing the New Sketch step ends the sketch and gives the view back"
   );
+  let mut waiting = Mode::new();
+  waiting.controller.start(SketchTool::create(), &mut waiting.host);
+  waiting.controller.cancel(&mut waiting.host);
+  assert!(
+    waiting.host.sketch_views.is_empty(),
+    "no sketch was entered: the camera is not touched"
+  );
+}
+
+#[test]
+fn editing_a_sketch_turns_the_view_the_same_way() {
+  let mut mode = Mode::on_xy();
+  mode.action("circle");
+  mode.click((10.0, 10.0));
+  mode.click((14.0, 10.0));
+  let step = mode.step();
+  mode.action("finish");
+  mode.controller.start(SketchTool::edit(step), &mut mode.host);
+  assert_eq!(mode.host.sketch_views.len(), 3, "enter, leave, enter");
+  assert!(mode.host.sketch_views[2].is_some());
+}
+
+#[test]
+fn the_look_at_button_turns_the_view_without_changing_what_is_held() {
+  let mut mode = Mode::on_xy();
+  mode.action("look-at");
   assert_eq!(mode.host.looked_at.len(), 1);
+  assert_eq!(
+    mode.host.sketch_views.len(),
+    1,
+    "only the start entered the sketch view"
+  );
+}
+
+#[test]
+fn the_plane_choice_asks_the_viewport_to_light_planes_and_names_the_item_under_the_pointer() {
+  let mut mode = Mode::new();
+  mode.controller.start(SketchTool::create(), &mut mode.host);
+  assert_eq!(mode.host.plane_choices.last(), Some(&true));
+  assert_eq!(
+    mode.host.hints.last().map(String::as_str),
+    Some("Click a planar face, or choose a plane with the buttons.")
+  );
+  mode.host.hovered = Some("XY plane".into());
+  mode.controller.tick(0, &mut mode.host);
+  assert_eq!(
+    mode.host.hints.last().map(String::as_str),
+    Some("XY plane: click to sketch on it.")
+  );
+  mode.host.hovered = None;
+  mode.controller.tick(30, &mut mode.host);
+  assert_eq!(
+    mode.host.hints.last().map(String::as_str),
+    Some("Click a planar face, or choose a plane with the buttons."),
+    "the name goes when the pointer leaves"
+  );
+  mode.action("plane-xy");
+  assert_eq!(mode.host.plane_choices.last(), Some(&false), "the sketch is open");
+}
+
+#[test]
+fn a_sketch_on_a_known_plane_or_an_edit_never_asks_for_the_plane_choice() {
+  let mut mode = Mode::on_xy();
+  assert!(!mode.host.plane_choices.contains(&true));
+  mode.host.hovered = Some("XY plane".into());
+  mode.controller.tick(0, &mut mode.host);
+  assert!(!mode.controller.palette().is_none() && mode.host.hints.iter().all(|hint| !hint.contains("XY plane")));
 }
 
 #[test]
@@ -628,7 +712,7 @@ fn new_sketch_enters_sketch_mode_one_undo_step_and_the_view_stays_where_it_is() 
   assert_eq!(mode.session.undo_label().as_deref(), Some("New Sketch"));
   assert!(
     mode.host.looked_at.is_empty(),
-    "FR-19: Auto-fit view is off, the camera stays"
+    "the look-at button was not pressed: only the sketch view entered"
   );
   assert_eq!(
     mode.host.modes.last(),

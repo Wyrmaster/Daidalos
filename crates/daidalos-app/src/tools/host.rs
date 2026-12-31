@@ -22,6 +22,11 @@ use crate::viewport::geometry::BodyGeometry;
 use crate::viewport::selection::{PickFilter, SelectionItem};
 use crate::viewport::widget::{ItemReference, Viewport};
 
+/// Whether the desktop wants animations (GTK's `gtk-enable-animations`); without them the camera jumps.
+fn animations() -> bool {
+  gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations())
+}
+
 pub struct AppHost {
   pub session: Rc<Session>,
   pub viewport: Rc<Viewport>,
@@ -195,8 +200,20 @@ impl ToolHost for AppHost {
     self.viewport.look_at_frame(frame, true);
   }
 
-  fn auto_fit(&self) -> bool {
-    self.viewport.auto_fit_on()
+  fn enter_sketch_view(&mut self, frame: &SketchFrame) {
+    self.viewport.enter_sketch_view(frame, animations());
+  }
+
+  fn leave_sketch_view(&mut self) {
+    self.viewport.leave_sketch_view(animations());
+  }
+
+  fn set_plane_choice(&mut self, on: bool) {
+    self.viewport.set_plane_choice(on);
+  }
+
+  fn hover_name(&self) -> Option<String> {
+    self.viewport.plane_choice_name(&self.session.document())
   }
 
   fn visible_bounds(&self, frame: &SketchFrame) -> Option<(f64, f64, f64, f64)> {

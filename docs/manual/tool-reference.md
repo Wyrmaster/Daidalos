@@ -113,18 +113,23 @@ resized later by changing numbers.
 **Start it.** Create/Edit menu, Sketch, New Sketch (`Ctrl+Alt+S`). With a flat face selected in the 3D view the sketch is made
 on that face. Without one, a column of buttons at the left edge of the 3D view asks for the plane: XY, XZ, YZ and one
 button for every construction plane of the document. The three origin planes also appear as squares in the 3D view while
-the question is open: click a square, or a button, and the sketch starts on that plane. They are drawn only then; in every
-other state the view shows just the three axis lines, and the squares never change the camera. With a flat face selected no
-question is asked and no square is drawn. To edit an existing sketch, double-click its row in the Browser or
+the question is open: click a square, or a button, and the sketch starts on that plane. While you move the pointer, the
+square under it, or the flat face of a body under it, lights up as a filled surface with a bold outline, and the line at the
+bottom of the view names it ("XY plane", "Face of Body 1"); a curved face does not light up, because a sketch needs a flat
+surface. When the pointer leaves, the light and the name go at once. The squares are drawn only while the question is open;
+in every other state the view shows just the three axis lines. With a flat face selected no question is asked and no square
+is drawn. To edit an existing sketch, double-click its row in the Browser or
 its chip in the timeline, or choose Edit Sketch in their menus.
 
-**In sketch mode.** The camera turns to look at the plane, the model is dimmed, a grid is drawn and the left mouse button
+**In sketch mode.** The camera turns smoothly to look straight at the plane (keeping your zoom and centre), the model is dimmed, a grid is drawn and the left mouse button
 belongs to the sketch (the middle and right buttons still move the camera). The column of buttons holds the drawing
 tools, popovers with more tools, and a few switches. The line at the top says how many degrees of freedom are left, or
 "Fully constrained" (green), or names a conflict. The line at the bottom is the hint for the tool in use. Finish the
 sketch with the Finish Sketch button at the bottom right, with `Enter` when nothing is in progress, or press `Esc` twice
 (the first `Esc` only asks: "Press Esc again or Enter to finish the sketch."). Finishing always does something: the
-normal 3D view comes back with the palette gone, and the sketch is a step in the timeline and a row in the Browser. A
+normal 3D view comes back with the palette gone and the camera back where it was when the sketch started (unless you
+orbited, panned or zoomed while sketching: then it stays as you left it), and the sketch is a step in the timeline and a
+row in the Browser. A
 sketch with nothing drawn leaves no step. Every finished piece is stored at once as its own undo step ("Sketch: Line",
 "Constrain: Fix", and so on), so leaving never loses anything. With a line half drawn, `Esc` first steps back the pending point and the next `Esc` leaves the drawing tool; then two `Esc` end the sketch. A finished sketch can be picked in the 3D view: its
 corners, curves and shaded regions highlight under the pointer and can be selected and measured (see
@@ -165,10 +170,11 @@ The precision is set in the Settings window: Main Menu, Settings, or `Ctrl+,`. E
 1000 (the default is 1). A value that is not a number, zero or outside the range is refused with a message that names the
 range, and the previous value stays in use. A change takes effect at once in an open sketch; no restart is needed.
 
-The Settings window also has the switch Auto-fit view, off by default. With it off the view never moves by itself: not
-when a sketch starts or ends, not after a feature, an edit or a rebuild. Only you move it (orbit, pan, zoom, the view
-buttons and Zoom to Fit), except that opening a file fits the view once. With it on, the view also fits the model when
-its extent changes, and a new sketch turns the view to look straight at its plane.
+The Settings window also has the switch Auto-fit view, off by default. With it off the view does not move by itself: not
+after a feature, an edit or a rebuild. Only you move it (orbit, pan, zoom, the view buttons and Zoom to Fit), except that
+opening a file fits the view once, and that a sketch turns the view to look straight at its plane when it starts and turns
+it back when it ends (this happens with the switch on or off). With the switch on, the view also fits the model when
+its extent changes.
 
 **Work area.** The row Work area chooses the colours of the 3D view only (background, grid, edges, sketch and overlay
 colours): Follow the app (the default), Light or Dark. Menus, header bar, timeline, browser and properties panel always keep
@@ -209,7 +215,7 @@ used for constraints and snapping, but never part of a profile. Grid snaps the p
 click a face or an edge of a body to bring its outline into the sketch as violet dash-dot curves that follow the body
 (they snap and form profiles, but cannot be moved or constrained; `Delete` removes one). Next come the Dimension
 button, a button that shows or hides the constraint symbols (View menu: Sketch Constraints, `Ctrl+Alt+K`) and, last,
-Look At, which turns the camera back to the sketch plane.
+Look At, which turns the camera back to the sketch plane after you have orbited away from it.
 
 The snap popover switches each snap source: Endpoints, Midpoints, Centres, Quadrants, Intersections, On curve,
 Perpendicular, Tangent, Alignment guides, Projected geometry and Body edges and corners. A ring with the name of the source
