@@ -191,7 +191,7 @@ Progress: 16 / 16
 - [x] [T-116](tasks.md#t-116) The manual and the code map describe the new features
 - [ ] [T-117](tasks.md#t-117) Final run on the release build
 
-## On-canvas handles  (14 / 15)
+## On-canvas handles  (15 / 15)
 - [x] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
 - [x] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
 - [x] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
