@@ -9,7 +9,7 @@ use super::{
 };
 use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, add, angle_of, distance, scale, sub};
-use crate::sketching::numeric::{Field, NumericInput};
+use crate::sketching::numeric::{Field, NumericInput, Rule};
 use crate::sketching::snap::{Snapped, Target, realize};
 use crate::tools::overlay::{FieldBox, OverlayItem};
 
@@ -55,7 +55,7 @@ impl Default for Line {
       first: None,
       pointer: None,
       raw: (0.0, 0.0),
-      numeric: NumericInput::new(&FIELDS),
+      numeric: NumericInput::new(&FIELDS).with_rule(Rule::NonZero, &[0]),
     }
   }
 }
@@ -209,7 +209,7 @@ impl Line {
     match input {
       Input::Accept if self.typing() => {
         if self.numeric.has_error(ctx.document) {
-          return Err(Failure::new("The number cannot be evaluated."));
+          return Err(Failure::new(self.numeric.first_error(ctx.document).unwrap_or_default()));
         }
         self.place(ctx)
       }

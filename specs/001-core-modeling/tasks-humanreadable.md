@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 144 / 147
+Status: In progress. Progress: 145 / 148
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -220,8 +220,9 @@ Progress: 16 / 16
 - [x] [T-142](tasks.md#t-142) Smoke checks, tests, manual and screenshots
 - [x] [T-143](tasks.md#t-143) Review, tester pass and acceptance
 
-## Text boxes for typed sizes  (4 / 4)
+## Text boxes for typed sizes  (5 / 5)
 - [x] [T-144](tasks.md#t-144) Typed sizes are framed text boxes with a blinking cursor; a circle has radius and diameter
 - [x] [T-145](tasks.md#t-145) A selected circle, rectangle or line shows the boxes, Tab jumps between them, typing changes it
 - [x] [T-146](tasks.md#t-146) Tests, smoke checks with real keys, manual and screenshots
 - [x] [T-147](tasks.md#t-147) Review, tester pass and acceptance
+- [x] [T-148](tasks.md#t-148) Polish: zero, negative and huge sizes are red in the box, tiny circles refused, huge numbers in scientific notation, boxes keep a limited width

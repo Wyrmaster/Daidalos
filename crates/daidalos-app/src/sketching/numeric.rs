@@ -4,7 +4,7 @@
 
 use daidalos_model::document::Document;
 
-use crate::forms::expr::{ExprKind, ExprStatus, check_expression};
+use crate::forms::expr::{ExprKind, ExprProblem, ExprStatus, ExprValue, check_expression};
 use crate::tools::event::ToolKey;
 use crate::tools::overlay::{FieldBox, FieldState};
 
@@ -15,11 +15,26 @@ pub struct Field {
   pub kind: ExprKind,
 }
 
+/// What a field's value has to be besides being a valid expression.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+  /// Anything the expression gives (an angle, a signed length).
+  Free,
+  /// A size: greater than zero and at most `MAX_SIZE` mm; zero, negative and huge values are errors in the box.
+  Positive,
+  /// Not zero (a line's length, where a negative one turns the line round) and at most `MAX_SIZE` mm.
+  NonZero,
+}
+
+/// The biggest size (mm) a box takes.
+pub const MAX_SIZE: f64 = 1e9;
+
 /// The fields of one drawing step and what has been typed in them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NumericInput {
   fields: Vec<Field>,
   texts: Vec<String>,
+  rules: Vec<Rule>,
   active: usize,
   /// Any accepted character may start the text (a parameter name); drawing tools keep letters for their keys.
   free_start: bool,
@@ -40,6 +55,7 @@ impl NumericInput {
     Self {
       fields: fields.to_vec(),
       texts: vec![String::new(); fields.len()],
+      rules: vec![Rule::Free; fields.len()],
       active: 0,
       free_start: false,
       ratio: None,
@@ -51,8 +67,18 @@ impl NumericInput {
   pub fn linked(fields: &[Field; 2], ratio: f64) -> Self {
     Self {
       ratio: Some(ratio),
-      ..Self::new(fields)
+      ..Self::new(fields).with_rule(Rule::Positive, &[0, 1])
     }
+  }
+
+  /// Gives the boxes `indices` this rule.
+  pub fn with_rule(mut self, rule: Rule, indices: &[usize]) -> Self {
+    for index in indices {
+      if let Some(slot) = self.rules.get_mut(*index) {
+        *slot = rule;
+      }
+    }
+    self
   }
 
   /// An entry that is the whole point of the moment (a dimension's value): letters may start the text, so parameter names
@@ -141,7 +167,28 @@ impl NumericInput {
 
   fn status(&self, index: usize, document: &Document) -> ExprStatus {
     let text = self.texts[index].replace(',', ".");
-    check_expression(&text, self.fields[index].kind, document)
+    match check_expression(&text, self.fields[index].kind, document) {
+      ExprStatus::Value(value) => self.ruled(index, value),
+      other => other,
+    }
+  }
+
+  /// The value, or the problem when it breaks the rule of its box.
+  fn ruled(&self, index: usize, value: ExprValue) -> ExprStatus {
+    let reason = match self.rules[index] {
+      Rule::Free => None,
+      Rule::Positive if value.base <= 0.0 => Some("greater than zero"),
+      Rule::NonZero if value.base == 0.0 => Some("greater than zero"),
+      Rule::Positive | Rule::NonZero if value.base.abs() > MAX_SIZE => Some("at most 1e9 mm"),
+      _ => None,
+    };
+    match reason {
+      None => ExprStatus::Value(value),
+      Some(reason) => ExprStatus::Error(ExprProblem {
+        message: format!("The {} must be {reason}.", self.fields[index].label.to_lowercase()),
+        span: None,
+      }),
+    }
   }
 
   /// The value typed into field `index`, in mm or radians: `None` when nothing was typed or the text is wrong. In linked
@@ -163,7 +210,15 @@ impl NumericInput {
 
   /// Whether a field holds text that is not a valid value (Enter must not accept it).
   pub fn has_error(&self, document: &Document) -> bool {
-    (0..self.fields.len()).any(|index| matches!(self.status(index, document), ExprStatus::Error(_)))
+    self.first_error(document).is_some()
+  }
+
+  /// The reason of the first box with a wrong text, for the toast of a refused Enter.
+  pub fn first_error(&self, document: &Document) -> Option<String> {
+    (0..self.fields.len()).find_map(|index| match self.status(index, document) {
+      ExprStatus::Error(problem) => Some(problem.message),
+      _ => None,
+    })
   }
 
   /// The boxes shown next to the pointer: every field with what was typed or, for the others, the live value from the
@@ -427,5 +482,29 @@ mod tests {
     let shown = input.boxes(&[String::new()], &doc);
     assert!(matches!(&shown[0].state, FieldState::Error(reason) if !reason.is_empty()));
     assert_eq!(text_of(&shown), "Length: 1 +| ?");
+  }
+
+  #[test]
+  fn sizes_that_are_zero_negative_or_huge_are_errors_with_their_reason() {
+    let doc = document();
+    let mut input = NumericInput::new(&[LENGTH]).with_rule(Rule::Positive, &[0]);
+    for (text, reason) in [
+      ("0", "greater than zero"),
+      ("-3", "greater than zero"),
+      ("2e9", "at most"),
+    ] {
+      input.clear();
+      text.chars().for_each(|c| {
+        input.key(ToolKey::Char(c));
+      });
+      assert!(input.has_error(&doc), "{text}");
+      assert!(input.first_error(&doc).unwrap().contains(reason), "{text}");
+      assert!(input.value(0, &doc).is_none(), "{text}");
+    }
+    let mut signed = NumericInput::new(&[LENGTH]).with_rule(Rule::NonZero, &[0]);
+    "-4".chars().for_each(|c| {
+      signed.key(ToolKey::Char(c));
+    });
+    assert_eq!(signed.value(0, &doc), Some(-4.0));
   }
 }

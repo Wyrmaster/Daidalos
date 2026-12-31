@@ -133,7 +133,7 @@ impl Circle {
     match input {
       Input::Accept if self.takes_numbers() => {
         if self.numeric.has_error(ctx.document) {
-          return Err(Failure::new("The number cannot be evaluated."));
+          return Err(Failure::new(self.numeric.first_error(ctx.document).unwrap_or_default()));
         }
         self.place(ctx)
       }

@@ -7,7 +7,7 @@ use daidalos_sketch::{Dimension, EntityId, Orientation, Position};
 use super::{Ctx, DrawResult, Drawing, Failure, Input, MIN_LENGTH, Outcome, clear_typing, mm, typed_key};
 use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, distance};
-use crate::sketching::numeric::{Field, NumericInput};
+use crate::sketching::numeric::{Field, NumericInput, Rule};
 use crate::sketching::snap::{Snapped, realize};
 use crate::tools::overlay::{FieldBox, OverlayItem};
 
@@ -107,7 +107,7 @@ impl Rectangle {
       first: None,
       pointer: None,
       raw: (0.0, 0.0),
-      numeric: NumericInput::new(&FIELDS),
+      numeric: NumericInput::new(&FIELDS).with_rule(Rule::Positive, &[0, 1]),
     }
   }
 
@@ -205,7 +205,7 @@ impl Rectangle {
     match input {
       Input::Accept if self.first.is_some() => {
         if self.numeric.has_error(ctx.document) {
-          return Err(Failure::new("The number cannot be evaluated."));
+          return Err(Failure::new(self.numeric.first_error(ctx.document).unwrap_or_default()));
         }
         self.place(ctx)
       }

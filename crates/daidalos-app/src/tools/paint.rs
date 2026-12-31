@@ -167,6 +167,8 @@ fn tag(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, text: &str, 
 
 /// The smallest width of a text box in pixels, so an empty or short one still reads as a box to type into.
 const FIELD_MIN_WIDTH: f64 = 58.0;
+/// The widest a box gets; a longer text shows its end (where the typing is) and loses its start.
+const FIELD_MAX_WIDTH: f64 = 150.0;
 const FIELD_HEIGHT: f64 = 24.0;
 const FIELD_PAD: f64 = 6.0;
 const FIELD_GAP: f64 = 10.0;
@@ -175,7 +177,10 @@ const FIELD_GAP: f64 = 10.0;
 fn field_widths(cr: &gtk::cairo::Context, field: &FieldBox) -> (f64, f64) {
   let width = |text: &str| cr.text_extents(text).map_or(0.0, |extents| extents.x_advance());
   let label = width(&field.label) + 6.0;
-  (label, (width(&field.text) + 2.0 * FIELD_PAD + 3.0).max(FIELD_MIN_WIDTH))
+  (
+    label,
+    (width(&field.text) + 2.0 * FIELD_PAD + 3.0).clamp(FIELD_MIN_WIDTH, FIELD_MAX_WIDTH),
+  )
 }
 
 /// The row of text boxes of the typed sizes: the name, a framed box with the value, and a cursor line in the active box
@@ -238,18 +243,33 @@ fn field_body(
   cr.set_line_width(line);
   cr.set_dash(&[], 0.0);
   let _ = cr.stroke();
+  field_text(cr, colors, (x, top, width), (field, cursor));
+}
+
+/// The text of a box, clipped to it; a text that is too long shows its end, where the cursor is.
+fn field_text(
+  cr: &gtk::cairo::Context,
+  colors: &ViewportColors,
+  (x, top, width): (f64, f64, f64),
+  (field, cursor): (&FieldBox, bool),
+) {
   let live = field.state == FieldState::Live;
   let [tr, tg, tb, _] = colors.cube_text.map(f64::from);
   cr.set_source_rgba(tr, tg, tb, if live { 0.55 } else { 1.0 });
-  let start = x + FIELD_PAD + if live && field.active { 3.0 } else { 0.0 };
+  let advance = cr.text_extents(&field.text).map_or(0.0, |extents| extents.x_advance());
+  let room = width - 2.0 * FIELD_PAD - 3.0;
+  let mut start = x + FIELD_PAD + if live && field.active { 3.0 } else { 0.0 };
+  if advance > room {
+    start = x + FIELD_PAD - (advance - room);
+  }
+  let _ = cr.save();
+  cr.rectangle(x + 1.0, top, width - 2.0, FIELD_HEIGHT);
+  cr.clip();
   cr.move_to(start, top + FIELD_HEIGHT / 2.0 + 4.5);
   let _ = cr.show_text(&field.text);
+  let _ = cr.restore();
   if field.active && cursor {
-    let caret = if live {
-      x + FIELD_PAD
-    } else {
-      start + cr.text_extents(&field.text).map_or(0.0, |extents| extents.x_advance()) + 1.0
-    };
+    let caret = if live { x + FIELD_PAD } else { start + advance + 1.0 };
     cr.set_source_rgba(tr, tg, tb, 1.0);
     cr.set_line_width(1.6);
     cr.move_to(caret, top + 4.0);

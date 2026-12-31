@@ -269,6 +269,9 @@ pub fn typed_key(numeric: &mut NumericInput, key: ToolKey) -> Outcome {
 
 /// A number for the readout: at most 3 decimals, no trailing zeros.
 fn number(value: f64) -> String {
+  if value.is_finite() && value.abs() >= 1e9 {
+    return scientific(value);
+  }
   let text = format!("{value:.3}");
   let text = text.trim_end_matches('0').trim_end_matches('.');
   if text == "-0" {
@@ -276,6 +279,14 @@ fn number(value: f64) -> String {
   } else {
     text.to_string()
   }
+}
+
+/// A huge number as `1.5e300`: no toast or box holds a number with hundreds of digits.
+fn scientific(value: f64) -> String {
+  let text = format!("{value:.3e}");
+  let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+  let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+  format!("{mantissa}e{exponent}")
 }
 
 /// A value of a text box as the live readout shows it (millimetres, degrees or a plain number).

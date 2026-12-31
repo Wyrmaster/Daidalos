@@ -66,7 +66,7 @@ fn add_all(sketch: &mut Sketch, constraints: &[Constraint]) -> Result<Vec<Constr
 }
 
 /// A line shorter than this (mm) is a point.
-const COLLAPSED: f64 = 1e-4;
+pub const COLLAPSED: f64 = 1e-4;
 
 /// The lines that are collapsed to a point in `sketch` and were not in `before`: constraints like parallel and
 /// perpendicular on the same pair are met by a line that is a point, which is no use to anyone.
