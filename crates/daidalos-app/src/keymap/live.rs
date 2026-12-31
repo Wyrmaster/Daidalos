@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::chord::Chord;
 use super::map::Keymap;
-use super::table::SKETCH_PREFIX;
+use super::table::{CONSTRAIN_PREFIX, SKETCH_PREFIX};
 
 thread_local! {
   static LIVE: RefCell<Keymap> = RefCell::new(Keymap::default());
@@ -64,6 +64,28 @@ pub fn sketch_tool_of(letter: char) -> Option<String> {
   })
 }
 
+/// The id of the constraint tool that Shift and `letter` start (`C` gives `coincident`), `None` for a letter nobody has or
+/// one that is not typed with Shift.
+pub fn constraint_tool_of(letter: char) -> Option<String> {
+  if !letter.is_ascii_uppercase() {
+    return None;
+  }
+  let key = letter.to_ascii_lowercase().to_string();
+  with(|keymap| {
+    keymap
+      .entries()
+      .iter()
+      .filter_map(|entry| entry.id.strip_prefix(CONSTRAIN_PREFIX))
+      .find(|tool| {
+        keymap
+          .keys(&format!("{CONSTRAIN_PREFIX}{tool}"))
+          .iter()
+          .any(|chord| chord.is_shift_letter() && chord.key == key)
+      })
+      .map(str::to_string)
+  })
+}
+
 /// The letter of a sketch tool in force, upper case for a tip (`line` gives `L`); `None` when it has none.
 pub fn sketch_letter_of(tool: &str) -> Option<char> {
   with(|keymap| {
@@ -90,6 +112,20 @@ mod tests {
     assert_eq!(sketch_tool_of('k').as_deref(), Some("line"));
     assert_eq!(sketch_tool_of('l'), None);
     assert_eq!(sketch_letter_of("line"), Some('K'));
+    set(Keymap::default());
+  }
+
+  #[test]
+  fn the_constraint_keys_follow_the_keys_in_force() {
+    assert_eq!(constraint_tool_of('C').as_deref(), Some("coincident"));
+    assert_eq!(constraint_tool_of('c'), None);
+    let mut keymap = Keymap::default();
+    keymap
+      .rebind("constrain:coincident", Chord::parse("<Shift>k").unwrap())
+      .unwrap();
+    set(keymap);
+    assert_eq!(constraint_tool_of('K').as_deref(), Some("coincident"));
+    assert_eq!(constraint_tool_of('C'), None);
     set(Keymap::default());
   }
 

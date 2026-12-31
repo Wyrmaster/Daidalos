@@ -46,7 +46,7 @@ async fn open_page(shell: &Shell, input: &RealInput) -> Option<(Rc<SettingsDialo
 }
 
 /// Opens the page, or records the failure under `what`.
-async fn open_or_fail(
+pub(crate) async fn open_or_fail(
   shell: &Shell,
   input: &RealInput,
   report: &Report,
@@ -60,7 +60,7 @@ async fn open_or_fail(
 }
 
 /// A real click on the key button of a shortcut: it waits for keys afterwards.
-async fn click_key(shell: &Shell, input: &RealInput, page: &ShortcutsPage, id: &str) -> bool {
+pub(crate) async fn click_key(shell: &Shell, input: &RealInput, page: &ShortcutsPage, id: &str) -> bool {
   let Some(button) = page.key_button(id) else {
     return false;
   };
@@ -73,11 +73,11 @@ async fn click_key(shell: &Shell, input: &RealInput, page: &ShortcutsPage, id: &
   wait_for(|| page.waiting_id().as_deref() == Some(id)).await
 }
 
-fn all_true(checks: &[bool]) -> bool {
+pub(crate) fn all_true(checks: &[bool]) -> bool {
   checks.iter().all(|check| *check)
 }
 
-fn mentions(message: &Option<String>, name: &str) -> bool {
+pub(crate) fn mentions(message: &Option<String>, name: &str) -> bool {
   message.as_deref().is_some_and(|text| text.contains(name))
 }
 
@@ -240,4 +240,5 @@ pub async fn run(shell: &Shell, input: &RealInput, report: &Report) {
   rebind_and_use(shell, input, report).await;
   refuse_and_cancel(shell, input, report).await;
   reset_and_use(shell, input, report).await;
+  crate::smoke_flow_constraint_keys::run(shell, input, report).await;
 }

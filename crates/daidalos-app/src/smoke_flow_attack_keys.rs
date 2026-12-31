@@ -53,15 +53,10 @@ async fn type_with(shell: &Shell, input: &RealInput, steps: (&[u32], u32, &str))
   let dialog = open_settings(shell, input).await?;
   let browser = browser_visible(shell);
   input.chord(&[CTRL], KEY_A).await;
-  for key in [0x31_u32, 0x32] {
+  let typed = [0x31_u32, 0x32].into_iter().chain(before_keys.iter().copied());
+  let after = after.chars().map(u32::from);
+  for key in typed.chain([press]).chain(after) {
     input.key(key).await;
-  }
-  for key in before_keys {
-    input.key(*key).await;
-  }
-  input.key(press).await;
-  for c in after.chars() {
-    input.key(u32::from(c)).await;
   }
   sleep(200).await;
   let text = dialog.text();
@@ -73,9 +68,19 @@ async fn type_with(shell: &Shell, input: &RealInput, steps: (&[u32], u32, &str))
   Some((text, toggled))
 }
 
+/// Name, key text, keys typed before, the key pressed, characters typed after, the wanted field text.
+type KeyCase = (
+  &'static str,
+  &'static str,
+  &'static [u32],
+  u32,
+  &'static str,
+  &'static str,
+);
+
 /// A window-wide shortcut on an editing key must leave the key to the text field.
 async fn editing_keys_in_a_field(shell: &Shell, input: &RealInput, report: &Report) {
-  let cases: [(&str, &str, &[u32], u32, &str, &str); 3] = [
+  let cases: [KeyCase; 3] = [
     ("Left", "Left", &[], LEFT, "3", "132"),
     ("Delete", "Delete", &[HOME], DELETE, "", "2"),
     ("Home", "Home", &[], HOME, "3", "312"),

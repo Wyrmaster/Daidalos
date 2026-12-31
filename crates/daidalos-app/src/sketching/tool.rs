@@ -415,12 +415,12 @@ impl SketchTool {
   }
 
   /// Letters pick the drawing tools (the letters in force, see `keymap`; by default `x` toggles construction geometry and
-  /// `d` is the dimension tool) and Shift with a letter a constraint tool.
+  /// `d` is the dimension tool) and Shift with a letter a constraint tool (the keys in force too).
   fn shortcut(work: &mut Work, key: ToolKey, host: &mut dyn ToolHost) -> bool {
     let ToolKey::Char(c) = key else {
       return false;
     };
-    if let Some(tool) = ConstraintTool::from_key(c) {
+    if let Some(tool) = crate::keymap::live::constraint_tool_of(c).and_then(|id| ConstraintTool::from_id(&id)) {
       work.start_constraint(tool, host);
       return true;
     }

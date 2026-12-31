@@ -183,14 +183,19 @@ impl Chord {
     single || numpad || TEXT_NAMES.contains(&key)
   }
 
-  /// True for a key that only changes a modifier (Shift, Ctrl, Alt, Caps Lock ...).
   /// Whether `key` is a key name GTK knows and a shortcut can use (no dead or compose keys).
   pub fn is_usable_key(key: &str) -> bool {
     !key.starts_with("dead_") && key != "Multi_key" && gtk::gdk::Key::from_name(key).is_some()
   }
 
+  /// True for a key that only changes a modifier (Shift, Ctrl, Alt, Caps Lock ...).
   pub fn is_modifier_only(key: &str) -> bool {
     MODIFIER_KEYS.contains(&key)
+  }
+
+  /// True for Shift and a single letter `a` to `z`, with no other modifier.
+  pub fn is_shift_letter(&self) -> bool {
+    self.shift && !self.has_command_modifier() && self.key.len() == 1 && self.key.as_bytes()[0].is_ascii_lowercase()
   }
 
   /// True for an unmodified single letter `a` to `z`.

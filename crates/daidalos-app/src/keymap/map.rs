@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::chord::Chord;
-use super::table::{Entry, FIXED, Scope, entries};
+use super::table::{Entry, FIXED, READ_BY_APPLICATION, Scope, entries};
 
 /// Why a combination cannot be given to an action.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,13 +132,14 @@ impl Keymap {
       return Err(Refusal::Unfit("that shortcut does not exist"));
     };
     fit(entry.scope, chord)?;
-    if let Some((_, name)) = FIXED
-      .iter()
-      .find(|(text, _)| Chord::parse(text).is_ok_and(|fixed| fixed == *chord))
-    {
+    if let Some(name) = fixed_name(chord) {
       return Err(Refusal::Fixed(name));
     }
-    self.taken(chord, entry).map_or(Ok(()), Err)
+    // A key that another shortcut has is named by that shortcut; one that only the application reads is named by what it does.
+    if let Some(taken) = self.taken(chord, entry) {
+      return Err(taken);
+    }
+    read_by_application(entry.scope, chord).map_or(Ok(()), |name| Err(Refusal::Fixed(name)))
   }
 
   /// The refusal that names the other shortcut that has `chord`, if there is one.
@@ -215,9 +216,40 @@ fn fit(scope: Scope, chord: &Chord) -> Result<(), Refusal> {
   }
   match scope {
     Scope::Sketch if !chord.is_plain_letter() => Err(Refusal::Unfit("sketch tools use one plain letter, a to z")),
+    Scope::Constraint if !chord.is_shift_letter() => {
+      Err(Refusal::Unfit("sketch constraints use Shift and one letter, a to z"))
+    }
     Scope::Global | Scope::Browser if chord.is_text_key() && !chord.has_command_modifier() => Err(Refusal::Unfit(
       "it needs Ctrl or Alt, a plain key would be typed into fields",
     )),
     _ => Ok(()),
   }
+}
+
+/// The name of the fixed key that `chord` is. A fixed key without modifiers stays fixed with Shift held (GTK reports
+/// Shift+Tab as `<Shift>ISO_Left_Tab`), a fixed combination only matches itself.
+fn fixed_name(chord: &Chord) -> Option<&'static str> {
+  let unshifted = Chord {
+    shift: false,
+    ..chord.clone()
+  };
+  FIXED
+    .iter()
+    .find(|(text, _)| {
+      Chord::parse(text)
+        .is_ok_and(|fixed| fixed == *chord || (!fixed.shift && fixed == unshifted && !fixed.has_command_modifier()))
+    })
+    .map(|(_, name)| *name)
+}
+
+/// What the application itself does with the plain key `chord` in the place of `scope`, when it reads it (Delete in
+/// sketch mode, the arrows in lists and fields ...), so that a shortcut on it would take the key away.
+fn read_by_application(scope: Scope, chord: &Chord) -> Option<&'static str> {
+  if chord.has_command_modifier() {
+    return None;
+  }
+  READ_BY_APPLICATION
+    .iter()
+    .find(|(key, _, scopes)| *key == chord.key && scopes.contains(&scope))
+    .map(|(_, what, _)| *what)
 }

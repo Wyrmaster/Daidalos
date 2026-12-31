@@ -4,6 +4,8 @@
 
 use gtk::prelude::*;
 
+use crate::keymap::table::{Entry, Group};
+
 const SECTION_NAME: &str = "shortcuts";
 
 /// A group of rows; the second value of an item is the id of a shortcut of the table (`keymap`), so the window shows the
@@ -37,117 +39,41 @@ fn item(title: &str, shortcut: &str) -> gtk::ShortcutsShortcut {
   item
 }
 
-/// The measure tool, and the keys of the browser list (not actions, so they are given as accelerators).
-fn browser_and_measuring() -> gtk::ShortcutsGroup {
-  group(
-    "Browser and Measuring",
-    &[
-      ("Measure", "win.measure"),
-      ("Measure (3D view focused)", "view:win.measure"),
-      ("Rename the selected row", "browser:rename"),
-      ("Delete the selected row", "browser:delete"),
-      ("Group the selected rows", "browser:group"),
-      ("Timeline: edit the focused step", "Return"),
-      ("Timeline: move the focused step earlier", "<Alt>Left"),
-      ("Timeline: move the focused step later", "<Alt>Right"),
-    ],
-  )
+/// The rows of the window, generated from the table: per group its title and its shortcuts as (label, id), so a shortcut
+/// that is added to the table, or whose keys the owner changes, shows up without a second list (AC-23.4).
+pub fn table_rows(entries: &[Entry]) -> Vec<(Group, Vec<(String, String)>)> {
+  Group::ALL
+    .iter()
+    .map(|group| {
+      let rows = entries
+        .iter()
+        .filter(|entry| entry.group == *group)
+        .map(|entry| (entry.label.clone(), entry.id.clone()))
+        .collect();
+      (*group, rows)
+    })
+    .collect()
 }
 
-/// The creating tools, and the keys that work while a sketch is edited (they are no actions).
-fn tools_and_sketching() -> [gtk::ShortcutsGroup; 3] {
-  let tools = group(
-    "Tools",
+/// The keys that are fixed and no part of the table, as accelerator texts.
+fn fixed_keys() -> [gtk::ShortcutsGroup; 2] {
+  let timeline = group(
+    "Timeline",
     &[
-      ("New Sketch", "win.tool-sketch"),
-      ("Extrude", "win.tool-extrude"),
-      ("Revolve", "win.tool-revolve"),
-      ("Sweep", "win.tool-sweep"),
-      ("Loft", "win.tool-loft"),
-      ("Combine", "win.tool-combine"),
-    ],
-  );
-  let modify = group(
-    "Modify, Transform and Construct",
-    &[
-      ("Fillet", "win.tool-fillet"),
-      ("Chamfer", "win.tool-chamfer"),
-      ("Shell", "win.tool-shell"),
-      ("Hole", "win.tool-hole"),
-      ("Draft", "win.tool-draft"),
-      ("Mirror", "win.tool-mirror"),
-      ("Pattern", "win.tool-pattern"),
-      ("Move / Copy", "win.tool-move"),
-      ("Scale", "win.tool-scale"),
-      ("Construction Plane", "win.tool-plane"),
-      ("Construction Axis", "win.tool-axis"),
+      ("Edit the focused step", "Return"),
+      ("Move the focused step earlier", "<Alt>Left"),
+      ("Move the focused step later", "<Alt>Right"),
     ],
   );
   let sketching = group(
-    "Sketch Mode",
+    "Sketch Mode (fixed keys)",
     &[
-      ("Line", "sketch:line"),
-      ("Rectangle", "sketch:rectangle"),
-      ("Circle", "sketch:circle"),
-      ("Arc", "sketch:arc-3p"),
-      ("Ellipse", "sketch:ellipse"),
-      ("Polygon", "sketch:polygon"),
-      ("Point", "sketch:point"),
-      ("Spline", "sketch:spline"),
-      ("Construction geometry", "sketch:construction"),
-      ("Dimension", "sketch:dimension"),
-      ("Trim", "sketch:trim"),
-      ("Extend", "sketch:extend"),
-      ("Offset", "sketch:offset"),
-      ("Mirror", "sketch:mirror"),
-      ("Fillet (sketch corner)", "sketch:fillet"),
-      ("Project", "sketch:project"),
       ("Step back, leave the tool, finish (twice)", "Escape"),
       ("Finish the sketch", "Return"),
       ("Delete the selected entities", "Delete"),
     ],
   );
-  [tools, modify, sketching]
-}
-
-fn view() -> gtk::ShortcutsGroup {
-  group(
-    "View",
-    &[
-      ("Zoom to Fit", "win.view-fit"),
-      ("Zoom to Selection", "win.view-fit-selection"),
-      ("Front", "win.view-front"),
-      ("Back", "win.view-back"),
-      ("Left", "win.view-left"),
-      ("Right", "win.view-right"),
-      ("Top", "win.view-top"),
-      ("Bottom", "win.view-bottom"),
-      ("Isometric", "win.view-isometric"),
-      ("Perspective / Orthographic", "win.view-ortho"),
-      ("Trackball Orbit", "win.view-trackball"),
-      ("Grid", "win.show-grid"),
-    ],
-  )
-}
-
-fn general() -> gtk::ShortcutsGroup {
-  group(
-    "General",
-    &[
-      ("New", "win.new"),
-      ("Open", "win.open"),
-      ("Save", "win.save"),
-      ("Save As", "win.save-as"),
-      ("Import", "win.import"),
-      ("Export", "win.export"),
-      ("Undo", "win.undo"),
-      ("Redo", "win.redo"),
-      ("Parameters", "win.parameters"),
-      ("Settings", "win.settings"),
-      ("Keyboard Shortcuts", "app.shortcuts"),
-      ("Quit", "app.quit"),
-    ],
-  )
+  [timeline, sketching]
 }
 
 pub fn build() -> gtk::ShortcutsWindow {
@@ -155,20 +81,17 @@ pub fn build() -> gtk::ShortcutsWindow {
     .section_name(SECTION_NAME)
     .title("Shortcuts")
     .build();
-  let panels = group(
-    "Panels",
-    &[
-      ("Browser", "win.toggle-browser"),
-      ("Properties", "win.toggle-properties"),
-    ],
-  );
-  section.add_group(&general());
-  section.add_group(&browser_and_measuring());
-  for tools in tools_and_sketching() {
-    section.add_group(&tools);
+  let rows = crate::keymap::live::with(|keymap| table_rows(keymap.entries()));
+  for (heading, shortcuts) in &rows {
+    let items: Vec<(&str, &str)> = shortcuts
+      .iter()
+      .map(|(label, id)| (label.as_str(), id.as_str()))
+      .collect();
+    section.add_group(&group(heading.title(), &items));
   }
-  section.add_group(&panels);
-  section.add_group(&view());
+  for fixed in fixed_keys() {
+    section.add_group(&fixed);
+  }
   let window = gtk::ShortcutsWindow::builder()
     .modal(true)
     .section_name(SECTION_NAME)

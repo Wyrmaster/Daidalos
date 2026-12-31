@@ -71,7 +71,8 @@ fn every_tool_has_a_unique_id_a_unique_key_and_is_found_again() {
   let keys: Vec<char> = ConstraintTool::ALL.iter().map(|t| t.key()).collect();
   for (index, tool) in ConstraintTool::ALL.iter().enumerate() {
     assert_eq!(ConstraintTool::from_id(tool.id()), Some(*tool));
-    assert_eq!(ConstraintTool::from_key(tool.key()), Some(*tool));
+    let found = crate::keymap::live::constraint_tool_of(tool.key());
+    assert_eq!(found.as_deref(), Some(tool.id()));
     assert!(!ids[..index].contains(&tool.id()) && !keys[..index].contains(&tool.key()));
     assert!(tool.tip().contains(tool.label()) && tool.tip().contains("Shift+"));
   }
