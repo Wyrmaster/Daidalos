@@ -1073,6 +1073,10 @@ impl ToolsUi {
       let Some(key) = Self::tool_key(key) else {
         return glib::Propagation::Proceed;
       };
+      let key = match key {
+        ToolKey::Tab if state.contains(gtk::gdk::ModifierType::SHIFT_MASK) => ToolKey::BackTab,
+        other => other,
+      };
       let always = matches!(key, ToolKey::Escape | ToolKey::Enter);
       let used = ui.dispatch(&ToolEvent::Key {
         key,
@@ -1090,6 +1094,7 @@ impl ToolsUi {
       gtk::gdk::Key::Delete => Some(ToolKey::Delete),
       gtk::gdk::Key::BackSpace => Some(ToolKey::Backspace),
       gtk::gdk::Key::Tab => Some(ToolKey::Tab),
+      gtk::gdk::Key::ISO_Left_Tab => Some(ToolKey::BackTab),
       other => other.to_unicode().filter(|c| !c.is_control()).map(ToolKey::Char),
     }
   }

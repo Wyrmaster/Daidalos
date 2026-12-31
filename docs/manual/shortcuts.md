@@ -162,13 +162,13 @@ These keys work in sketch mode while the 3D view has the focus and no number is 
 | `Esc` | Clear typed text, then go one step back, then leave the tool, then clear the selection, then (a second time) finish the sketch |
 | `Delete` | Delete the selection and what depends on it (one undo step) |
 | `Alt` held | Switch snapping off while the pointer moves |
-| `Tab` | Next field while typing a value |
+| `Tab`, `Shift+Tab` | Next and previous text box of the sizes (also for a selected circle, line or rectangle) |
 | `Backspace` | Edit the typed value |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | Undo and redo every finished piece |
 
 Inside a tool: `+` and `-` change the number of sides of a polygon, `I` switches between inscribed and circumscribed,
 `K` switches a spline between fit points and control points, `C` switches the constraints that Offset, Mirror and the sketch
-Fillet add. Digits, `.`, `-` and `(` start a typed value (length, angle, radius, width, height). A right click or a double
+Fillet add. Digits, `.`, `-` and `(` start a typed value (length, angle, radius, diameter, width, height). A right click or a double
 click ends a line chain or a spline.
 
 ## Dialogs, lists and windows

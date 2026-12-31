@@ -17,6 +17,7 @@ pub mod dimension;
 pub mod drag;
 pub mod draw;
 pub mod edit;
+pub mod element;
 pub mod geom;
 pub mod glyphs;
 pub mod grid;
@@ -36,5 +37,7 @@ pub mod work;
 mod tests;
 #[cfg(test)]
 mod tests_constraints;
+#[cfg(test)]
+mod tests_element;
 #[cfg(test)]
 mod tests_grid;

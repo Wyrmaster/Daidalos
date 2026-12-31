@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use super::overlay::{Anchor, OverlayItem, SketchFrame, Stroke, screen_position};
+use super::overlay::{Anchor, FieldBox, FieldState, OverlayItem, SketchFrame, Stroke, screen_position};
 use crate::viewport::colors::ViewportColors;
 use crate::viewport::widget::Viewport;
 
@@ -165,6 +165,99 @@ fn tag(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, text: &str, 
   boxed(cr, colors, (x, f64::from(at.y) + extents.height() / 2.0), text, stroke);
 }
 
+/// The smallest width of a text box in pixels, so an empty or short one still reads as a box to type into.
+const FIELD_MIN_WIDTH: f64 = 58.0;
+const FIELD_HEIGHT: f64 = 24.0;
+const FIELD_PAD: f64 = 6.0;
+const FIELD_GAP: f64 = 10.0;
+
+/// The widths of the label and of the box of one field.
+fn field_widths(cr: &gtk::cairo::Context, field: &FieldBox) -> (f64, f64) {
+  let width = |text: &str| cr.text_extents(text).map_or(0.0, |extents| extents.x_advance());
+  let label = width(&field.label) + 6.0;
+  (label, (width(&field.text) + 2.0 * FIELD_PAD + 3.0).max(FIELD_MIN_WIDTH))
+}
+
+/// The row of text boxes of the typed sizes: the name, a framed box with the value, and a cursor line in the active box
+/// while `cursor` is on. The frame of the active box is thick and in the accent colour, a box with a wrong text is red and
+/// its reason stands under the row.
+fn fields(cr: &gtk::cairo::Context, colors: &ViewportColors, at: Vec2, (boxes, cursor): (&[FieldBox], bool)) {
+  cr.set_font_size(13.0);
+  let widths: Vec<(f64, f64)> = boxes.iter().map(|field| field_widths(cr, field)).collect();
+  let total: f64 = widths.iter().map(|(label, body)| label + body + FIELD_GAP).sum::<f64>() - FIELD_GAP;
+  let right = cr.clip_extents().map_or(f64::INFINITY, |(_, _, right, _)| right);
+  let mut x = (f64::from(at.x)).min(right - total - 4.0).max(2.0);
+  let top = f64::from(at.y);
+  for (field, (label, body)) in boxes.iter().zip(widths) {
+    field_label(cr, colors, (x, top), &field.label);
+    x += label;
+    field_body(cr, colors, (x, top, body), (field, cursor));
+    x += body + FIELD_GAP;
+  }
+  let reason = boxes.iter().find_map(|field| match &field.state {
+    FieldState::Error(reason) => Some(reason.as_str()),
+    _ => None,
+  });
+  if let Some(reason) = reason {
+    boxed(
+      cr,
+      colors,
+      (
+        f64::from(at.x).min(right - total - 4.0).max(2.0),
+        top + FIELD_HEIGHT + 24.0,
+      ),
+      reason,
+      Stroke::Conflict,
+    );
+  }
+}
+
+fn field_label(cr: &gtk::cairo::Context, colors: &ViewportColors, (x, top): (f64, f64), label: &str) {
+  let [r, g, b, _] = colors.cube_text.map(f64::from);
+  cr.set_source_rgba(r, g, b, 0.75);
+  cr.move_to(x, top + FIELD_HEIGHT / 2.0 + 4.5);
+  let _ = cr.show_text(label);
+}
+
+fn field_body(
+  cr: &gtk::cairo::Context,
+  colors: &ViewportColors,
+  (x, top, width): (f64, f64, f64),
+  (field, cursor): (&FieldBox, bool),
+) {
+  cr.rectangle(x, top, width, FIELD_HEIGHT);
+  let [r, g, b, _] = colors.background.map(f64::from);
+  cr.set_source_rgba(r, g, b, 0.96);
+  let _ = cr.fill_preserve();
+  let (frame, line) = match (&field.state, field.active) {
+    (FieldState::Error(_), _) => (state_colour(colors, Stroke::Conflict), 2.0),
+    (_, true) => (colors.selection.map(f64::from), 2.0),
+    _ => (rgba(colors.cube_text, 0.55), 1.0),
+  };
+  cr.set_source_rgba(frame[0], frame[1], frame[2], frame[3]);
+  cr.set_line_width(line);
+  cr.set_dash(&[], 0.0);
+  let _ = cr.stroke();
+  let live = field.state == FieldState::Live;
+  let [tr, tg, tb, _] = colors.cube_text.map(f64::from);
+  cr.set_source_rgba(tr, tg, tb, if live { 0.55 } else { 1.0 });
+  let start = x + FIELD_PAD + if live && field.active { 3.0 } else { 0.0 };
+  cr.move_to(start, top + FIELD_HEIGHT / 2.0 + 4.5);
+  let _ = cr.show_text(&field.text);
+  if field.active && cursor {
+    let caret = if live {
+      x + FIELD_PAD
+    } else {
+      start + cr.text_extents(&field.text).map_or(0.0, |extents| extents.x_advance()) + 1.0
+    };
+    cr.set_source_rgba(tr, tg, tb, 1.0);
+    cr.set_line_width(1.6);
+    cr.move_to(caret, top + 4.0);
+    cr.line_to(caret, top + FIELD_HEIGHT - 4.0);
+    let _ = cr.stroke();
+  }
+}
+
 type Project<'a> = &'a dyn Fn(glam::Vec3) -> Option<Vec2>;
 
 fn project_all(points: &[Anchor], project: Project) -> Vec<Option<Vec2>> {
@@ -305,6 +398,11 @@ fn shapes(cr: &gtk::cairo::Context, colors: &ViewportColors, item: &OverlayItem,
     OverlayItem::Tag { at, text, stroke } => {
       if let Some(at) = screen_position(at, project) {
         tag(cr, colors, at, text, *stroke);
+      }
+    }
+    OverlayItem::Fields { at, boxes, cursor } => {
+      if let Some(at) = screen_position(at, project) {
+        fields(cr, colors, at, (boxes, *cursor));
       }
     }
     OverlayItem::Glyph {

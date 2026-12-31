@@ -8,15 +8,21 @@ use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, circumcircle, distance};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::{Snapped, Target, realize};
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const ID: &str = "circle";
 pub const THREE_ID: &str = "circle-3p";
 
-const FIELDS: [Field; 1] = [Field {
-  label: "Radius",
-  kind: ExprKind::Length,
-}];
+const FIELDS: [Field; 2] = [
+  Field {
+    label: "Radius",
+    kind: ExprKind::Length,
+  },
+  Field {
+    label: "Diameter",
+    kind: ExprKind::Length,
+  },
+];
 
 pub struct Circle {
   three: bool,
@@ -33,7 +39,7 @@ impl Circle {
       picked: Vec::new(),
       pointer: None,
       raw: (0.0, 0.0),
-      numeric: NumericInput::new(&FIELDS),
+      numeric: NumericInput::linked(&FIELDS, 2.0),
     }
   }
 
@@ -67,11 +73,24 @@ impl Circle {
     if self.three {
       self.bind_picked(ctx, circle)?;
     }
-    if let Some(value) = typed {
-      ctx.dimension(Dimension::Radius { circle, value }, (&self.numeric, 0))?;
-    }
+    self.dimension_for(ctx, circle, typed)?;
     self.reset();
     Ok(Outcome::Committed)
+  }
+
+  /// The typed size becomes a dimension: a diameter when the diameter box was typed, else a radius.
+  fn dimension_for(&self, ctx: &mut Ctx, circle: EntityId, typed: Option<f64>) -> Result<(), Failure> {
+    let Some(value) = typed else {
+      return Ok(());
+    };
+    if self.numeric.source() == Some(1) {
+      let dimension = Dimension::Diameter {
+        circle,
+        value: value * 2.0,
+      };
+      return ctx.dimension(dimension, (&self.numeric, 1));
+    }
+    ctx.dimension(Dimension::Radius { circle, value }, (&self.numeric, 0))
   }
 
   fn bind_picked(&self, ctx: &mut Ctx, circle: EntityId) -> Result<(), Failure> {
@@ -164,12 +183,12 @@ impl Drawing for Circle {
     items
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     if self.three {
       return None;
     }
     let (_, radius, _) = self.shape(ctx)?;
-    Some(self.numeric.display(&[mm(radius)], ctx.document))
+    Some(self.numeric.boxes(&[mm(radius), mm(radius * 2.0)], ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {

@@ -9,7 +9,7 @@ use crate::forms::expr::ExprKind;
 use crate::sketching::geom::{Pt, angle_of, arc_points, ccw_sweep, circumcircle, distance, on_circle};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::{Snapped, Target, realize};
-use crate::tools::overlay::OverlayItem;
+use crate::tools::overlay::{FieldBox, OverlayItem};
 
 pub const THREE_ID: &str = "arc-3p";
 pub const CENTER_ID: &str = "arc-center";
@@ -276,7 +276,7 @@ impl Drawing for Arc {
     items
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     if !self.center_mode || self.picked.is_empty() {
       return None;
     }
@@ -286,7 +286,7 @@ impl Drawing for Arc {
     Some(
       self
         .numeric
-        .display(&[mm(live_radius), degrees(live_sweep)], ctx.document),
+        .boxes(&[mm(live_radius), degrees(live_sweep)], ctx.document),
     )
   }
 

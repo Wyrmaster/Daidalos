@@ -140,10 +140,22 @@ corners, curves and shaded regions highlight under the pointer and can be select
 follows its constraints. `Delete` removes the selection together with what depends on it, as one undo step. Hold `Alt`
 while moving the pointer to switch snapping off.
 
-**Typed values.** While a tool is drawing, type a number (digits, `.`, `-` or `(` start it) and it replaces the pointer:
-a length, an angle, a width, a height, a radius. `Tab` moves to the next field, `Backspace` edits, `Enter` places, `Esc`
-clears the typed text first. The text is an expression, so `2 * width` or `45 deg` work. A typed value becomes a
-dimension of the sketch.
+**Typed values.** While a tool is drawing, the sizes it needs (radius and diameter, width and height, length and angle) are
+shown as text boxes next to the pointer, each with a frame; the box that receives your typing has a thick frame and a
+blinking cursor, and a box shows the live value from the pointer until you type in it. Type a number (digits, `.`, `-` or
+`(` start it) and it replaces the pointer; no click is needed first. `Tab` moves to the next box and `Shift+Tab` to the
+previous one, and both wrap around. `Backspace` edits, `Enter` places, `Esc` clears the typed text first. A circle has a
+Radius and a Diameter box that follow each other: type 5 in the radius and the diameter shows 10; type in the diameter and
+the radius follows. The text is an expression, so `2 * width` or `45 deg` work; a text that cannot be read turns its frame
+red and says why, and `Enter` is refused until it is fixed. A typed value becomes a dimension of the sketch.
+
+![A rectangle being drawn: the width is typed as 40 mm, the height box has the cursor and shows the live value](images/sketch-size-boxes.png)
+
+**Changing a size in the boxes.** With no tool active, select a circle, a line or a rectangle (click inside it to select the
+rectangle) and its size appears in the same boxes at the element: Radius and Diameter, Length and Angle, Width and Height.
+`Tab` jumps between them, type a value and press `Enter`: the element changes as one undo step, and an existing dimension of
+that size gets the new value. If the constraints of the sketch cannot keep the new size (for example the angle of a line that
+is constrained horizontal), the sketch stays as it was and the reason is shown. `Esc` clears what you typed.
 
 **Printing.** Draw the outline of the part in its real size in millimetres. Keep holes and cut-outs as separate closed
 shapes inside the outline: the region between them becomes the profile, holes included.
@@ -201,7 +213,7 @@ no number is being typed. The keys are the defaults; you can change them in the 
 | Line | `L` | Click the start, then each end: a chain of lines that share points. Clicking the first point closes it. Right click, `Enter` or a double click ends the chain. Type a length (`Tab` for the angle). A free end within 2 degrees of horizontal or vertical is made horizontal or vertical. |
 | Rectangle | `R` | Click two opposite corners, or click one and type width, `Tab`, height, `Enter`. Four lines with horizontal and vertical constraints. |
 | Center Rectangle | | Click the centre, then a corner. Adds a construction diagonal with the centre at its middle. |
-| Circle | `C` | Click the centre, then click or type the radius. |
+| Circle | `C` | Click the centre, then click or type the radius or the diameter. |
 | 3-Point Circle | | Click three points on the circle. |
 | 3-Point Arc | `A` | Click start, end and a point on the arc. The arc runs counter-clockwise. |
 | Center Arc | | Click the centre, the start and the end. |

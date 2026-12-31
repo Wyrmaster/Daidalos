@@ -72,6 +72,14 @@ fn origin_plane(plane: OriginPlane) -> Plane {
   }
 }
 
+/// How long the cursor of a text box is on, and off, in milliseconds.
+const BLINK_MS: u64 = 530;
+
+/// Whether the cursor of the text boxes is drawn at this time of the clock.
+pub fn blink_on(now: u64) -> bool {
+  (now / BLINK_MS) % 2 == 0
+}
+
 fn button(action: &str, label: &str, tip: &str) -> PaletteButton {
   PaletteButton {
     action: action.into(),
@@ -244,6 +252,7 @@ impl SketchTool {
     let document = host.document();
     let bounds = self.work.as_ref().and_then(|work| host.visible_bounds(&work.frame));
     if let Some(work) = self.work.as_mut() {
+      work.sync_element();
       self.overlay = work.overlay(&document, bounds);
       self.backdrop = work.backdrop();
     }
@@ -370,7 +379,8 @@ impl SketchTool {
       ToolKey::Enter => Self::enter_key(work, &document, host),
       ToolKey::Delete => work.delete_projection(host) || work.delete_selected(host),
       other => {
-        work.dimension_key(other, &document, host) == Some(true)
+        work.element_key(other)
+          || work.dimension_key(other, &document, host) == Some(true)
           || work.drive(Input::Key(other), host)
           || Self::shortcut(work, other, host)
       }
@@ -384,7 +394,7 @@ impl SketchTool {
     if work.constrain.take().is_some() {
       return true;
     }
-    work.edit_selected_dimension() || work.drive(Input::Accept, host)
+    work.element_enter(document, host) || work.edit_selected_dimension() || work.drive(Input::Accept, host)
   }
 
   fn escape(work: &mut Work, document: &daidalos_model::document::Document, host: &mut dyn ToolHost) -> bool {
@@ -409,7 +419,7 @@ impl SketchTool {
       }
       return true;
     }
-    if work.clear_selection(host) {
+    if work.element_escape() || work.clear_selection(host) {
       return true;
     }
     // Nothing is left to step back from: the first Escape only asks, the second one (or Enter) finishes the sketch.
@@ -665,6 +675,9 @@ impl Tool for SketchTool {
   }
 
   fn tick(&mut self, now: u64, host: &mut dyn ToolHost) {
+    if let Some(work) = self.work.as_mut() {
+      work.blink = blink_on(now);
+    }
     self.hovered = self.plane_choice().then(|| host.hover_name()).flatten();
     self.sync(host, Some(now));
     self.refresh_overlay(host);

@@ -7,7 +7,7 @@ use super::{PreviewCache, curve_at, curve_item, preview_key, report_removed};
 use crate::sketching::draw::{Ctx, DrawResult, Drawing, Failure, Input, Outcome};
 use crate::sketching::geom::Pt;
 use crate::sketching::snap::Snapped;
-use crate::tools::overlay::{OverlayItem, Stroke};
+use crate::tools::overlay::{FieldBox, OverlayItem, Stroke};
 
 pub const ID: &str = "extend";
 
@@ -79,7 +79,7 @@ impl Drawing for Extend {
     })
   }
 
-  fn readout(&self, _: &Ctx) -> Option<String> {
+  fn readout(&self, _: &Ctx) -> Option<Vec<FieldBox>> {
     None
   }
 

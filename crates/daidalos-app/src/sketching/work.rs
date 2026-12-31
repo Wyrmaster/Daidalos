@@ -125,6 +125,10 @@ pub struct Work {
   pub profile_hover: Option<u64>,
   /// The pattern panel that is open.
   pub panel: Option<super::edit::pattern::Panel>,
+  /// The text boxes of the selected circle, line or rectangle (`element.rs`).
+  pub element: Option<super::element::ElementEntry>,
+  /// The cursor of the text boxes is on in this half of its blink (set by the clock tick).
+  pub blink: bool,
   /// Counts the changes of the sketch (the cache of the backdrop looks at it).
   rev: u64,
   /// Counts the changes of the sketch only (not of selections and hovers): what the dimension shapes are built for.
@@ -204,6 +208,8 @@ impl Work {
       profile_selected: Vec::new(),
       profile_hover: None,
       panel: None,
+      element: None,
+      blink: true,
       rev: 0,
       geo_rev: 0,
       shapes: std::cell::RefCell::default(),
@@ -618,6 +624,7 @@ impl Work {
     ];
     items.extend(self.drawing_items(document));
     items.extend(self.dimension_preview(document));
+    items.extend(self.element_items(document));
     items.extend(self.panel_items());
     if self.is_project() {
       items.extend(self.project_hover.iter().cloned());
@@ -638,6 +645,7 @@ impl Work {
       env,
       selected,
       rev,
+      blink,
       ..
     } = self;
     let Some(drawing) = drawing.as_ref() else {
@@ -660,11 +668,11 @@ impl Work {
     };
     let mut items = drawing.overlay(&ctx);
     items.extend(marker_items(drawing.as_ref(), &ctx));
-    if let (Some(text), Some(at)) = (drawing.readout(&ctx), pixel) {
-      items.push(OverlayItem::Label {
-        at: Anchor::Screen(*at + glam::Vec2::new(14.0, 34.0)),
-        text,
-        stroke: Stroke::Normal,
+    if let (Some(boxes), Some(at)) = (drawing.readout(&ctx), pixel) {
+      items.push(OverlayItem::Fields {
+        at: Anchor::Screen(*at + glam::Vec2::new(16.0, 22.0)),
+        boxes,
+        cursor: *blink,
       });
     }
     items

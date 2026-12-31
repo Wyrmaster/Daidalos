@@ -518,10 +518,16 @@ what depends on them (and the loose end points), as one undo step.
 | Point | click | point (on a curve or midpoint when snapped) |
 | Spline | points | fit-point spline, `K` switches to control points (display is an approximation) |
 
-**Numeric entry** (`numeric.rs`): type a digit, `.`, `-` or `(` while drawing and the text replaces the pointer (Length,
-Angle; Width, Height; Radius; Sweep); Tab moves to the next field, Backspace edits, Enter places, Escape clears. The text
-is an expression of the model language (`12`, `2 * width`, `45 deg`), checked with the parameters, shown in a label next
-to the pointer (`?` when wrong).
+**Numeric entry** (`numeric.rs`, T-144): type a digit, `.`, `-` or `(` while drawing and the text replaces the pointer (Length,
+Angle; Width, Height; Radius and Diameter; Sweep); Tab and Shift+Tab (`ToolKey::BackTab`) move between the boxes and wrap, Backspace
+edits, Enter places, Escape clears. The text is an expression of the model language (`12`, `2 * width`, `45 deg`), checked with
+the parameters. `NumericInput::boxes` gives `FieldBox`es (label, text, `FieldState::{Live, Typed, Error(reason)}`, active) that
+`Drawing::readout` hands to `OverlayItem::Fields`; `tools/paint.rs::fields` draws each as a framed box, the active one with a
+thick frame and a cursor that blinks with the clock tick (`Work::blink`, `tool::blink_on`). `NumericInput::linked` makes the
+circle's diameter follow its radius. **Selected element** (`element.rs`, T-145): a selected circle, line or rectangle (a selected
+profile or its four lines) shows its size in the same boxes (`Work::element`, `sync_element`); Enter applies it with
+`Work::element_enter` as one `store_as` step (an existing dimension is revalued, else one is added; a line's angle is set on the end point and solved,
+so constraints that keep the angle refuse it).
 
 **Snapping** (`snap.rs`, `grid.rs`): `Sketch::snap` candidates (endpoint, centre, midpoint, intersection, on curve,
 perpendicular/tangent hints, inferred horizontal/vertical alignment with a guide line), then the grid (toggle). The

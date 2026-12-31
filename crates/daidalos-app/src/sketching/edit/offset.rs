@@ -13,7 +13,7 @@ use crate::sketching::geom::{Pt, entity_distance};
 use crate::sketching::numeric::{Field, NumericInput};
 use crate::sketching::snap::Snapped;
 use crate::tools::event::ToolKey;
-use crate::tools::overlay::{OverlayItem, Stroke};
+use crate::tools::overlay::{FieldBox, OverlayItem, Stroke};
 
 pub const ID: &str = "offset";
 
@@ -202,11 +202,11 @@ impl Drawing for Offset {
     self.cache.get(preview_key(ctx, self.raw, state), || self.preview(ctx))
   }
 
-  fn readout(&self, ctx: &Ctx) -> Option<String> {
+  fn readout(&self, ctx: &Ctx) -> Option<Vec<FieldBox>> {
     if self.chain.is_empty() {
       return None;
     }
-    Some(self.numeric.display(&[mm(self.size(ctx))], ctx.document))
+    Some(self.numeric.boxes(&[mm(self.size(ctx))], ctx.document))
   }
 
   fn pointer(&self) -> Option<&Snapped> {

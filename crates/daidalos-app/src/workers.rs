@@ -109,17 +109,21 @@ pub fn shutdown() -> bool {
 mod tests {
   use super::*;
 
+  /// The counter is global and tests run side by side, so this does not compare it with a reading taken earlier (another
+  /// test may start or end work in between); it only looks at what must hold whoever else is counted.
   #[test]
   fn counted_work_is_waited_for_until_it_ends() {
-    let before = in_flight();
     let counted = Counted::start();
-    assert_eq!(in_flight(), before + 1);
+    assert!(in_flight() >= 1, "work that runs is counted");
     assert!(
-      !wait_idle_for(before, Duration::from_millis(30)),
+      !wait_idle_for(0, Duration::from_millis(30)),
       "work that runs is waited for, up to the limit"
     );
     drop(counted);
-    assert_eq!(in_flight(), before);
+    assert!(
+      wait_idle_for(0, Duration::from_secs(30)),
+      "when all work has ended nothing is counted"
+    );
   }
 
   /// `wait_idle` for tests that run next to others: waits until the counter is down to `base`.

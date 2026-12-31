@@ -84,6 +84,28 @@ async fn sketch_constraints(shell: &Shell) -> Result<(), String> {
   checked(&report)
 }
 
+/// A rectangle being drawn: the width typed as 40 and the height box waiting with its cursor.
+async fn size_boxes(shell: &Shell) -> Result<(), String> {
+  use crate::smoke_sketch::{action, pointer};
+  use crate::tools::event::{Modifiers, PointerPhase, ToolEvent, ToolKey};
+  let report = Report::default();
+  crate::smoke_constraints::start(shell, &report)
+    .await
+    .ok_or("the sketch did not start")?;
+  action(shell, "rectangle");
+  crate::smoke_sketch::click(shell, (-20.0, -10.0));
+  pointer(shell, PointerPhase::Move, 0, (14.0, 12.0));
+  for key in [ToolKey::Char('4'), ToolKey::Char('0'), ToolKey::Tab] {
+    shell.tools.dispatch(&ToolEvent::Key {
+      key,
+      modifiers: Modifiers::default(),
+    });
+  }
+  crate::smoke_sketch::dismiss_toasts();
+  sleep(300).await;
+  checked(&report)
+}
+
 async fn extrude_dialog(shell: &Shell) -> Result<(), String> {
   reached(fresh_demo(shell, "sketch").await, "the sketch demo")?;
   let (_, form) = open(shell, "extrude").await.ok_or("the Extrude dialog did not open")?;
@@ -312,6 +334,7 @@ pub async fn enter(shell: &Shell, scene: Scene) -> Result<(), String> {
   match scene {
     Scene::EmptyDocument => empty_document(shell).await,
     Scene::SketchConstraints => sketch_constraints(shell).await,
+    Scene::SizeBoxes => size_boxes(shell).await,
     Scene::Extrude => extrude_dialog(shell).await,
     Scene::Fillet => fillet_dialog(shell).await,
     Scene::Timeline => timeline(shell).await,
@@ -384,6 +407,11 @@ async fn create_menu(shell: &Shell) -> Result<(), String> {
 pub async fn leave(shell: &Shell, scene: Scene) {
   match scene {
     Scene::SketchConstraints => crate::smoke_constraints::leave(shell).await,
+    Scene::SizeBoxes => {
+      press_escape(shell);
+      press_escape(shell);
+      crate::smoke_constraints::leave(shell).await;
+    }
     Scene::Extrude | Scene::Fillet | Scene::NewSketch => {
       press_escape(shell);
       wait_for(|| shell.tools.active_tool().is_none()).await;

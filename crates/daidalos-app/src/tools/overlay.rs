@@ -158,6 +158,26 @@ pub enum GlyphKind {
   Fix,
 }
 
+/// What a text box of the typed sizes holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldState {
+  /// The live value from the pointer (or the element); it is replaced as soon as something is typed.
+  Live,
+  /// The text that was typed.
+  Typed,
+  /// The text that was typed cannot be used; the reason is shown under the boxes.
+  Error(String),
+}
+
+/// One text box of the typed sizes (T-144): its name, what it shows and whether it receives the typing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldBox {
+  pub label: String,
+  pub text: String,
+  pub state: FieldState,
+  pub active: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum OverlayItem {
   Polyline {
@@ -179,6 +199,13 @@ pub enum OverlayItem {
     at: Anchor,
     text: String,
     stroke: Stroke,
+  },
+  /// A row of framed text boxes (the typed sizes) next to the anchor; the active one shows the cursor while `cursor` is
+  /// on (it blinks).
+  Fields {
+    at: Anchor,
+    boxes: Vec<FieldBox>,
+    cursor: bool,
   },
   /// Text centred on its anchor, in a small box (the value of a dimension).
   Tag {
