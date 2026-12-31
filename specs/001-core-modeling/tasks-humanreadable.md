@@ -191,7 +191,7 @@ Progress: 16 / 16
 - [ ] [T-116](tasks.md#t-116) The manual and the code map describe the new features
 - [ ] [T-117](tasks.md#t-117) Final run on the release build
 
-## On-canvas handles  (8 / 11)
+## On-canvas handles  (9 / 12)
 - [x] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
 - [x] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
 - [x] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
@@ -202,7 +202,8 @@ Progress: 16 / 16
 - [ ] [T-125](tasks.md#t-125) The manual describes the handles
 - [x] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step
 - [ ] [T-134](tasks.md#t-134) Fix the Menu key on the viewport, keep origin items pickable when bodies are shown or hidden, nearest item wins
-- [ ] [T-135](tasks.md#t-135) Test Scale per axis hard
+- [x] [T-135](tasks.md#t-135) Test Scale per axis hard
+- [ ] [T-136](tasks.md#t-136) Flat faces stay flat after scaling per axis; the hint compares values; a smoke run drives per-axis Scale
 
 ## Pick origin axes and planes in the viewport  (3 / 4)
 - [x] [T-128](tasks.md#t-128) Find every axis and plane field; hit tests and highlight for the origin axes and plane squares
