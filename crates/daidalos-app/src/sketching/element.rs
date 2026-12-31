@@ -10,10 +10,10 @@ use daidalos_sketch::{
   Constraint, ConstraintId, Dimension, EntityId, EntityKind, Profile, ProfileShape, Sketch, SolveOptions, SolveStatus,
 };
 
-use super::constrain::apply::{Refusal, apply, revalue};
+use super::constrain::apply::{COLLAPSED, Refusal, apply, revalue};
 use super::draw::{degrees, mm};
 use super::geom::{Pt, angle_of, distance};
-use super::numeric::{Field, NumericInput};
+use super::numeric::{Field, NumericInput, Rule};
 use super::work::Work;
 use crate::forms::expr::ExprKind;
 use crate::tools::event::ToolKey;
@@ -65,8 +65,8 @@ impl ElementEntry {
   pub fn new(target: Target) -> Self {
     let numeric = match target {
       Target::Circle(_) => NumericInput::linked(&CIRCLE, 2.0),
-      Target::Line(_) => NumericInput::new(&LINE),
-      Target::Rectangle { .. } => NumericInput::new(&RECTANGLE),
+      Target::Line(_) => NumericInput::new(&LINE).with_rule(Rule::Positive, &[0]),
+      Target::Rectangle { .. } => NumericInput::new(&RECTANGLE).with_rule(Rule::Positive, &[0, 1]),
     };
     Self { target, numeric }
   }
@@ -322,7 +322,7 @@ impl Work {
       return false;
     };
     if entry.numeric.has_error(document) {
-      host.report_error("The number cannot be evaluated.");
+      host.report_error(&entry.numeric.first_error(document).unwrap_or_default());
       return true;
     }
     let backup = self.sketch.clone();
@@ -366,6 +366,11 @@ impl Work {
     let radius = numeric
       .value(0, document)
       .ok_or_else(|| Refusal::from("Type a radius.".to_string()))?;
+    if radius < COLLAPSED {
+      return Err(Refusal::from(
+        "Conflict: this radius would collapse the circle to a point.".to_string(),
+      ));
+    }
     let diameter = numeric.source() == Some(1);
     let (id, same) = set_radius(&mut self.sketch, circle, radius, diameter)?;
     self.keep_expression(id, numeric, usize::from(diameter), same, document);

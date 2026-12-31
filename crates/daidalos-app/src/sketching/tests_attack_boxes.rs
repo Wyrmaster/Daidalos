@@ -442,3 +442,107 @@ fn undo_and_redo_of_edit_size_restore_the_boxes() {
   assert!((circle_radii(&stored(&mode))[0] - 9.0).abs() < 1e-6);
   eprintln!("SURVEY after redo boxes {:?}", shown(&mode));
 }
+
+fn first_state(mode: &Mode, index: usize) -> FieldState {
+  boxes(mode).unwrap().0[index].state.clone()
+}
+
+fn red_with(state: &FieldState, reason: &str) -> bool {
+  matches!(state, FieldState::Error(message) if message.contains(reason))
+}
+
+#[test]
+fn zero_negative_and_huge_sizes_are_red_in_the_box_while_drawing_a_circle_and_enter_is_refused() {
+  for text in ["0", "-5", "1e-400", "1e308", "2e9", "-1e308"] {
+    let mut mode = Mode::on_xy();
+    mode.action("circle");
+    mode.click((0.0, 0.0));
+    move_to(&mut mode, (3.0, 0.0));
+    type_text(&mut mode, text);
+    let reason = if matches!(text, "2e9" | "1e308") {
+      "at most"
+    } else {
+      "greater than zero"
+    };
+    assert!(
+      red_with(&first_state(&mode, 0), reason),
+      "{text}: {:?}",
+      first_state(&mode, 0)
+    );
+    mode.key(ToolKey::Enter);
+    assert!(circle_radii(&stored(&mode)).is_empty(), "{text}: nothing drawn");
+    assert!(
+      mode.host.errors.last().is_some_and(|e| e.contains(reason)),
+      "{text}: {:?}",
+      mode.host.errors
+    );
+  }
+}
+
+#[test]
+fn a_negative_size_in_the_rectangle_boxes_is_red_and_refused_not_turned_positive() {
+  let mut mode = Mode::on_xy();
+  mode.action("rectangle");
+  mode.click((0.0, 0.0));
+  move_to(&mut mode, (30.0, 20.0));
+  type_text(&mut mode, "-30");
+  assert!(red_with(&first_state(&mode, 0), "greater than zero"));
+  mode.key(ToolKey::Enter);
+  assert!(
+    stored(&mode).entities().next().is_none(),
+    "no rectangle from a negative width"
+  );
+}
+
+#[test]
+fn a_negative_or_zero_size_on_a_selected_element_is_red_and_changes_nothing() {
+  for text in ["-8", "0"] {
+    let mut mode = circle_selected();
+    type_text(&mut mode, text);
+    assert!(red_with(&first_state(&mode, 0), "greater than zero"), "{text}");
+    mode.key(ToolKey::Enter);
+    assert!((circle_radii(&stored(&mode))[0] - 5.0).abs() < 1e-6, "{text}");
+    assert!(dimensions(&stored(&mode)).is_empty(), "{text}");
+    let mut mode = rectangle_selected();
+    type_text(&mut mode, text);
+    assert!(red_with(&first_state(&mode, 0), "greater than zero"), "{text}");
+    mode.key(ToolKey::Enter);
+    assert!(dimensions(&stored(&mode)).is_empty(), "{text}");
+  }
+}
+
+#[test]
+fn a_tiny_radius_on_a_selected_circle_is_refused_as_a_collapse() {
+  let mut mode = circle_selected();
+  type_text(&mut mode, "1e-10");
+  mode.key(ToolKey::Enter);
+  assert!((circle_radii(&stored(&mode))[0] - 5.0).abs() < 1e-6);
+  assert!(
+    mode.host.errors.last().is_some_and(|e| e.contains("collapse")),
+    "{:?}",
+    mode.host.errors
+  );
+}
+
+#[test]
+fn a_typed_negative_line_length_still_turns_a_line_round_but_zero_is_red() {
+  let mut mode = Mode::on_xy();
+  mode.action("line");
+  mode.click((0.0, 0.0));
+  move_to(&mut mode, (10.0, 0.0));
+  type_text(&mut mode, "-4");
+  assert_eq!(first_state(&mode, 0), FieldState::Typed);
+  mode.key(ToolKey::Backspace);
+  mode.key(ToolKey::Backspace);
+  type_text(&mut mode, "0");
+  assert!(red_with(&first_state(&mode, 0), "greater than zero"));
+}
+
+#[test]
+fn huge_numbers_in_a_toast_are_written_in_scientific_notation() {
+  let text = crate::sketching::draw::mm(1e300);
+  assert_eq!(text, "1e300 mm");
+  assert_eq!(crate::sketching::draw::mm(-2.5e12), "-2.5e12 mm");
+  assert_eq!(crate::sketching::draw::mm(12.5), "12.5 mm");
+  assert!(text.len() < 20);
+}
