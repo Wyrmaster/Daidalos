@@ -254,6 +254,14 @@ async fn bar_painted_with_both(ctx: Ctx<'_>) {
     "with both bodies selected the buttons of the bar are painted, not only placed",
     crate::smoke_input::painted(shell, "daidalos-edit-bar") && bar_widget(shell, COMBINE_JOIN).is_some(),
   );
+  // The check above renders the bar's own paintable and passes even when a frame skipped the bar (T-138 reverted);
+  // the pixels of the window's own renderer do not.
+  let share = crate::smoke_input::dark_share(shell, "daidalos-edit-bar");
+  check(
+    ctx.2,
+    &format!("with both bodies selected the bar is dark in the window's own rendering (dark share {share:?})"),
+    share.is_some_and(|share| share > 0.5),
+  );
 }
 
 /// Join, Cut and Intersect from the bar with the two bodies selected: the dialog with the operation set; Join is confirmed.
