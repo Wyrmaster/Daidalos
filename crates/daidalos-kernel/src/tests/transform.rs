@@ -83,6 +83,23 @@ fn scale_axes_turns_a_cylinder_into_a_valid_elliptic_one() {
 }
 
 #[test]
+fn scale_axes_keeps_the_flat_faces_of_a_box_planar_with_outward_normals() {
+  let kernel = Kernel::lock();
+  let scaled = kernel
+    .scale_axes(&lopsided_box(&kernel), [1.0, 1.0, 1.0], [2.0, 3.0, 0.5])
+    .unwrap();
+  let faces = kernel.face_infos(&scaled).unwrap();
+  assert_eq!(faces.len(), 6);
+  let middle = [0.0, 1.0, 1.25];
+  for face in faces {
+    assert_eq!(face.surface, crate::SurfaceKind::Plane);
+    let outward: f64 = (0..3).map(|i| face.normal[i] * (face.centroid[i] - middle[i])).sum();
+    assert!(outward > 0.0, "{face:?}");
+  }
+  assert_near(kernel.volume(&scaled).unwrap(), 6.0 * 3.0);
+}
+
+#[test]
 fn scale_axes_refuses_bad_factors() {
   let kernel = Kernel::lock();
   let shape = lopsided_box(&kernel);

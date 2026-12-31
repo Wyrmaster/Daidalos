@@ -807,10 +807,7 @@ mod scale_axes_attack {
 
   fn per_axis_form(kit: &Kit, bodies: &[BodyId], factors: [&str; 3]) -> Rc<FormSession> {
     let form = real_form(ScaleEditor, kit.shared(), FormMode::Create);
-    form.set_refs(
-      transform::BODIES,
-      bodies.iter().copied().map(RefValue::Body).collect(),
-    );
+    form.set_refs(transform::BODIES, bodies.iter().copied().map(RefValue::Body).collect());
     form.set_bool(transform::UNIFORM, false);
     for (id, text) in [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z]
       .into_iter()
@@ -825,8 +822,27 @@ mod scale_axes_attack {
   fn hostile_per_axis_texts_block_the_dialog_and_never_reach_the_kernel() {
     let (kit, _, body) = small_block();
     for text in [
-      "0", "-1", "-0.001", "0.0009", "1000.1", "1e999", "1e-999", "nan", "inf", "-inf", "infinity", "1/0", "0/0",
-      "sqrt(-1)", "", " ", "2 mm", "2 deg", "((", "1..2", "99999999999999999999999",
+      "0",
+      "-1",
+      "-0.001",
+      "0.0009",
+      "1000.1",
+      "1e999",
+      "1e-999",
+      "nan",
+      "inf",
+      "-inf",
+      "infinity",
+      "1/0",
+      "0/0",
+      "sqrt(-1)",
+      "",
+      " ",
+      "2 mm",
+      "2 deg",
+      "((",
+      "1..2",
+      "99999999999999999999999",
     ] {
       for field in [transform::FACTOR_X, transform::FACTOR_Y, transform::FACTOR_Z] {
         let form = per_axis_form(&kit, &[body], ["1", "1", "1"]);
@@ -864,7 +880,11 @@ mod scale_axes_attack {
     assert!(step.factors.is_none(), "uniform: one factor, no per-axis ones");
     assert_eq!(step.factor.as_str(), "3");
     form.set_bool(transform::UNIFORM, false);
-    assert_eq!(form.values().text(transform::FACTOR_X), "2", "the per-axis values are kept");
+    assert_eq!(
+      form.values().text(transform::FACTOR_X),
+      "2",
+      "the per-axis values are kept"
+    );
     assert_eq!(form.values().text(transform::FACTOR_Z), "0.5");
     // a bad hidden factor must not block a uniform scale
     form.set_text(transform::FACTOR_Y, "0");
@@ -889,7 +909,10 @@ mod scale_axes_attack {
   fn the_message_about_approximated_surfaces_follows_the_values() {
     let (kit, _, body) = small_block();
     let form = per_axis_form(&kit, &[body], ["2", "2", "2"]);
-    assert!(hint(&form, transform::UNIFORM).is_none(), "three equal factors: nothing to say");
+    assert!(
+      hint(&form, transform::UNIFORM).is_none(),
+      "three equal factors: nothing to say"
+    );
     form.set_text(transform::FACTOR_Y, "2.5");
     assert!(hint(&form, transform::UNIFORM).unwrap().contains("approximated"));
     form.set_text(transform::FACTOR_Y, "2");
@@ -901,17 +924,21 @@ mod scale_axes_attack {
   /// FINDING S-2 (low): the message compares the texts, not the values, so `2` and `1+1` (or `2.0`) show the warning
   /// although the factors are equal and the kernel scales uniformly (nothing is approximated).
   #[test]
-  #[ignore = "S-2: the approximated-surfaces message compares text, not values"]
   fn equal_factors_written_differently_do_not_show_the_message() {
     let (kit, _, body) = small_block();
     let form = per_axis_form(&kit, &[body], ["2", "1+1", "2.0"]);
-    assert!(hint(&form, transform::UNIFORM).is_none(), "{:?}", hint(&form, transform::UNIFORM));
+    assert!(
+      hint(&form, transform::UNIFORM).is_none(),
+      "{:?}",
+      hint(&form, transform::UNIFORM)
+    );
   }
 
   #[test]
   fn a_parameter_in_a_factor_is_a_number_and_a_formula_locks_only_its_handle() {
     let (mut kit, _, body) = small_block();
-    kit.document
+    kit
+      .document
       .set_parameter(daidalos_model::parameters::Parameter {
         name: "k".into(),
         expression: "2".into(),
@@ -926,10 +953,17 @@ mod scale_axes_attack {
     let host = FormHandles::host(&form);
     let handles = host.handles();
     assert_eq!(handles.len(), 3);
-    assert!(handles[0].locked.is_some() && handles[1].locked.is_some(), "formulas are never overwritten");
+    assert!(
+      handles[0].locked.is_some() && handles[1].locked.is_some(),
+      "formulas are never overwritten"
+    );
     assert!(handles[2].locked.is_none());
     host.set_value("factor-x", 99.0);
-    assert_eq!(form.values().text(transform::FACTOR_X), "k", "the drag did not touch the parameter");
+    assert_eq!(
+      form.values().text(transform::FACTOR_X),
+      "k",
+      "the drag did not touch the parameter"
+    );
     host.set_value("factor-z", 20.0);
     assert!(form.values().text(transform::FACTOR_Z).parse::<f64>().is_ok());
   }
