@@ -193,6 +193,11 @@ impl Chord {
     MODIFIER_KEYS.contains(&key)
   }
 
+  /// True for Shift and a single letter `a` to `z`, with no other modifier.
+  pub fn is_shift_letter(&self) -> bool {
+    self.shift && !self.has_command_modifier() && self.key.len() == 1 && self.key.as_bytes()[0].is_ascii_lowercase()
+  }
+
   /// True for an unmodified single letter `a` to `z`.
   pub fn is_plain_letter(&self) -> bool {
     !self.ctrl

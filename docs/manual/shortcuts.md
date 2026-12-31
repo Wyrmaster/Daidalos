@@ -12,7 +12,7 @@ same keys.
 
 The tables on this page show the keys of a fresh installation. Every shortcut except the fixed ones can be changed: Main
 Menu, Settings, Keyboard shortcuts (`Ctrl+,`, then the row Keyboard shortcuts). The page lists the application, view and
-tool shortcuts, the keys of the 3D view, the sketch letters and the keys of the browser, each with its action and keys.
+tool shortcuts, the keys of the 3D view, the sketch letters, the sketch constraint keys (`Shift` and a letter) and the keys of the browser, each with its action and keys.
 
 - Click a row, then press the new keys. `Esc` stops without a change; pressing only `Ctrl`, `Shift` or `Alt` is ignored.
 - A key that another action already has is refused, and the message names that action. Nothing changes, so first change
@@ -24,7 +24,7 @@ tool shortcuts, the keys of the 3D view, the sketch letters and the keys of the 
 - A change applies at once and is remembered. Tooltips, menus, the shortcuts window (Main Menu, Keyboard Shortcuts) and
   the tips of the sketch tools show the keys in force.
 - Window-wide shortcuts need `Ctrl` or `Alt`, except function keys, so typing into a field never starts a tool. A sketch
-  letter is one plain letter, `A` to `Z`. `Esc`, `Enter`, `Tab`, `Backspace`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+A` and
+  letter is one plain letter, `A` to `Z`; a sketch constraint key is `Shift` and one letter. `Esc`, `Enter`, `Tab`, `Backspace`, `Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+A` and
   the keys of the timeline are fixed and not offered.
 
 ## Application shortcuts

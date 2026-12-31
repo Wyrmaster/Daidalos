@@ -74,6 +74,7 @@ fn the_defaults_fit_their_place_and_are_not_fixed() {
           assert!(!key.is_text_key() || key.has_command_modifier(), "{}: {key}", entry.id);
         }
         Scope::Sketch => assert!(key.is_plain_letter(), "{}: {key}", entry.id),
+        Scope::Constraint => assert!(key.is_shift_letter(), "{}: {key}", entry.id),
         Scope::View => {}
       }
     }
@@ -309,4 +310,68 @@ fn stored_garbage_and_dead_keys_are_ignored() {
   for id in ["win.open", "win.new", "win.save"] {
     assert!(map.is_default(id), "{id}");
   }
+}
+
+#[test]
+fn the_constraint_keys_are_in_the_table_with_the_old_defaults() {
+  let map = Keymap::default();
+  let defaults = [
+    ("coincident", "<Shift>c"),
+    ("horizontal", "<Shift>h"),
+    ("vertical", "<Shift>v"),
+    ("parallel", "<Shift>p"),
+    ("perpendicular", "<Shift>n"),
+    ("tangent", "<Shift>t"),
+    ("equal", "<Shift>e"),
+    ("concentric", "<Shift>o"),
+    ("midpoint", "<Shift>m"),
+    ("symmetric", "<Shift>s"),
+    ("fix", "<Shift>f"),
+  ];
+  for (tool, keys) in defaults {
+    assert_eq!(map.accelerators(&format!("constrain:{tool}")), [keys], "{tool}");
+  }
+}
+
+#[test]
+fn a_constraint_key_is_shift_and_a_letter_and_is_clash_checked() {
+  let mut map = Keymap::default();
+  let id = "constrain:coincident";
+  assert!(matches!(map.check(id, &chord("c")), Err(Refusal::Unfit(_))));
+  assert!(matches!(
+    map.check(id, &chord("<Primary>c")),
+    Err(Refusal::Fixed(_) | Refusal::Unfit(_))
+  ));
+  assert!(matches!(map.check(id, &chord("<Shift>F5")), Err(Refusal::Unfit(_))));
+  let Err(Refusal::Taken { label, .. }) = map.check(id, &chord("<Shift>h")) else {
+    panic!("Shift+H is the Horizontal constraint's");
+  };
+  assert_eq!(label, "Horizontal");
+  map.rebind(id, chord("<Shift>k")).unwrap();
+  assert_eq!(map.accelerators(id), ["<Shift>k"]);
+  map.reset(id).unwrap();
+  assert!(map.is_default(id));
+  map.clear(id);
+  assert!(map.keys(id).is_empty());
+}
+
+#[test]
+fn a_sketch_letter_is_a_plain_letter_and_a_global_or_browser_key_never_a_shift_letter() {
+  let map = Keymap::default();
+  assert!(matches!(
+    map.check("sketch:line", &chord("<Shift>c")),
+    Err(Refusal::Unfit(_))
+  ));
+  assert!(matches!(
+    map.check("win.open", &chord("<Shift>c")),
+    Err(Refusal::Unfit(_))
+  ));
+  assert!(matches!(
+    map.check("browser:rename", &chord("<Shift>c")),
+    Err(Refusal::Unfit(_))
+  ));
+  assert!(matches!(
+    map.check("view:win.measure", &chord("<Shift>c")),
+    Err(Refusal::Taken { .. })
+  ));
 }

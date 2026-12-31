@@ -216,6 +216,9 @@ fn fit(scope: Scope, chord: &Chord) -> Result<(), Refusal> {
   }
   match scope {
     Scope::Sketch if !chord.is_plain_letter() => Err(Refusal::Unfit("sketch tools use one plain letter, a to z")),
+    Scope::Constraint if !chord.is_shift_letter() => {
+      Err(Refusal::Unfit("sketch constraints use Shift and one letter, a to z"))
+    }
     Scope::Global | Scope::Browser if chord.is_text_key() && !chord.has_command_modifier() => Err(Refusal::Unfit(
       "it needs Ctrl or Alt, a plain key would be typed into fields",
     )),

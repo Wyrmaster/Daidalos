@@ -4,6 +4,7 @@
 //! it. Escape, Enter, the timeline keys and the keys typed into text fields are not in it (`FIXED`).
 
 use crate::manual;
+use crate::sketching::constrain::kind::ConstraintTool;
 use crate::tools::builtin;
 use crate::tools::ui::action_name;
 
@@ -18,6 +19,8 @@ pub enum Scope {
   Sketch,
   /// A key of the browser list while it has the focus.
   Browser,
+  /// Shift and a letter of sketch mode (the constraint tools, typed while the 3D view has the focus).
+  Constraint,
 }
 
 impl Scope {
@@ -25,7 +28,7 @@ impl Scope {
   pub fn clashes_with(self, other: Self) -> bool {
     match (self, other) {
       (Self::Global, _) | (_, Self::Global) => true,
-      (Self::View | Self::Sketch, Self::View | Self::Sketch) => true,
+      (Self::View | Self::Sketch | Self::Constraint, Self::View | Self::Sketch | Self::Constraint) => true,
       (a, b) => a == b,
     }
   }
@@ -39,16 +42,18 @@ pub enum Group {
   Tools,
   ViewKeys,
   Sketch,
+  SketchConstraints,
   Browser,
 }
 
 impl Group {
-  pub const ALL: [Self; 6] = [
+  pub const ALL: [Self; 7] = [
     Self::Application,
     Self::View,
     Self::Tools,
     Self::ViewKeys,
     Self::Sketch,
+    Self::SketchConstraints,
     Self::Browser,
   ];
 
@@ -59,6 +64,7 @@ impl Group {
       Self::Tools => "Tools",
       Self::ViewKeys => "Keys in the 3D view",
       Self::Sketch => "Sketch mode",
+      Self::SketchConstraints => "Sketch constraints",
       Self::Browser => "Browser",
     }
   }
@@ -101,6 +107,8 @@ impl Entry {
 pub const VIEW_PREFIX: &str = "view:";
 /// The id prefix of the sketch letters.
 pub const SKETCH_PREFIX: &str = "sketch:";
+/// The id prefix of the sketch constraint keys (`constrain:coincident`).
+pub const CONSTRAIN_PREFIX: &str = "constrain:";
 /// The id prefix of the browser's keys.
 pub const BROWSER_PREFIX: &str = "browser:";
 
@@ -246,6 +254,17 @@ pub fn entries() -> Vec<Entry> {
       label,
       Scope::Sketch,
       &[key],
+    ));
+  }
+  for tool in ConstraintTool::ALL {
+    let key = format!("<Shift>{}", tool.key().to_ascii_lowercase());
+    let id = format!("{CONSTRAIN_PREFIX}{}", tool.id());
+    entries.push(Entry::new(
+      &id,
+      Group::SketchConstraints,
+      tool.label(),
+      Scope::Constraint,
+      &[&key],
     ));
   }
   for (id, label, key) in [

@@ -201,7 +201,7 @@ Midpoint constraint.
 A constraint fixes a relation between entities. Two ways to use one: select the entities first and press the tool (it is
 applied at once if the selection fits), or press the tool and click the entities in order (the hint says what is next;
 `Esc` or `Enter` leaves the tool). The eleven tools are in the constraints popover; each also has `Shift` plus its letter
-while the 3D view has the focus.
+while the 3D view has the focus. The letters can be changed in the settings (Keyboard shortcuts); the table shows the defaults.
 
 | Constraint | Key | Needs |
 |---|---|---|

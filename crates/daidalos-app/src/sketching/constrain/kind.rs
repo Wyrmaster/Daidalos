@@ -81,13 +81,9 @@ impl ConstraintTool {
     self.info().label
   }
 
-  /// The key (Shift and this letter) while the viewport has the focus.
+  /// The default key (Shift and this letter) while the viewport has the focus; the keys in force are in the `keymap`.
   pub fn key(self) -> char {
     self.info().key
-  }
-
-  pub fn from_key(key: char) -> Option<Self> {
-    Self::ALL.into_iter().find(|tool| tool.key() == key)
   }
 
   /// What it needs, for the hint and the message when the selection does not fit.
@@ -95,8 +91,12 @@ impl ConstraintTool {
     self.info().needs
   }
 
-  /// The tip of its button: name, what it needs and the key.
+  /// The tip of its button: name, what it needs and the key in force (none when the owner cleared it).
   pub fn tip(self) -> String {
-    format!("{} ({}, Shift+{})", self.label(), self.needs(), self.key())
+    let keys = crate::keymap::live::labels(&format!("{}{}", crate::keymap::table::CONSTRAIN_PREFIX, self.id()));
+    match keys.first() {
+      Some(key) => format!("{} ({}, {key})", self.label(), self.needs()),
+      None => format!("{} ({})", self.label(), self.needs()),
+    }
   }
 }
