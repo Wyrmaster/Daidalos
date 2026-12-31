@@ -62,6 +62,18 @@ impl Document {
     Ok(())
   }
 
+  /// Whether `other` is this document except for which bodies are shown: a dialog made from this document is still
+  /// valid for `other` (showing or hiding a body changes nothing a step refers to).
+  pub fn same_except_visibility(&self, other: &Document) -> bool {
+    let mut copy = other.clone();
+    for body in self.bodies() {
+      if copy.set_body_visible(body.id, body.visible).is_err() {
+        return false;
+      }
+    }
+    *self == copy
+  }
+
   /// Renames a parameter and keeps its place in the list. Expressions that use the old name are not changed (see
   /// [`Document::parameter_users`]; the caller decides what to do about them). Atomic.
   pub fn rename_parameter(&mut self, old: &str, new: &str) -> DocumentResult<()> {

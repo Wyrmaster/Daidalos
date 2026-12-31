@@ -345,10 +345,10 @@ async fn menu_keys(ctx: Ctx<'_>) {
     check(
       report,
       &format!(
-        "FINDING F-T1 (open, pinned): the {name} key with two bodies selected opens no context menu, the entries are reached \
-        by a right click only (selected {both}, menu {shown:?})"
+        "the {name} key with two bodies selected and the viewport focused opens the context menu with Join, Cut and \
+        Intersect (selected {both}, menu {shown:?})"
       ),
-      shown.is_empty(),
+      shown == ["Join", "Cut", "Intersect"],
     );
     dismiss(shell, input).await;
   }

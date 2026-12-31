@@ -502,9 +502,10 @@ impl FormSession {
     self.editor.locked(field, self.mode)
   }
 
-  /// Whether the form was made from exactly this document (an undo or another edit makes it stale).
+  /// Whether the form was made from this document (an undo or another edit makes it stale). Showing or hiding a body
+  /// does not: the dialog stays open and keeps asking (AC-27.8).
   pub fn is_based_on(&self, document: &Arc<Document>) -> bool {
-    Arc::ptr_eq(&self.base, document)
+    Arc::ptr_eq(&self.base, document) || self.base.same_except_visibility(document)
   }
 
   /// The text of a chip.

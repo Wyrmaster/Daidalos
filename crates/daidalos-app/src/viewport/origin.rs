@@ -12,7 +12,7 @@ use super::picking::{origin_plane_hit, segment_distance};
 pub const AXIS_PICK_RADIUS: f32 = 6.0;
 /// The drawn axes are this much longer than the half size of the quads.
 pub const AXIS_REACH: f32 = 1.15;
-/// A body face this much in front of a hit still counts as at the same place (a face lying in an origin plane).
+/// A body part this much behind a hit still counts as at the same place (a face lying in an origin plane).
 const DEPTH_TOLERANCE: f32 = 1e-4;
 /// Two axes closer than this many pixels to the pointer are told apart by their depth.
 const SAME_DISTANCE: f32 = 1.0;
@@ -138,7 +138,8 @@ pub fn origin_axis_at(view: &OriginView) -> Option<(OriginAxis, f32)> {
 }
 
 /// The origin thing under the pointer that a field asks for: an axis line wins over the quad it lies in. A body whose
-/// face is in front of the hit (`body_depth`, along the same ray) wins over it.
+/// face is in front of the hit or level with it (`body_depth`, along the same ray) wins over it: a face lying in a quad
+/// is what is drawn there, so it is the pick (AC-27.7 tie rule).
 pub fn origin_pick_at(wanted: OriginWanted, view: &OriginView, body_depth: Option<f32>) -> Option<OriginPick> {
   let axis = wanted
     .axes
@@ -152,7 +153,7 @@ pub fn origin_pick_at(wanted: OriginWanted, view: &OriginView, body_depth: Optio
       .flatten()
       .map(|(plane, depth)| (OriginPick::Plane(plane), depth))
   })?;
-  let hidden = body_depth.is_some_and(|body| body + DEPTH_TOLERANCE * found.1.max(1.0) < found.1);
+  let hidden = body_depth.is_some_and(|body| body <= found.1 + DEPTH_TOLERANCE * found.1.max(1.0));
   (!hidden).then_some(found.0)
 }
 
@@ -304,8 +305,8 @@ mod tests {
       "a face behind"
     );
     assert!(
-      origin_pick_at(AXES, &view, Some(depth)).is_some(),
-      "a face at the same place"
+      origin_pick_at(AXES, &view, Some(depth)).is_none(),
+      "a face at the same place wins (tie rule)"
     );
   }
 }
