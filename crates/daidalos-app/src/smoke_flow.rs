@@ -420,6 +420,7 @@ async fn tester_attacks(shell: &Shell, input: &RealInput, report: &Report) {
   crate::smoke_flow_attack_origin::run(shell, input, report).await;
   crate::smoke_flow_attack_drag::run(shell, input, report).await;
   crate::smoke_flow_boxes::run(shell, input, report).await;
+  crate::smoke_flow_attack_sketch_view::run(shell, input, report).await;
 }
 
 /// Prepares, shows the view, draws and finishes a rectangle; false at the first step that fails.
