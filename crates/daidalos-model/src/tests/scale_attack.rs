@@ -359,18 +359,13 @@ fn a_per_axis_scale_of_a_boolean_result_and_a_fillet_is_valid_or_a_step_error() 
       "{factors:?} took {:?}",
       started.elapsed()
     );
-    match status(&model, step) {
-      StepStatus::Built => {
-        let after = volume(&model, plate.body);
-        let product: f64 = factors.iter().map(|f| f.parse::<f64>().unwrap()).product();
-        assert!(
-          (after / (before * product) - 1.0).abs() < 0.05,
-          "{factors:?}: {before} -> {after}, expected x{product}"
-        );
-      }
-      StepStatus::Failed(_) => {}
-      other => panic!("{factors:?}: {other:?}"),
-    }
+    assert_eq!(status(&model, step), &StepStatus::Built, "{factors:?}");
+    let after = volume(&model, plate.body);
+    let product: f64 = factors.iter().map(|f| f.parse::<f64>().unwrap()).product();
+    assert!(
+      (after / (before * product) - 1.0).abs() < 0.05,
+      "{factors:?}: {before} -> {after}, expected x{product}"
+    );
   }
 }
 

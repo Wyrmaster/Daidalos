@@ -14,7 +14,7 @@ use daidalos_model::rebuild::Model;
 use super::candidates;
 use super::construct::{self, AxisEditor, PlaneEditor};
 use super::editor::StepEditor;
-use super::field::{RefKind, RefValue};
+use super::field::{FieldValue, FormValues, RefKind, RefValue};
 use super::mirror::{self, MirrorEditor};
 use super::pattern::{self, PatternEditor};
 use super::preview::PreviewStatus;
@@ -465,6 +465,33 @@ fn scaling_by_two_multiplies_the_volume_by_eight_and_the_bounds_by_two() {
   let kind = made(&real_form_with(&kit, body, "1.5"), &kit.document);
   let loaded = ScaleEditor.load(&kind, &kit.document).unwrap();
   assert_eq!(ScaleEditor.build(&loaded, &kit.document).unwrap(), kind);
+}
+
+fn factors(x: &str, y: &str, z: &str) -> FormValues {
+  let mut values = FormValues::default();
+  for (id, text) in [
+    (transform::FACTOR_X, x),
+    (transform::FACTOR_Y, y),
+    (transform::FACTOR_Z, z),
+  ] {
+    values.set(id, FieldValue::Text(text.to_string()));
+  }
+  values
+}
+
+#[test]
+fn factors_that_do_not_evaluate_are_compared_by_their_text() {
+  let document = Document::new();
+  let differ = |x, y, z| ScaleEditor::factors_differ(&factors(x, y, z), &document);
+  assert!(!differ("2", "1+1", "2.0"), "equal values are the same factor");
+  assert!(differ("2", "3", "2"));
+  assert!(!differ("a", "a", " a "), "the same text, trimmed, is the same factor");
+  assert!(differ("a", "b", "a"), "different text differs");
+  assert!(
+    differ("a", "2", "2"),
+    "one factor that does not evaluate falls back to the text"
+  );
+  assert!(!differ("", "", ""));
 }
 
 /// A scale form for the block with "Scale about" set to `about`, factor 2.

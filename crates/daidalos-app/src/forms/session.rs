@@ -7,7 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use daidalos_model::document::{BodyId, Document, StepId, StepKind};
 use daidalos_model::rebuild::Model;
@@ -113,6 +113,9 @@ pub struct FormSession {
   observers: RefCell<Vec<Rc<dyn Fn()>>>,
   base_model: RefCell<Option<Arc<Model>>>,
   bounds_cache: super::handle_geometry::BoundsCache,
+  /// The last document that passed the deep comparison of [`FormSession::is_based_on`] (a weak handle keeps its address
+  /// from being reused), so each new document is compared once.
+  accepted: RefCell<Weak<Document>>,
 }
 
 fn note_of(notes: &[(Option<&'static str>, String)], field: Option<&'static str>) -> Option<String> {
@@ -223,6 +226,7 @@ impl FormSession {
       selecting: Cell::new(None),
       base_model: RefCell::default(),
       bounds_cache: RefCell::default(),
+      accepted: RefCell::new(Weak::new()),
     }))
   }
 
@@ -505,7 +509,14 @@ impl FormSession {
   /// Whether the form was made from this document (an undo or another edit makes it stale). Showing or hiding a body
   /// does not: the dialog stays open and keeps asking (AC-27.8).
   pub fn is_based_on(&self, document: &Arc<Document>) -> bool {
-    Arc::ptr_eq(&self.base, document) || self.base.same_except_visibility(document)
+    if Arc::ptr_eq(&self.base, document) || std::ptr::eq(self.accepted.borrow().as_ptr(), Arc::as_ptr(document)) {
+      return true;
+    }
+    let same = self.base.same_except_visibility(document);
+    if same {
+      *self.accepted.borrow_mut() = Arc::downgrade(document);
+    }
+    same
   }
 
   /// The text of a chip.

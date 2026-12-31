@@ -83,6 +83,20 @@ fn scale_axes_turns_a_cylinder_into_a_valid_elliptic_one() {
 }
 
 #[test]
+fn scale_axes_of_a_cylinder_keeps_the_caps_planar_and_the_side_curved() {
+  let kernel = Kernel::lock();
+  let cylinder = kernel.make_cylinder(2.0, 5.0).unwrap();
+  let scaled = kernel.scale_axes(&cylinder, [0.0; 3], [2.0, 1.0, 1.0]).unwrap();
+  let faces = kernel.face_infos(&scaled).unwrap();
+  let planes = faces
+    .iter()
+    .filter(|face| face.surface == crate::SurfaceKind::Plane)
+    .count();
+  assert_eq!(faces.len(), 3, "{faces:?}");
+  assert_eq!(planes, 2, "the two caps are planes, the side is not: {faces:?}");
+}
+
+#[test]
 fn scale_axes_keeps_the_flat_faces_of_a_box_planar_with_outward_normals() {
   let kernel = Kernel::lock();
   let scaled = kernel

@@ -237,7 +237,7 @@ const ABOUT_POINT: usize = 3;
 impl ScaleEditor {
   /// Whether the three factors differ: by value when they all evaluate, else by their text (`2`, `1+1` and `2.0` are
   /// the same factor).
-  fn factors_differ(values: &FormValues, document: &Document) -> bool {
+  pub(super) fn factors_differ(values: &FormValues, document: &Document) -> bool {
     let fields = [FACTOR_X, FACTOR_Y, FACTOR_Z];
     let numbers = fields.map(
       |id| match check_expression(values.text(id), ExprKind::Number, document) {

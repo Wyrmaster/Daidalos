@@ -85,7 +85,7 @@ API for it.
   `fuse_all` unites any number of shapes in one boolean operation (1000 touching boxes take about 2 s).
 - Splines are limited to `MAX_SPLINE_POINTS` points and wires to `MAX_WIRE_CURVES` curves (100000 each).
 - `scale` limits only the factor (`MIN_SIZE`..=`MAX_SIZE`); coordinates of the scaled result are not checked.
-- `scale_axes` (a factor per axis) uses `BRepBuilderAPI_GTransform`, which approximates every face as a B-spline surface. Faces that stay flat get their `Geom_Plane` back (and new pcurves on their edges), so only curved faces remain approximations; the result is validated like a new solid.
+- `scale_axes` (a factor per axis) uses `BRepBuilderAPI_GTransform`, which approximates every face as a B-spline surface. Faces that stay flat get their `Geom_Plane` back (and new pcurves on their edges), so only curved faces remain approximations; the result is validated like a new solid. The test for "stays flat" uses an absolute tolerance of 1e-6 (model units, millimetres), not one relative to the size of the body.
 - No OCCT history is exposed: the kernel does not report which faces or edges of a result were modified or generated
   (`Modified`/`Generated`). Persistent naming has to use geometric matching at model level.
 
