@@ -378,3 +378,12 @@ Status: Approved by the owner's answers on 2026-12-31 (smooth turn keeping zoom,
 - FR-28: where sketch mode starts (the sketch tool in `sketching/`), hold the current camera, animate the camera to look along the plane normal at the current look-at centre and distance, and restore the held camera when the sketch ends (finish, cancel, undo), unless the owner moved the camera meanwhile. This is the one exception to FR-19; Auto-fit stays as it is. Use the existing camera animation if there is one; otherwise a short (about 300 ms) ease on the frame clock.
 - FR-29: reuse the hover and highlight machinery of FR-17/FR-27 for the plane choice: filled surface, visible outline, hint naming the item.
 - The Developer records the facts it finds (files, functions) here before changing code, and tests: unit tests for the camera maths and the held/restore logic, smoke checks with real input.
+
+## Part 14: Text boxes for typed sizes in the sketch (FR-30; T-144 to T-147)
+
+Status: Draft by the Technical Lead from the owner's request of 2026-12-31; starts after Part 13 is merged (same files).
+
+- Today `sketching/numeric.rs` (`NumericInput`, `Field`) holds the typed text and the tools draw it as labels. Draw each field as a framed box (a Cairo/GSK overlay in the viewport next to the pointer, like the other sketch overlays) with a blinking cursor on the active one (frame-clock blink, no timers left behind), and the rest of the box states: live value (dimmed until typed), typed text, error with reason.
+- Circle gets a second field, diameter, kept in step with the radius; Tab and Shift+Tab already move between fields and wrap.
+- A selected circle, rectangle or line opens the same boxes with the element's size as the start values; Enter applies one `Session::edit` (one undo step) through the same path as a dimension edit.
+- The Developer records the facts (files, functions) here first.

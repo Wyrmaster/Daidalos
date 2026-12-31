@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 136 / 143
+Status: In progress. Progress: 136 / 147
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -219,3 +219,9 @@ Progress: 16 / 16
 - [ ] [T-141](tasks.md#t-141) The plane or face under the pointer is highlighted and named while choosing the sketch plane
 - [ ] [T-142](tasks.md#t-142) Smoke checks, tests, manual and screenshots
 - [ ] [T-143](tasks.md#t-143) Review, tester pass and acceptance
+
+## Text boxes for typed sizes  (0 / 4)
+- [ ] [T-144](tasks.md#t-144) Typed sizes are framed text boxes with a blinking cursor; a circle has radius and diameter
+- [ ] [T-145](tasks.md#t-145) A selected circle, rectangle or line shows the boxes, Tab jumps between them, typing changes it
+- [ ] [T-146](tasks.md#t-146) Tests, smoke checks with real keys, manual and screenshots
+- [ ] [T-147](tasks.md#t-147) Review, tester pass and acceptance

@@ -340,6 +340,15 @@ When the owner starts a sketch and has to choose its plane, the choice gives mor
 - [ ] <a id="ac-29-2"></a>**AC-29.2** The viewport hint names the item under the pointer (for example "XY plane" or "Face of Body 1"); a click starts the sketch on it; leaving the item removes the highlight and the name at once
 - [ ] <a id="ac-29-3"></a>**AC-29.3** The smoke run moves the pointer over an origin plane and a body face while choosing and checks the highlight, the hint text and that a click starts the sketch
 
+### FR-30 Text boxes for typed sizes in the sketch
+Owner's request (2026-12-31): while drawing, the typed values (radius, length, angle, width, height) show only as labels, so it is not clear that one can type. Each value becomes a text box with a blinking cursor, and the circle gets a diameter box next to the radius. Assumption, to be confirmed by the owner when he tries it: a selected circle, rectangle or line shows the same boxes with its current size, and typing in one changes the element.
+
+- [ ] <a id="ac-30-1"></a>**AC-30.1** While a drawing tool waits for a size (circle: radius and diameter; rectangle: width and height; line: length and angle; and the other tools that take typed values today), the values are shown as text boxes next to the pointer with a visible frame, the active one has a blinking cursor, and typing needs no click first
+- [ ] <a id="ac-30-2"></a>**AC-30.2** Tab moves the cursor to the next box and Shift+Tab to the previous one, wrapping around; Enter accepts, Escape cancels, Backspace edits; the other box of a circle follows the typed one (radius 5 shows diameter 10)
+- [ ] <a id="ac-30-3"></a>**AC-30.3** A box shows the live value from the pointer until the owner types in it; a wrong text is marked in the box with the reason, as today, and Enter is refused
+- [ ] <a id="ac-30-4"></a>**AC-30.4** With a circle, rectangle or line selected in the sketch, its size shows in the same text boxes; Tab jumps between them, typing and Enter change the element (one undo step), and the constraints and dimensions of the sketch are kept or reported as conflicts as for any edit
+- [ ] <a id="ac-30-5"></a>**AC-30.5** The keys of AC-23 stay: typed characters go to the box and not to tool shortcuts while a box is active; the smoke run types into the boxes with real key events for circle, rectangle and line, uses Tab on a selected element, and checks the frame and the cursor are drawn
+
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials
 - 2D drawings

@@ -202,6 +202,10 @@ You found that it is not only Extrude: you cannot select an edge for Fillet eith
 - While you choose the sketch plane, the plane or face under the pointer lights up and is named ([FR-29](spec.md#fr-29-hover-feedback-while-choosing-the-sketch-plane)).
   - [ ] [AC-29.1](spec.md#ac-29-1) filled highlight, [AC-29.2](spec.md#ac-29-2) name in the hint, [AC-29.3](spec.md#ac-29-3) checked by a smoke run
 
+## FR-30 (new)
+- Typed sizes while drawing (radius, diameter, width, height, length, angle) are text boxes with a blinking cursor, so it is clear you can type. Tab jumps to the next box. A selected circle, rectangle or line shows the same boxes and typing changes it ([FR-30](spec.md#fr-30-text-boxes-for-typed-sizes-in-the-sketch)).
+  - [ ] [AC-30.1](spec.md#ac-30-1) boxes with a cursor, [AC-30.2](spec.md#ac-30-2) Tab and Enter, [AC-30.3](spec.md#ac-30-3) live value and errors, [AC-30.4](spec.md#ac-30-4) selected elements, [AC-30.5](spec.md#ac-30-5) checked by a smoke run
+
 ## Not part of this version
 Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
 slicer hand-off, anything online, scripting, Windows/macOS.
