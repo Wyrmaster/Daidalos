@@ -179,7 +179,10 @@ async fn edit_bar(shell: &Shell) -> Result<(), String> {
   })
   .await;
   reached(shown, "the Create/Edit bar with Join, Cut and Intersect enabled")?;
-  let drawn = wait_for(|| crate::smoke_input::painted(shell, "daidalos-edit-bar")).await;
+  // The bar went missing only at this window size (1280x800); the dark share of the window's own rendering is what
+  // tells a drawn bar from one that is placed but skipped by a frame.
+  let drawn =
+    wait_for(|| crate::smoke_input::dark_share(shell, "daidalos-edit-bar").is_some_and(|share| share > 0.5)).await;
   reached(drawn, "the Create/Edit bar drawn")?;
   sleep(300).await;
   Ok(())
