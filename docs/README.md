@@ -7,6 +7,7 @@ The manual is also inside the application (F1, or Help in the main menu).
 - [Manual index](manual/index.md)
 - [Getting started](manual/getting-started.md): a first printable part in about 15 minutes.
 - [Tool reference](manual/tool-reference.md): every tool and dialog, with short recipes.
+- [Handles in the 3D view](manual/on-canvas-handles.md): drag arrows and rings, pick origin axes and planes.
 - [Files and export](manual/files-and-export.md): save, open, recovery, import, export, units and printing tips.
 - [Keyboard shortcuts](manual/shortcuts.md)
 - [Troubleshooting](manual/troubleshooting.md)

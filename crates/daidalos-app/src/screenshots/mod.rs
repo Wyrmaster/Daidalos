@@ -92,6 +92,14 @@ pub enum Scene {
   Plane,
   Axis,
   Settings,
+  EditBar,
+  Groups,
+  ScaleAxes,
+  HandlesMove,
+  HandlesRotate,
+  HandlesLocked,
+  PickPlane,
+  Shortcuts,
 }
 
 /// One image: the state, the area and the file name (without `.png`).
@@ -104,7 +112,7 @@ pub struct Shot {
 }
 
 /// All images of the manual, in the order they are made. The names are the file names under `docs/manual/images/`.
-pub const SHOTS: [Shot; 28] = [
+pub const SHOTS: [Shot; 36] = [
   Shot {
     scene: Scene::EmptyDocument,
     area: Area::Window,
@@ -273,6 +281,54 @@ pub const SHOTS: [Shot; 28] = [
     scale: SMALL,
     name: "settings-window",
   },
+  Shot {
+    scene: Scene::EditBar,
+    area: Area::Window,
+    scale: SMALL,
+    name: "create-edit-bar",
+  },
+  Shot {
+    scene: Scene::Groups,
+    area: Area::Browser,
+    scale: NORMAL,
+    name: "browser-groups",
+  },
+  Shot {
+    scene: Scene::ScaleAxes,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "scale-axes-dialog",
+  },
+  Shot {
+    scene: Scene::HandlesMove,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "handles-move",
+  },
+  Shot {
+    scene: Scene::HandlesRotate,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "handles-rotate",
+  },
+  Shot {
+    scene: Scene::HandlesLocked,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "handles-locked",
+  },
+  Shot {
+    scene: Scene::PickPlane,
+    area: Area::Workspace,
+    scale: SMALL,
+    name: "pick-origin-plane",
+  },
+  Shot {
+    scene: Scene::Shortcuts,
+    area: Area::Window,
+    scale: SMALL,
+    name: "settings-shortcuts",
+  },
 ];
 
 /// The file name of an image under `docs/manual/images/`.
@@ -305,7 +361,7 @@ fn identical(seen: &[(&'static str, Vec<u8>)], png: &[u8]) -> Option<&'static st
 const fn needs_dialog(scene: Scene) -> bool {
   matches!(
     scene,
-    Scene::Parameters | Scene::Export | Scene::Import | Scene::Settings
+    Scene::Parameters | Scene::Export | Scene::Import | Scene::Settings | Scene::Shortcuts
   )
 }
 
@@ -452,6 +508,14 @@ mod tests {
       Plane,
       Axis,
       Settings,
+      EditBar,
+      Groups,
+      ScaleAxes,
+      HandlesMove,
+      HandlesRotate,
+      HandlesLocked,
+      PickPlane,
+      Shortcuts,
     ] {
       assert!(SHOTS.iter().any(|shot| shot.scene == scene), "{scene:?}");
     }

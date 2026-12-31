@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 130 / 137
+Status: In progress. Progress: 132 / 137
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -187,11 +187,11 @@ Progress: 16 / 16
 - [x] [T-114](tasks.md#t-114) A smoke run covers groups end to end
 - [x] [T-115](tasks.md#t-115) Review, tester pass and acceptance
 
-## Manual, code map and release check  (0 / 2)
-- [ ] [T-116](tasks.md#t-116) The manual and the code map describe the new features
+## Manual, code map and release check  (1 / 2)
+- [x] [T-116](tasks.md#t-116) The manual and the code map describe the new features
 - [ ] [T-117](tasks.md#t-117) Final run on the release build
 
-## On-canvas handles  (11 / 13)
+## On-canvas handles  (12 / 13)
 - [x] [T-118](tasks.md#t-118) Base for handles: drawing, hit test and dragging
 - [x] [T-119](tasks.md#t-119) Dragging changes the dialog field and back, with snapping and the formula guard
 - [x] [T-120](tasks.md#t-120) Extrude, cut, revolve and offset plane
@@ -199,7 +199,7 @@ Progress: 16 / 16
 - [x] [T-122](tasks.md#t-122) Scale, fillet, chamfer, shell, hole and pattern
 - [x] [T-123](tasks.md#t-123) A smoke run drags the handles
 - [x] [T-124](tasks.md#t-124) Review, tester pass and acceptance
-- [ ] [T-125](tasks.md#t-125) The manual describes the handles
+- [x] [T-125](tasks.md#t-125) The manual describes the handles
 - [x] [T-132](tasks.md#t-132) When editing an existing step, the arrows stand where the bodies were before that step
 - [x] [T-134](tasks.md#t-134) Fix the Menu key on the viewport, keep origin items pickable when bodies are shown or hidden, nearest item wins
 - [x] [T-135](tasks.md#t-135) Test Scale per axis hard
