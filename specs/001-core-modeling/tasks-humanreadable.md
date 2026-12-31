@@ -2,7 +2,7 @@
 
 # Tasks (readable)
 
-Status: In progress. Progress: 136 / 139
+Status: In progress. Progress: 136 / 143
 
 
 ## Step 1: Project setup  (1 / 1)
@@ -213,3 +213,9 @@ Progress: 16 / 16
 - [x] [T-129](tasks.md#t-129) Plane squares show while a field asks for a plane; a click fills the field, the list stays
 - [x] [T-130](tasks.md#t-130) A smoke run clicks an origin axis and plane for Rotate, Mirror and a construction plane
 - [ ] [T-131](tasks.md#t-131) Review, tester pass and acceptance
+
+## Face-on view and plane hover  (0 / 4)
+- [ ] [T-140](tasks.md#t-140) The camera turns smoothly to the sketch plane when a sketch starts and returns afterwards
+- [ ] [T-141](tasks.md#t-141) The plane or face under the pointer is highlighted and named while choosing the sketch plane
+- [ ] [T-142](tasks.md#t-142) Smoke checks, tests, manual and screenshots
+- [ ] [T-143](tasks.md#t-143) Review, tester pass and acceptance

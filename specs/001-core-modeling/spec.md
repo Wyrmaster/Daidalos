@@ -239,7 +239,7 @@ Today the three origin plane quads (XY, XZ, YZ) are drawn in the viewport and th
 ### FR-19 The viewport changes only when the owner changes it
 The view in the work area (zoom, pan, orientation) must not change by itself. The owner moves it; there is an optional automatic fit.
 
-- [x] <a id="ac-19-1"></a>**AC-19.1** With "Auto-fit view" off (the default) no action of the owner other than orbit, pan, zoom, the view buttons and the Fit command changes the camera: not finishing a sketch, not a feature, not an edit, not a rebuild, not showing or hiding a body or panel
+- [x] <a id="ac-19-1"></a>**AC-19.1** (exception: starting a sketch, FR-28) With "Auto-fit view" off (the default) no action of the owner other than orbit, pan, zoom, the view buttons and the Fit command changes the camera: not finishing a sketch, not a feature, not an edit, not a rebuild, not showing or hiding a body or panel
 - [x] <a id="ac-19-2"></a>**AC-19.2** The settings window has the switch "Auto-fit view", off by default, stored with the other settings
 - [x] <a id="ac-19-3"></a>**AC-19.3** With it on, the view fits the model when the model's extent changes (a feature, an edit, an opened file); with it off, only the Fit command does it, except that opening a file fits the view once (the owner took the draft answer)
 - [x] <a id="ac-19-4"></a>**AC-19.4** The Fit command, the view buttons and the scale of the grid and other drawn items are as they were
@@ -325,6 +325,20 @@ Axes and planes of the origin can only be chosen in the dialog's list today (a d
 - [x] <a id="ac-27-6"></a>**AC-27.6** The smoke run clicks an origin axis and an origin plane with real pointer events for at least Rotate, Mirror and a construction plane and checks the field and the result
 - [x] <a id="ac-27-7"></a>**AC-27.7** The item nearest to the camera under the pointer wins: a planar face of a body in front of an origin plane quad (or an axis line) is picked instead of the quad, and a quad in front of a body is picked instead of the body
 - [x] <a id="ac-27-8"></a>**AC-27.8** Axes and planes stay pickable while a field asks for them when bodies are hidden or shown again in the browser, or the model is rebuilt
+
+### FR-28 Face-on view when a sketch starts
+Owner's exception to FR-19 (2026-12-31): entering sketch mode turns the camera to look straight at the sketch plane. It is the only automatic camera change. Decisions: a smooth turn that keeps the current zoom and centre where possible; finishing or cancelling the sketch returns to the 3D camera held before the sketch.
+
+- [ ] <a id="ac-28-1"></a>**AC-28.1** Starting a sketch on an origin plane, a planar face of a body or a construction plane turns the camera, within one second and with a smooth transition, to look straight at that plane (plane normal towards the eye, a sensible up direction), keeping the zoom and the look-at centre where possible
+- [ ] <a id="ac-28-2"></a>**AC-28.2** Finishing or cancelling the sketch returns the camera to the one held when the sketch started, unless the owner changed it by orbit, pan or zoom while sketching; Undo of the sketch step and opening a sketch for editing behave the same
+- [ ] <a id="ac-28-3"></a>**AC-28.3** This is the only automatic camera change: AC-19.1 holds for everything else, with "Auto-fit view" off or on; the smoke run checks the face-on view and the return, and that nothing else moves the camera
+
+### FR-29 Hover feedback while choosing the sketch plane
+When the owner starts a sketch and has to choose its plane, the choice gives more feedback (owner, 2026-12-31).
+
+- [ ] <a id="ac-29-1"></a>**AC-29.1** While the sketch plane is being chosen, the origin plane squares and the planar faces of bodies under the pointer highlight as a filled surface with a clearly visible outline, and only items that can carry a sketch highlight
+- [ ] <a id="ac-29-2"></a>**AC-29.2** The viewport hint names the item under the pointer (for example "XY plane" or "Face of Body 1"); a click starts the sketch on it; leaving the item removes the highlight and the name at once
+- [ ] <a id="ac-29-3"></a>**AC-29.3** The smoke run moves the pointer over an origin plane and a body face while choosing and checks the highlight, the hint text and that a click starts the sketch
 
 ## Out of scope (later specs)
 - Assemblies, joints, motion, bill of materials

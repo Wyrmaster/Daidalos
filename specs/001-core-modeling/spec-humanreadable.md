@@ -196,6 +196,12 @@ You found that it is not only Extrude: you cannot select an edge for Fillet eith
 - **Scale per axis (FR-25, extended):** the Scale dialog gets a switch "Uniform"; switched off, you set the X, Y and Z factors separately. Solids get approximated curved surfaces when the factors differ (the dialog says so); meshes are fine. [AC-25.6](spec.md#ac-25-6) to [AC-25.9](spec.md#ac-25-9)
 - **Pick origin axes and planes (FR-27):** wherever a dialog asks for an axis or a plane you can click the origin X/Y/Z line or the origin plane square in the viewport (the squares appear only then); the list stays. [AC-27.1](spec.md#ac-27-1) to [AC-27.6](spec.md#ac-27-6)
 
+## FR-28 and FR-29 (new)
+- Starting a sketch turns the view smoothly to look straight at the sketch plane; finishing or cancelling returns to the 3D view you had. This is the only automatic view change ([FR-28](spec.md#fr-28-face-on-view-when-a-sketch-starts)).
+  - [ ] [AC-28.1](spec.md#ac-28-1) the view turns to the plane, [AC-28.2](spec.md#ac-28-2) it returns afterwards, [AC-28.3](spec.md#ac-28-3) nothing else moves it
+- While you choose the sketch plane, the plane or face under the pointer lights up and is named ([FR-29](spec.md#fr-29-hover-feedback-while-choosing-the-sketch-plane)).
+  - [ ] [AC-29.1](spec.md#ac-29-1) filled highlight, [AC-29.2](spec.md#ac-29-2) name in the hint, [AC-29.3](spec.md#ac-29-3) checked by a smoke run
+
 ## Not part of this version
 Translations of the manual, video tutorials, online docs and a docs website, assemblies, 2D drawings, CAM/G-code, simulation, rendering, other CAD formats, turning meshes into editable solids, mesh sculpting, print checks and
 slicer hand-off, anything online, scripting, Windows/macOS.
