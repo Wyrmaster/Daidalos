@@ -407,9 +407,18 @@ pub async fn run(shell: &Shell, report: &Report) {
   wake_keyboard(shell, &input).await;
   if sketch_flow(shell, &input, report).await {
     after_finish(shell, &input, report).await;
-    crate::smoke_flow_view_attack::run(shell, &input, report).await;
-    crate::smoke_flow_attack_keys::run(shell, &input, report).await;
+    tester_attacks(shell, &input, report).await;
   }
+}
+
+/// The Tester's attacks at the end of the part: the view, the keys, the Create/Edit bar and its menus, the origin axes and
+/// planes of the dialogs, and the handles of the dialogs.
+async fn tester_attacks(shell: &Shell, input: &RealInput, report: &Report) {
+  crate::smoke_flow_view_attack::run(shell, input, report).await;
+  crate::smoke_flow_attack_keys::run(shell, input, report).await;
+  crate::smoke_flow_attack_bar::run(shell, input, report).await;
+  crate::smoke_flow_attack_origin::run(shell, input, report).await;
+  crate::smoke_flow_attack_drag::run(shell, input, report).await;
 }
 
 /// Prepares, shows the view, draws and finishes a rectangle; false at the first step that fails.

@@ -302,6 +302,24 @@ impl RealInput {
     arrived
   }
 
+  /// A right drag (the view pans): press at one point, move to another in steps, let go.
+  pub async fn right_drag(&self, from: (f64, f64), to: (f64, f64)) -> bool {
+    let arrived = self.move_to(from).await;
+    sleep(80).await;
+    self.button(BUTTON_RIGHT, true).await;
+    sleep(80).await;
+    for step in 1..=6 {
+      let t = f64::from(step) / 6.0;
+      self
+        .move_to((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t))
+        .await;
+      sleep(40).await;
+    }
+    self.button(BUTTON_RIGHT, false).await;
+    sleep(200).await;
+    arrived
+  }
+
   /// A click with several keys held (Ctrl and Shift together pick a whole body and toggle it).
   pub async fn click_with_all(&self, target: (f64, f64), modifiers: &[u32]) -> bool {
     for modifier in modifiers {
